@@ -45,7 +45,7 @@ final class StreamedWorldMapTests: XCTestCase {
         for _ in 0..<100 { position = CellPosition(x: position.x, y: position.y - 10); path.append(position) }
         for cell in [spawn] + path {
             tracker.update(runGeneration: 1, spawn: spawn,
-                           visibleCells: StreamedWorldMap.visibleCells(center: cell, columns: 509, rows: 291,
+                           visibleCells: StreamedWorldMap.visibleCells(center: cell, columns: FixtureViewport.longEdgeCells, rows: 244,
                                                                        worldBounds: StreamedWorldMap.worldCells))
         }
         let map = try XCTUnwrap(tracker.map)
@@ -737,7 +737,7 @@ final class StreamedWorldMapTrackerTests: XCTestCase {
     private let spawn = CellPosition(x: 8_192, y: -72)
 
     private func view(_ center: CellPosition) -> FixtureViewport.CellRange? {
-        StreamedWorldMap.visibleCells(center: center, columns: 509, rows: 291, worldBounds: StreamedWorldMap.worldCells)
+        StreamedWorldMap.visibleCells(center: center, columns: FixtureViewport.longEdgeCells, rows: 244, worldBounds: StreamedWorldMap.worldCells)
     }
 
     func testNewGenerationReplacesMap() throws {

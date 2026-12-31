@@ -6,7 +6,7 @@ import SimulationCore
 /// Headless render of one sandbox scenario: one frame every 2 ticks (30 fps
 /// at the fixed 60 Hz tick), lit by the game's frame light sources
 /// (`renderFrame`: emissive cells in the chunks around the character inside the
-/// builder's 509-cell box, the blast flash fading with age, live emberwings,
+/// builder's 427-cell box, the blast flash fading with age, live emberwings,
 /// the player light and the wand light) over the scenario's ambient
 /// (`ambientLevel(of:)`), a Cave Run's exit boundary marker drawn after lighting,
 /// the witch drawn in her run's pose after the upscale (`LitScene`),

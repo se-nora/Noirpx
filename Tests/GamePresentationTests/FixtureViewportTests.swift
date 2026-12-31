@@ -4,49 +4,80 @@ import SimulationCore
 
 final class FixtureViewportTests: XCTestCase {
 
-    /// Retina drawable (1018×574) → 509×287 cells at scale 2.0.
+    /// A 1920×1080 drawable shows about one Noita screen: 427×240 cells at
+    /// about 4.5 pixels per cell.
+    func testDefaultViewAtFullHD() throws {
+        let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 1920, drawableHeight: 1080))
+        XCTAssertEqual(viewport.columns, 427)
+        XCTAssertEqual(viewport.rows, 240)
+        XCTAssertEqual(viewport.scale, 4.4965, accuracy: 0.001)
+    }
+
+    /// The axis that sets the scale is exactly the drawable's, so a whole-pixel
+    /// HUD canvas over the view is not one pixel short.
+    func testViewFillsTheDrawableAlongTheLimitingAxis() throws {
+        for longEdge in 600...4000 {
+            for shortEdge in [longEdge * 9 / 16, longEdge * 5 / 8, longEdge * 3 / 4] {
+                for (width, height) in [(longEdge, shortEdge), (shortEdge, longEdge)] {
+                    let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: Double(width),
+                                                                 drawableHeight: Double(height)))
+                    XCTAssertTrue(viewport.width == Double(width) || viewport.height == Double(height),
+                                  "\(width)x\(height): view \(viewport.width)x\(viewport.height)")
+                    XCTAssertLessThanOrEqual(viewport.width, Double(width))
+                    XCTAssertLessThanOrEqual(viewport.height, Double(height))
+                }
+            }
+        }
+        for (width, height) in [(1920.0, 1080.0), (3840.0, 2160.0)] {
+            let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: width, drawableHeight: height))
+            XCTAssertEqual(viewport.width, width)
+        }
+    }
+
+    /// Retina drawable (854×480) → 427×240 cells at scale 2.0.
     func testRetinaScale() {
         let viewport = try! XCTUnwrap(FixtureViewport(
-            drawableWidth: 1018,
-            drawableHeight: 574,
+            drawableWidth: 854,
+            drawableHeight: 480,
             center: .init(x: 0, y: 0),
             longEdgeCells: FixtureViewport.longEdgeCells,
             worldBounds: nil
         ))
         XCTAssertEqual(viewport.columns, FixtureViewport.longEdgeCells, "columns should be longEdgeCells")
-        XCTAssertEqual(viewport.rows, 287)
-        XCTAssertEqual(viewport.width, 1018)
-        XCTAssertEqual(viewport.height, 574)
+        XCTAssertEqual(viewport.rows, 240)
+        XCTAssertEqual(viewport.width, 854)
+        XCTAssertEqual(viewport.height, 480)
         XCTAssertEqual(viewport.scale, 2.0, accuracy: 0.001)
     }
 
-    /// Non-Retina drawable (509×287) → 509×287 cells at scale 1.0.
+    /// Non-Retina drawable (427×240) → 427×240 cells at scale 1.0.
     func testNonRetinaScale() {
         let viewport = try! XCTUnwrap(FixtureViewport(
-            drawableWidth: 509,
-            drawableHeight: 287,
+            drawableWidth: 427,
+            drawableHeight: 240,
             center: .init(x: 0, y: 0),
             longEdgeCells: FixtureViewport.longEdgeCells,
             worldBounds: nil
         ))
         XCTAssertEqual(viewport.columns, FixtureViewport.longEdgeCells)
-        XCTAssertEqual(viewport.rows, 287)
-        XCTAssertEqual(viewport.width, 509)
-        XCTAssertEqual(viewport.height, 287)
+        XCTAssertEqual(viewport.rows, 240)
+        XCTAssertEqual(viewport.width, 427)
+        XCTAssertEqual(viewport.height, 240)
         XCTAssertEqual(viewport.scale, 1.0, accuracy: 0.001)
     }
 
-    /// Fractional scale (764×431) → ~1.5×.
+    /// Fractional scale (641×360) → ~1.5×.
     func testFractionalScale() {
         let viewport = try! XCTUnwrap(FixtureViewport(
-            drawableWidth: 764,
-            drawableHeight: 431,
+            drawableWidth: 641,
+            drawableHeight: 360,
             center: .init(x: 0, y: 0),
             longEdgeCells: FixtureViewport.longEdgeCells,
             worldBounds: nil
         ))
         XCTAssertEqual(viewport.columns, FixtureViewport.longEdgeCells)
-        XCTAssertEqual(viewport.rows, 287)
+        XCTAssertEqual(viewport.rows, 240)
+        XCTAssertEqual(viewport.x, 0.25, accuracy: 1e-9)
         XCTAssertEqual(viewport.scale, 1.5, accuracy: 0.001)
     }
 
@@ -120,8 +151,8 @@ final class FixtureViewportTests: XCTestCase {
         let columns = drawableWidth >= drawableHeight ? longEdgeCells : shortEdgeCells
         let rows = drawableHeight >= drawableWidth ? longEdgeCells : shortEdgeCells
         let scale = min(drawableWidth / Double(columns), drawableHeight / Double(rows))
-        let width = Double(columns) * scale
-        let height = Double(rows) * scale
+        let width = drawableWidth / Double(columns) == scale ? drawableWidth : Double(columns) * scale
+        let height = drawableHeight / Double(rows) == scale ? drawableHeight : Double(rows) * scale
         guard width > 0, height > 0 else { return nil }
         let x = (drawableWidth - width) / 2
         let y = (drawableHeight - height) / 2
@@ -196,7 +227,7 @@ final class FixtureViewportTests: XCTestCase {
     func testZeroInsetMatchesReferenceClamp() {
         var compared = 0
         for drawable in Self.gridDrawables {
-            for longEdgeCells in [1, 10, 287, 509] {
+            for longEdgeCells in [1, 10, 287, FixtureViewport.longEdgeCells] {
                 for bounds in Self.gridBounds {
                     for center in Self.gridCenters(for: bounds) {
                         let reference = referencePlacement(drawableWidth: drawable.width,
@@ -236,8 +267,8 @@ final class FixtureViewportTests: XCTestCase {
         }
     }
 
-    /// 2560×1600 at 509: 509×318 cells, scale ≈ 5.0295, letterbox y ≈ 0.3143.
-    /// A 56 px title bar hides (56 − 0.3143) / 5.0295 ≈ 11.07 → 12 rows.
+    /// 2560×1600 at 427: 427×267 cells, scale 1600 / 267 ≈ 5.9925, no
+    /// vertical letterbox. A 56 px title bar hides 56 / 5.9925 ≈ 9.35 → 10 rows.
     func testTopInsetExtendsViewAboveWorld() throws {
         let center = CellPosition(x: 255, y: 10_000)
         let reference = try XCTUnwrap(FixtureViewport(drawableWidth: 2560, drawableHeight: 1600, center: center,
@@ -245,28 +276,29 @@ final class FixtureViewportTests: XCTestCase {
         let inset = try XCTUnwrap(FixtureViewport(drawableWidth: 2560, drawableHeight: 1600, center: center,
                                                   worldBounds: Self.caveBounds,
                                                   safeAreaInsets: Insets(top: 56)))
-        XCTAssertEqual(inset.rows, 318)
-        XCTAssertEqual(reference.center.y, 353)
-        XCTAssertEqual(reference.visibleCellRange.y, 194...511)
-        XCTAssertEqual(inset.center.y, 365)
-        XCTAssertEqual(inset.visibleCellRange.y, 206...523)
+        XCTAssertEqual(inset.rows, 267)
+        XCTAssertEqual(reference.center.y, 379)
+        XCTAssertEqual(reference.visibleCellRange.y, 245...511)
+        XCTAssertEqual(inset.center.y, 389)
+        XCTAssertEqual(inset.visibleCellRange.y, 255...521)
         XCTAssertEqual(inset.center.x, reference.center.x)
 
-        // The top world row starts at pixel y + 12 * scale ≈ 60.67, below the bar.
-        let topWorldRowPixel = inset.y + 12 * inset.scale
-        XCTAssertEqual(topWorldRowPixel, 60.67, accuracy: 0.01)
+        // The top world row starts at pixel y + 10 * scale ≈ 59.925, below the bar.
+        XCTAssertEqual(inset.scale, 5.99251, accuracy: 1e-5)
+        let topWorldRowPixel = inset.y + 10 * inset.scale
+        XCTAssertEqual(topWorldRowPixel, 59.925, accuracy: 0.01)
         XCTAssertEqual(inset.cell(atX: 1280, y: topWorldRowPixel + 0.5 * inset.scale)?.y, 511)
         XCTAssertEqual(inset.cell(atX: 1280, y: topWorldRowPixel - 0.5 * inset.scale)?.y, 512)
     }
 
-    /// 1018×574 at 509 is scale 2.0 with no letterbox: 56 / 2 is exactly 28,
+    /// 854×480 at 427 is scale 2.0 with no letterbox: 56 / 2 is exactly 28,
     /// and floating-point noise must not round it to 29.
     func testExactMultipleInsetIsDeterministic() throws {
-        let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 1018, drawableHeight: 574,
+        let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 854, drawableHeight: 480,
                                                      center: CellPosition(x: 255, y: 10_000),
                                                      worldBounds: Self.caveBounds,
                                                      safeAreaInsets: Insets(top: 56)))
-        let reference = try XCTUnwrap(FixtureViewport(drawableWidth: 1018, drawableHeight: 574,
+        let reference = try XCTUnwrap(FixtureViewport(drawableWidth: 854, drawableHeight: 480,
                                                       center: CellPosition(x: 255, y: 10_000),
                                                       worldBounds: Self.caveBounds))
         XCTAssertEqual(viewport.y, 0)
@@ -277,7 +309,7 @@ final class FixtureViewportTests: XCTestCase {
 
     func testTopInsetPixelRowMapsToTopWorldRow() throws {
         let cases: [(width: Double, height: Double, longEdgeCells: Int, top: Double, bounds: CellRange, cells: Int)] = [
-            (1018, 574, 509, 56, Self.caveBounds, 28),
+            (854, 480, FixtureViewport.longEdgeCells, 56, Self.caveBounds, 28),
             (100, 53, 10, 20, Self.smallBounds, 2)
         ]
         for testCase in cases {
@@ -293,13 +325,13 @@ final class FixtureViewportTests: XCTestCase {
             XCTAssertEqual(viewport.cell(atX: probeX, y: firstWorldRow - 0.5)?.y, testCase.bounds.y.upperBound + 1,
                            "\(testCase)")
         }
-        // 1018×574: pixel 56.5 is the top world row, 55.5 the band above it.
-        let retina = try XCTUnwrap(FixtureViewport(drawableWidth: 1018, drawableHeight: 574,
+        // 854×480: pixel 56.5 is the top world row, 55.5 the band above it.
+        let retina = try XCTUnwrap(FixtureViewport(drawableWidth: 854, drawableHeight: 480,
                                                    center: CellPosition(x: 255, y: 10_000),
                                                    worldBounds: Self.caveBounds,
                                                    safeAreaInsets: Insets(top: 56)))
-        XCTAssertEqual(retina.cell(atX: 509, y: 56.5)?.y, 511)
-        XCTAssertEqual(retina.cell(atX: 509, y: 55.5)?.y, 512)
+        XCTAssertEqual(retina.cell(atX: 427, y: 56.5)?.y, 511)
+        XCTAssertEqual(retina.cell(atX: 427, y: 55.5)?.y, 512)
         // 100×53: pixel 26.5 is the middle of the top world row.
         let small = try XCTUnwrap(FixtureViewport(drawableWidth: 100, drawableHeight: 53,
                                                   center: CellPosition(x: 50, y: 10_000), longEdgeCells: 10,
@@ -324,7 +356,7 @@ final class FixtureViewportTests: XCTestCase {
 
     func testFarFromEdgeIgnoresInset() throws {
         let bounds = CellRange(x: -4096...4095, y: -4096...4095)
-        for (width, height) in [(2560.0, 1600.0), (1018.0, 574.0), (1170.0, 2532.0)] {
+        for (width, height) in [(2560.0, 1600.0), (854.0, 480.0), (1170.0, 2532.0)] {
             let reference = try XCTUnwrap(FixtureViewport(drawableWidth: width, drawableHeight: height,
                                                           center: CellPosition(x: 17, y: -23), worldBounds: bounds))
             let inset = try XCTUnwrap(FixtureViewport(drawableWidth: width, drawableHeight: height,
@@ -409,7 +441,7 @@ final class FixtureViewportTests: XCTestCase {
         XCTAssertEqual(high.visibleCellRange.x.lowerBound, Self.smallBounds.x.upperBound)
         XCTAssertEqual(high.visibleCellRange.y.lowerBound, Self.smallBounds.y.upperBound)
 
-        // Scale below 1 (100 px for 509 cells): the quotient overflows to
+        // Scale below 1 (100 px for 427 cells): the quotient overflows to
         // infinity and is still capped.
         let dense = try XCTUnwrap(FixtureViewport(drawableWidth: 100, drawableHeight: 100,
                                                   center: CellPosition(x: 255, y: 10_000),
@@ -428,7 +460,7 @@ final class FixtureViewportTests: XCTestCase {
         for (edge, makeInsets) in edges {
             for value in [-1, Double.nan, .infinity, -.infinity] {
                 for bounds in [nil, Self.caveBounds] {
-                    XCTAssertNil(FixtureViewport(drawableWidth: 1018, drawableHeight: 574,
+                    XCTAssertNil(FixtureViewport(drawableWidth: 854, drawableHeight: 480,
                                                  worldBounds: bounds, safeAreaInsets: makeInsets(value)),
                                  "\(edge) inset \(value) bounds \(String(describing: bounds))")
                 }
@@ -444,7 +476,7 @@ final class FixtureViewportTests: XCTestCase {
         ]
         var compared = 0
         for drawable in Self.gridDrawables {
-            for longEdgeCells in [10, 287, 509] {
+            for longEdgeCells in [10, 287, FixtureViewport.longEdgeCells] {
                 for case let bounds? in Self.gridBounds {
                     for center in Self.gridCenters(for: bounds) {
                         guard let zero = FixtureViewport(drawableWidth: drawable.width,
@@ -484,7 +516,7 @@ final class FixtureViewportTests: XCTestCase {
     func testVisibleChunksClippedToBounds() throws {
         // Streamed world: x 0...16383, y -32768...-1 (the surface is the top edge).
         let bounds = CellRange(x: 0...16383, y: -32768...(-1))
-        let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 1018, drawableHeight: 574,
+        let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 854, drawableHeight: 480,
                                                      center: CellPosition(x: 8192, y: 10_000),
                                                      worldBounds: bounds,
                                                      safeAreaInsets: Insets(top: 56)))
@@ -497,7 +529,7 @@ final class FixtureViewportTests: XCTestCase {
         XCTAssertEqual(clipped.x, unclipped.x)
 
         // Bounds covering the whole view clip nothing.
-        let zeroInset = try XCTUnwrap(FixtureViewport(drawableWidth: 1018, drawableHeight: 574,
+        let zeroInset = try XCTUnwrap(FixtureViewport(drawableWidth: 854, drawableHeight: 480,
                                                       center: CellPosition(x: 8192, y: 10_000),
                                                       worldBounds: bounds))
         XCTAssertEqual(zeroInset.visibleChunks(clippedTo: bounds), zeroInset.visibleChunks)

@@ -152,10 +152,10 @@ final class StreamedWorldContentBudgetTests: XCTestCase {
 
     /// Pocket cells a band must show along its gallery. Bands 1, 6 and 7 show
     /// fewer: their pockets are sparser, because their acting cells multiply.
-    private let requiredVisiblePockets = [64, 10, 64, 64, 64, 64, 10, 32]
+    private let requiredVisiblePockets = [64, 7, 64, 64, 64, 64, 10, 32]
 
-    /// In every band and seed, at least two thirds of the 509 × 318-cell views
-    /// side by side along the band's gallery hold at least the required number
+    /// In every band and seed, at least half of the 427 × 267-cell views side
+    /// by side along the band's gallery hold at least the required number
     /// of generated cells of the band's own pocket materials. Pockets come in
     /// clumps, so a single view can fall short.
     func testGalleryViewsShowTheirBandsPockets() throws {
@@ -164,15 +164,15 @@ final class StreamedWorldContentBudgetTests: XCTestCase {
             for band in 0..<StreamedWorldGenerator.bandCount {
                 let palette = Set(StreamedWorldGenerator.pocketMaterials(band: band))
                 let required = requiredVisiblePockets[band]
-                let counts = try stride(from: 254, to: StreamedWorldGenerator.worldWidth - 254, by: 509).map { x in
+                let counts = try stride(from: 213, to: StreamedWorldGenerator.worldWidth - 213, by: 427).map { x in
                     let stand = CellPosition(x: x, y: generator.galleryCenterY(band: band, atX: x) - 8)
                     let view = try StreamingBenchmark.viewport(at: stand).visibleCellRange
-                    XCTAssertEqual([view.x.count, view.y.count], [509, 318])
+                    XCTAssertEqual([view.x.count, view.y.count], [427, 267])
                     let rect = CellRect(minX: view.x.lowerBound, minY: view.y.lowerBound,
                                         maxX: view.x.upperBound, maxY: view.y.upperBound)
                     return generator.materials(in: rect).reduce(0) { $0 + (palette.contains($1) ? 1 : 0) }
                 }
-                XCTAssertGreaterThanOrEqual(3 * counts.filter { $0 >= required }.count, 2 * counts.count,
+                XCTAssertGreaterThanOrEqual(2 * counts.filter { $0 >= required }.count, counts.count,
                                             "band \(band) seed \(seed): pocket cells per gallery view \(counts), "
                                                 + "required \(required)")
             }

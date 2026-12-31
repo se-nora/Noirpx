@@ -307,11 +307,11 @@ final class SandboxValidationTests: XCTestCase {
     }
 
     func testCameraValidated() throws {
-        try SandboxFixture.scenario(camera: SandboxCamera(center: CellPosition(x: 0, y: 31), longEdgeCells: 509)).validate()
+        try SandboxFixture.scenario(camera: SandboxCamera(center: CellPosition(x: 0, y: 31), longEdgeCells: StreamedRun.viewEdgeCells)).validate()
         for camera in [SandboxCamera(center: CellPosition(x: 32, y: 0), longEdgeCells: 32),
                        SandboxCamera(center: CellPosition(x: 0, y: -1), longEdgeCells: 32),
                        SandboxCamera(center: CellPosition(x: 5, y: 5), longEdgeCells: 15),
-                       SandboxCamera(center: CellPosition(x: 5, y: 5), longEdgeCells: 510)] {
+                       SandboxCamera(center: CellPosition(x: 5, y: 5), longEdgeCells: StreamedRun.viewEdgeCells + 1)] {
             assertRejects(SandboxFixture.scenario(camera: camera), .invalidCamera)
         }
     }

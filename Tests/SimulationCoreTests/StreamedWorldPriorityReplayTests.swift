@@ -134,15 +134,15 @@ final class StreamedWorldPriorityReplayTests: XCTestCase {
         XCTAssertGreaterThan(panBack.reduce(0) { $0 + $1.report.installed.count }, 0, "the pan back installs")
 
         // Terrain version 4, load/keep gaps 4/5, priority cap 8, simulated radius
-        // 4, view 509 × 286 through FixtureViewport + ViewportTracker,
+        // 4, view 427 × 240 through FixtureViewport + ViewportTracker,
         // `.phased`, workers-independent, digest v23.
-        let expectedPriorityGolden: UInt64 = 0xe0bde8bd6db1da55
+        let expectedPriorityGolden: UInt64 = 0xddec5c50d525b1fd
         XCTAssertEqual(first.last?.digest, expectedPriorityGolden)
     }
 
     func testPriorityResultsDependOnViewportNotOnlySeed() throws {
-        // At y = -3_055 the 286- and 318-row views end in different chunk rows.
-        let y = -3_055
+        // At y = -3_070 the 240- and 267-row views end in different chunk rows.
+        let y = -3_070
         func recentered(_ view: PriorityView) throws -> (visible: ChunkRegion, resident: Set<ChunkPosition>) {
             var camera = PriorityCameraFixture(view)
             var world = try StreamedWorld(seed: Self.seed)

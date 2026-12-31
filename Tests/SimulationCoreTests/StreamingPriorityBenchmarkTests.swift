@@ -30,8 +30,8 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
         let focus = CellPosition(x: 4_000, y: -3_000)
         let input = try camera.input(focus)
         XCTAssertEqual(input.focus, focus)
-        XCTAssertEqual(input.viewport.columns, 509)
-        XCTAssertEqual(input.viewport.rows, 286)
+        XCTAssertEqual(input.viewport.columns, 427)
+        XCTAssertEqual(input.viewport.rows, 240)
         XCTAssertEqual(input.visible, input.viewport.visibleChunks)
         let gap = StreamedWorld.priorityKeepGap
         XCTAssertEqual(input.keep, ChunkRegion(x: (input.visible.x.lowerBound - gap)...(input.visible.x.upperBound + gap),
@@ -47,8 +47,8 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
     private func passingResult() -> StreamingPriorityBenchmark.Result {
         var result = StreamingPriorityBenchmark.Result()
         result.workers = 2
-        result.viewColumns = 509
-        result.viewRows = 286
+        result.viewColumns = 427
+        result.viewRows = 240
         result.fillChunks = 238
         result.totalTicks = 4_096
         result.tick.p95 = 4_000
@@ -73,7 +73,7 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
     func testResultLinesCarryEveryRequiredKey() {
         let lines = passingResult().lines
         let prefixes = [
-            "STREAMING_PRIORITY_WORLD SEED=5717ea3d00000001 VIEW=509x286 CAMERA_SPEED=8 INSTALL_CAP=8 " +
+            "STREAMING_PRIORITY_WORLD SEED=5717ea3d00000001 VIEW=427x240 CAMERA_SPEED=8 INSTALL_CAP=8 " +
                 "LOAD_GAP=4 KEEP_GAP=5 SIMULATED_RADIUS=4 WORKERS=2 PREGEN=ON",
             "STREAMING_PRIORITY_FILL CHUNKS=238 MS=",
             "STREAMING_PRIORITY_TICKS TOTAL=4096 P50_TICK_US=",
@@ -82,7 +82,7 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
                 "TICK_GEN_P99_TICK_US=0 TICK_GEN_MAX_TICK_US=0 CACHE_HITS=0 HIT_RATE_PCT=0.0 CACHE_PEAK=0/64 " +
                 "WORKER_GENERATIONS=0",
             "STREAMING_PRIORITY_STEP P50_US=",
-            "STREAMING_PRIORITY_RESIDENCY PEAK=304 FIRST10PCT_PEAK=304 FINAL=338 SLACK=34 INSTALLS=1200 " +
+            "STREAMING_PRIORITY_RESIDENCY PEAK=304 FIRST10PCT_PEAK=304 FINAL=336 SLACK=32 INSTALLS=1200 " +
                 "EVICTIONS=1100 STORED=0",
             "STREAMING_PRIORITY_PEAKS GEN_CHUNKS=9/16 SIM_CHUNKS=304/1024 RESIDENT_CELLS=1245184/4194304 " +
                 "ACTING_CELLS=\(StreamedWorld.maxActingCellsInSimulatedRegion)/\(StreamedWorld.maxActingCellsInSimulatedRegion)",
@@ -194,8 +194,8 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
         XCTAssertEqual(result.workers, StreamingBenchmark.workerCount)
         XCTAssertGreaterThan(result.installs, 0)
         XCTAssertGreaterThan(result.evictions, 0)
-        XCTAssertEqual(result.viewColumns, 509)
-        XCTAssertEqual(result.viewRows, 286)
+        XCTAssertEqual(result.viewColumns, 427)
+        XCTAssertEqual(result.viewRows, 240)
         XCTAssertGreaterThan(result.creatures.peakLive, 0, "the creature step runs inside the timed tick")
         // Nothing is stored on this path, so every install was generated on
         // the tick or taken from the cache, however the workers were timed.

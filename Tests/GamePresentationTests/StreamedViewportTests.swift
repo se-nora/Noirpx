@@ -3,7 +3,7 @@ import XCTest
 import GamePresentation
 import SimulationCore
 
-/// The camera over `StreamedWorld.worldCells`: negative y, the 509-cell view
+/// The camera over `StreamedWorld.worldCells`: negative y, the default view
 /// and the streamed focus.
 final class StreamedViewportTests: XCTestCase {
 
@@ -17,18 +17,18 @@ final class StreamedViewportTests: XCTestCase {
             drawableWidth: width, drawableHeight: height, center: center, worldBounds: bounds))
     }
 
-    private let sampleXs = [0, 100, 253, 254, 255, 8_000, 16_128, 16_129, 16_130, 16_383]
-    private let sampleYs = [-1, -143, -253, -254, -255, -10_000, -32_512, -32_513, -32_514, -32_768]
+    private let sampleXs = [0, 100, 212, 213, 214, 8_000, 8_030, 16_169, 16_170, 16_171, 16_383]
+    private let sampleYs = [-1, -120, -212, -213, -214, -10_000, -32_553, -32_554, -32_555, -32_768]
 
     func testViewEdgeConstantMatches() {
         XCTAssertEqual(StreamedRun.viewEdgeCells, FixtureViewport.longEdgeCells)
     }
 
-    func testFocusMatchesFixtureViewport509Clamp() throws {
+    func testFocusMatchesSquareFixtureViewportClamp() throws {
         for x in sampleXs {
             for y in sampleYs {
                 let center = CellPosition(x: x, y: y)
-                let square = try viewport(509, 509, center: center)
+                let square = try viewport(427, 427, center: center)
                 XCTAssertEqual(StreamedRun.focus(forCameraCenter: center), square.center,
                                "center (\(x), \(y))")
             }
@@ -39,8 +39,8 @@ final class StreamedViewportTests: XCTestCase {
         var camera = StreamedRunCamera()
         let run = try StreamedRun(seed: DailyWorld.seed) { camera.residency(focus: $0) }
         let view = try viewport(1920, 1080, center: run.character.cameraCenter)
-        XCTAssertEqual(view.rows, 286)
-        XCTAssertEqual(view.center.y, -143)
+        XCTAssertEqual(view.rows, 240)
+        XCTAssertEqual(view.center.y, -120)
         XCTAssertEqual(view.visibleCellRange.y.upperBound, -1)
         XCTAssertGreaterThanOrEqual(view.visibleCellRange.y.lowerBound, StreamedWorld.worldCells.minY)
         XCTAssertEqual(view.visibleChunks.y.upperBound, -1)
@@ -59,24 +59,24 @@ final class StreamedViewportTests: XCTestCase {
     }
 
     func testVisibleChunksFloorDivideNegativeY() throws {
-        // 509x509 clamped into the top-left corner: cells x 0...508, y -509...-1.
-        let corner = try viewport(509, 509, center: CellPosition(x: 0, y: 0))
-        XCTAssertEqual(corner.center, CellPosition(x: 254, y: -254))
-        XCTAssertEqual(corner.visibleChunks, ChunkRegion(x: 0...7, y: -8 ... -1))
+        // 427x427 clamped into the top-left corner: cells x 0...426, y -427...-1.
+        let corner = try viewport(427, 427, center: CellPosition(x: 0, y: 0))
+        XCTAssertEqual(corner.center, CellPosition(x: 213, y: -213))
+        XCTAssertEqual(corner.visibleChunks, ChunkRegion(x: 0...6, y: -7 ... -1))
 
-        // Bottom-right corner: cells x 15875...16383, y -32768...-32260.
-        let far = try viewport(509, 509, center: CellPosition(x: 16_383, y: -32_768))
-        XCTAssertEqual(far.visibleChunks, ChunkRegion(x: 248...255, y: -512 ... -505))
+        // Bottom-right corner: cells x 15957...16383, y -32768...-32342.
+        let far = try viewport(427, 427, center: CellPosition(x: 16_383, y: -32_768))
+        XCTAssertEqual(far.visibleChunks, ChunkRegion(x: 249...255, y: -512 ... -506))
 
-        // Interior view with negative y: cells y -2303...-1795 (floor division).
-        let interior = try viewport(509, 509, center: CellPosition(x: 5_000, y: -2_048))
-        XCTAssertEqual(interior.visibleCellRange.y, (-2_048 + 254 - 509)...(-2_048 + 253))
+        // Interior view with negative y: cells y -2262...-1836 (floor division).
+        let interior = try viewport(427, 427, center: CellPosition(x: 5_000, y: -2_048))
+        XCTAssertEqual(interior.visibleCellRange.y, (-2_048 + 213 - 427)...(-2_048 + 212))
         XCTAssertEqual(interior.visibleChunks.y, -36 ... -29)
     }
 
     func testViewInsideVisibleRadiusOfFocus() throws {
         let drawables: [(Double, Double)] = [
-            (1920, 1080), (1080, 1920), (509, 509), (2048, 1536), (1170, 2532),
+            (1920, 1080), (1080, 1920), (427, 427), (2048, 1536), (1170, 2532),
         ]
         let offsets = [(0, 0), (16, 16), (-16, 16), (16, -16), (-16, -16), (16, 0), (0, -16)]
         var widestLagGap = 0

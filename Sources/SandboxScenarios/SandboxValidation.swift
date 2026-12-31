@@ -9,8 +9,8 @@ public enum SandboxValidation {
     public static let maxIdLength = 48
     public static let maxTitleLength = 48
     public static let maxSpells = 8
-    /// `FixtureViewport` accepts at most `FixtureViewport.longEdgeCells` (509).
-    public static let longEdgeRange = 16...509
+    /// `FixtureViewport` accepts at most `FixtureViewport.longEdgeCells`.
+    public static let longEdgeRange = 16...StreamedRun.viewEdgeCells
 }
 
 extension SandboxScenario {

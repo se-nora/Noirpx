@@ -570,8 +570,10 @@ back when that closes.
   the header row while it holds the Reroll button (one text line otherwise); a title too
   wide for its column is cut and ended with `..`. The panel keeps clear of the
   player: the sanctuary world is the one 32x24 cell room, so the player is
-  always inside the room's screen rect, a 3 cell margin around the room centred
-  on the canvas (`playerScreenRect`). The first placement that fits takes the
+  always inside the room's screen rect, a rect of the room's size centred on the
+  canvas (`playerScreenRect`). Viewport centring shifts the room up to 1 cell
+  right and 1.5 cells up of that rect, so part of its 2 cell outer wall may lie
+  outside, never the interior. The first placement that fits takes the
   panel, and a placement fits when the panel's top is at or below its
   clearance top, the buttons fit its width, and each column keeps at least a
   minimum width (the widest price, the column gap and 8 title glyphs, or the

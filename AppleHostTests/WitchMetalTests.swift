@@ -192,7 +192,7 @@ final class WitchMetalTests: XCTestCase {
     func testHazardMarksShowOverHerInACaveAndAStreamedRun() async throws {
         for isStreamed in [false, true] {
             let label = isStreamed ? "streamed run" : "cave"
-            let stage = try WitchStage(width: 2036, height: 1272, isStreamed: isStreamed)
+            let stage = try WitchStage.texelPerPixel(isStreamed: isStreamed)
             try stage.startRun(seed: DailyWorld.seed)
             XCTAssertEqual(stage.base.residentChunks != nil, isStreamed, label)
             let player = stage.base.character.position
@@ -241,7 +241,7 @@ final class WitchMetalTests: XCTestCase {
     /// A run draws her between the last two ticks with the alpha the camera
     /// moves with, a quarter cell at a time, over a camera rounded to cells.
     func testSheMovesBetweenTicksInTheRoundedCamerasView() async throws {
-        let stage = try WitchStage(width: 2036, height: 1272)
+        let stage = try WitchStage.texelPerPixel()
         try stage.startRun(seed: DailyWorld.seed)
         stage.updatesModel = false
         let interval = FixedTickScheduler().interval
@@ -703,6 +703,15 @@ private final class WitchStage {
             })
         }
         renderer.setGameModel(model, seed: 1)
+    }
+
+    /// A stage whose drawable holds the shipping view at `WitchRasterizer.pixelsPerCell`
+    /// pixels a cell, on both edges: about 16:10 with an even row count.
+    static func texelPerPixel(isStreamed: Bool = false) throws -> WitchStage {
+        let columns = FixtureViewport.longEdgeCells
+        let rows = (columns * 5 / 8) & ~1
+        return try WitchStage(width: columns * WitchRasterizer.pixelsPerCell,
+                              height: rows * WitchRasterizer.pixelsPerCell, isStreamed: isStreamed)
     }
 
     /// Opens a sandbox scenario: its camera is part of the bundle.

@@ -185,11 +185,13 @@ final class StreamedRunCodecTests: XCTestCase {
     /// Version 1 saves (no vitals section), version 2 saves (no used
     /// sanctuary byte) and version 3 saves (no flows section), none of them
     /// with a wand section, version 5 saves (no debris section, like all
-    /// before them), version 6 saves (no gold section) and version 7 saves (no
-    /// material throws) are rejected, not migrated.
+    /// before them), version 6 saves (no gold section), version 7 saves (no
+    /// material throws) and version 8 saves (residency of a wider view) are
+    /// rejected, not migrated.
     func testRejectsUnknownFormatVersion() throws {
         let encoded = try baseEncoding()
-        XCTAssertEqual(Array(encoded.bytes[4..<6]), u16(8))
+        XCTAssertEqual(Array(encoded.bytes[4..<6]), u16(9))
+        assertDecodeThrows(patched(encoded, .header, at: 4, u16(8)), .unknownFormatVersion(8))
         assertDecodeThrows(patched(encoded, .header, at: 4, u16(1)), .unknownFormatVersion(1))
         var versionOne = replacing(encoded, [.vitals: [], .wand: [], .debris: [], .gold: []])
         versionOne.replaceSubrange(4..<6, with: u16(1))
@@ -209,7 +211,7 @@ final class StreamedRunCodecTests: XCTestCase {
         versionSix.replaceSubrange(4..<6, with: u16(6))
         assertDecodeThrows(versionSix, .unknownFormatVersion(6), "a version 6 layout")
         assertDecodeThrows(patched(encoded, .header, at: 4, u16(7)), .unknownFormatVersion(7))
-        assertDecodeThrows(patched(encoded, .header, at: 4, u16(9)), .unknownFormatVersion(9))
+        assertDecodeThrows(patched(encoded, .header, at: 4, u16(10)), .unknownFormatVersion(10))
     }
 
     func testRejectsOtherTerrainVersion() throws {

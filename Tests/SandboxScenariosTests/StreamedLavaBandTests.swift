@@ -47,7 +47,7 @@ final class StreamedLavaBandTests: XCTestCase {
         }
     }
 
-    /// With the scenario's seed 3, the widest camera, 509 cells, shows lava at
+    /// With the scenario's seed 3, the widest camera, 427 cells, shows lava at
     /// every tick of the walk east and the character stays unhurt through the
     /// time box.
     func testWidestCameraShowsLavaUnhurt() throws {

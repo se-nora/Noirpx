@@ -6,7 +6,7 @@ most four ticks per timer callback and discards excess elapsed time rather than
 skipping ticks. Lifecycle changes reset the time baseline and accumulated time.
 The Metal renderer reads complete immutable snapshots; each frame uses a fresh
 RGBA texture held by its command buffer through GPU completion. The camera
-tracks the character's center and covers 509 cells along the drawable's long edge (`FixtureViewport.longEdgeCells`), with the short edge
+tracks the character's center and covers 427 cells along the drawable's long edge (`FixtureViewport.longEdgeCells`), with the short edge
 rounded to the nearest whole cell (at least one). Its viewport is uniformly
 scaled to fit and may have small margins; nearest-neighbor sampling does not
 guarantee equal-sized display pixels at fractional scales. Full re-rasterizing
@@ -49,7 +49,7 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
 - **Camera policy:** `FixtureViewport` centered on the interpolated render camera
   center (`GameModel.renderCameraCenter`, matching `MetalRenderer`'s
   `Int(renderCamera.position.rounded())`) with
-  `longEdgeCells: FixtureViewport.longEdgeCells` (509). The renderer constructs
+  `longEdgeCells: FixtureViewport.longEdgeCells` (427). The renderer constructs
   a separate **render viewport** each frame (`MetalRenderer.worldViewport`: the
   render camera's center, the world bounds, and the view's safe-area insets) and
   delivers it to `InputMetalView` via `renderViewport` on `InputMetalViewProtocol`.
@@ -261,7 +261,7 @@ the running app cover is in that section's "Verification status" paragraph.
   layer (rules in [World streaming](world-streaming.md#streamed-run-in-the-app)).
 - **Map and discovery:** `GameModel` creates no `WorldMap` when
   `residentChunks` is non-nil, and `scanAndDiscover` scans only the chunks of
-  the 509-cell view around the focus (`StreamedRunCamera.visibleChunks`).
+  the 427-cell view around the focus (`StreamedRunCamera.visibleChunks`).
 
 #### Daily run host wiring
 
@@ -380,7 +380,7 @@ midnight still belongs to the day whose seed it plays.
   smaller than the viewport on an axis, the center is pinned to that axis's
   world midpoint instead, and the inset does nothing there. Negative or
   non-finite inset components make the initializer return `nil`. Only the clamp
-  changes: scale, the 509 long edge, the lighting projection and the HUD do not.
+  changes: scale, the 427 long edge, the lighting projection and the HUD do not.
 - **Shared by input:** `InputMetalView` receives the renderer's viewport of the
   frame (`renderViewport`) and the same `worldBounds` (the renderer coordinator
   updates it on every SwiftUI update), so mouse/touch mapping and
@@ -587,7 +587,7 @@ decides whether the worker is unpaused.
   Playback does not run `CameraController` (no follow, shake, or zoom), and
   the viewport is not delivered through `onViewport` (only a run's frame
   records the drawable size and reports it). `RenderCamera.longEdgeCells` is
-  unread and `LightingPass.projectionCamera` hardcodes 509, so only the
+  unread and `LightingPass.projectionCamera` hardcodes 427, so only the
   `FixtureViewport` frames the scenario.
 - **Atlas.** `MetalRenderer.atlasAction(last:next:hasAtlas:hasIncremental:)`
   compares an `AtlasSyncState` (run generation, seed, level, viewport columns
@@ -633,7 +633,7 @@ advances every chunk in `activeChunks`.
 - **Determinism:** results depend only on the viewport sequence and the region.
   Dictionary order is unspecified; iterate `region.positions` or sort the keys.
 - **Wiring constraints:** use a viewport covering the rendered extent
-  (`FixtureViewport.longEdgeCells`, 509 cells), not the 300-cell simulation
+  (`FixtureViewport.longEdgeCells`, 427 cells), not the 300-cell simulation
   viewport. Decide unloading by distance, because a far chunk can alternate
   between `low` and `frozen`. The 30-update and 64-cell limits are untuned
   assumptions.

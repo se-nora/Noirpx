@@ -89,11 +89,11 @@ final class EmissiveClassificationTests: XCTestCase {
     /// fades to zero at twice that radius.
     func testPlayerLightFalloffGradient() throws {
         // cameraCenter == (0, 0) world when character is at (-2, -4). The viewport
-        // is wider than twice the light radius so the whole falloff is sampled
-        // rather than clipped by the frame edge.
+        // is centered 20 cells to the right of it, so the whole falloff, out to
+        // twice the light radius, is sampled rather than clipped by the frame edge.
         let character = FixtureCharacter(position: .init(x: -2, y: -4))
         let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 1200, drawableHeight: 720,
-                                                     center: .init(x: 0, y: 0), longEdgeCells: 500))
+                                                     center: .init(x: 20, y: 0)))
         let snapshot = Simulation(seed: 0).snapshot
         // No wand in her hand: the test measures the player light alone.
         var witch = WitchBody(at: character.position)
@@ -101,7 +101,7 @@ final class EmissiveClassificationTests: XCTestCase {
         let lightMap = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport,
                                               character: character, witch: RenderWitch(witch))
 
-        let centerX = viewport.columns / 2           // screen x of world (0,0)
+        let centerX = viewport.columns / 2 - viewport.center.x  // screen x of world (0,0)
         let centerY = viewport.rows / 2 - 1          // screen y of world (0,0)
         // White player intensity is 0.6×255 = 153 through radius 110; at 1.5×
         // radius smoothstep is halfway through its fade: Float(0.6) × 0.5 × 255

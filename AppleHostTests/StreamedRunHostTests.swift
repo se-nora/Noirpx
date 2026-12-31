@@ -510,7 +510,7 @@ final class StreamedRunHostTests: XCTestCase {
         return settled
     }
 
-    /// A 1920 x 1080 drawable: 509 x 286 cells.
+    /// A 1920 x 1080 drawable: 427 x 240 cells.
     private static func landscapeViewport() throws -> FixtureViewport {
         try XCTUnwrap(FixtureViewport(drawableWidth: 1_920, drawableHeight: 1_080))
     }
@@ -856,7 +856,7 @@ final class StreamedRunHostTests: XCTestCase {
         StreamedRun.focus(forCameraCenter: bundle.character.cameraCenter)
     }
 
-    /// The in-world chunks of the 509-cell view centered on `focus` grown by
+    /// The in-world chunks of the 427-cell view centered on `focus` grown by
     /// `cameraLagCells` on each side.
     private func grownView(focus: CellPosition) -> [ChunkPosition] {
         let view = StreamedRunCamera.viewport(focus: focus).visibleCellRange
@@ -912,8 +912,8 @@ final class StreamedRunHostTests: XCTestCase {
 
     /// The worker drives the run with its camera: on both scripts every tick
     /// is published, every chunk of the view grown by the camera lag is
-    /// resident, and residency stays within the keep band of a 509-cell view
-    /// (19 × 19 chunks at most).
+    /// resident, and residency stays within the keep band of a 427-cell view
+    /// (18 × 18 chunks at most).
     func testWorkerKeepsGrownViewResidentOnDescentAndTraverse() throws {
         for script in ResidencyScript.allCases {
             let worker = SimulationWorker()
@@ -932,7 +932,7 @@ final class StreamedRunHostTests: XCTestCase {
                 let missing = grownView(focus: Self.focus(of: bundle)).filter { !resident.contains($0) }
                 XCTAssertTrue(missing.isEmpty, "\(script) tick \(tick): \(missing.count) grown-view chunks not "
                               + "resident, e.g. \(missing.prefix(1))")
-                XCTAssertLessThanOrEqual(resident.count, 361, "\(script) tick \(tick)")
+                XCTAssertLessThanOrEqual(resident.count, 324, "\(script) tick \(tick)")
                 peak = max(peak, resident.count)
             }
             let start = baseline.character.position
@@ -984,16 +984,20 @@ final class StreamedRunHostTests: XCTestCase {
     func testSecondRunStartGetsFreshTracker() throws {
         let worker = SimulationWorker()
         _ = startResidencyRun(worker, start: .spawnPad)
+        // Precondition: the focus held still on each of the last 31 ticks, so
+        // the first run's camera has settled. How long the start keeps the
+        // focus moving depends on the world: she may fall from the spawn.
         var focuses: [CellPosition] = []
-        for tick in 1...60 {
+        func isSettled() -> Bool {
+            let last = focuses.suffix(32)
+            return last.count == 32 && last.allSatisfy { $0 == last.last }
+        }
+        for tick in 1...600 where !isSettled() {
             let bundle = step(worker, (0, false, false))
             XCTAssertEqual(bundle.tick, UInt64(tick))
             focuses.append(Self.focus(of: bundle))
         }
-        // Precondition: the focus held still on each of the last 31 ticks,
-        // so the first run's camera has settled.
-        let still = focuses.suffix(32)
-        XCTAssertTrue(still.allSatisfy { $0 == still.last }, "focus moved in the last 31 ticks: \(Array(still))")
+        XCTAssertTrue(isSettled(), "the focus never held still for 31 ticks: \(focuses.suffix(32))")
 
         let second = startResidencyRun(worker, start: .spawnPad)
         // Measures streaming, not survival: a death would stop the descent.

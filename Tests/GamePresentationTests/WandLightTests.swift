@@ -100,7 +100,10 @@ final class WandLightTests: XCTestCase {
     }
 
     /// The cave frame without the wand light is the light map from before the
-    /// wand had one: the digest is the cave golden recorded then.
+    /// wand had one. The digest pins that map at the default view; that it
+    /// equals the pre-wand bytes is inferred, not measured: the golden from
+    /// before the wand light is of a wider view, matched there, and only the
+    /// view has changed since.
     func testTheCaveWithoutTheWandLightKeepsItsEarlierBytes() throws {
         let cave = try SharedLightingCave.plain.get()
         let others = cave.scene.frame.lightSources.filter { $0.id != RenderLightSource.wandLightId }
@@ -108,7 +111,7 @@ final class WandLightTests: XCTestCase {
         let map = LightingPass.lightMap(lightSources: others, snapshot: cave.scene.snapshot,
                                         viewport: cave.scene.viewport, camera: cave.scene.camera)
         XCTAssertEqual(SHA256.hash(data: map).map { String(format: "%02x", $0) }.joined(),
-                       "8977212b51f79e032977ee5954874c3cecdbe76d42ef484cc45f3e9b8396c2bd")
+                       "627b2d3d72e5a8d4e410fd566dbfb9bbdc5bcbd0f6fab0d736be2374bc00d644")
     }
 
     // MARK: - Between two ticks

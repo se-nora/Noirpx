@@ -164,9 +164,10 @@ public struct LightTileLists: Equatable, Sendable {
     }
 
     private static func checkEntryCount(_ total: Int) {
-        // Offsets are UInt32. Entries <= lights x tiles, and tiles <= 1,024 for
-        // a 509-cell long edge, so this cannot fail below about 4.19 M lights.
-        // The visible region holds at most about 330 k cells. It fails fast by
+        // Offsets are UInt32. Entries <= lights x tiles, and tiles <= 27 x 27 =
+        // 729 for a 427-cell long edge, so this cannot fail below about 5.89 M
+        // lights. The visible region holds at most 8 x 8 chunks, 262,144 cells,
+        // so it cannot hold that many emissive cells. It fails fast by
         // design: the CPU fallback could not light such a frame either, and
         // dropping lights would break exactness.
         precondition(total <= Int(UInt32.max), "light tile entries exceed UInt32")

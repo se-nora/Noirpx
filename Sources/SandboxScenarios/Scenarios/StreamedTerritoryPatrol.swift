@@ -14,7 +14,7 @@ extension SandboxScenario {
         durationRationale: "The scuttler idles until it starts wandering at tick 120, 148 cells from the character, and has walked 8 cells toward its waypoint, 93 columns away from 101, at tick 152.",
         seed: 48,
         start: .gallery(band: 5),
-        cameraLongEdgeCells: 509,
+        cameraLongEdgeCells: StreamedRun.viewEdgeCells,
         inputs: []
     )
 }

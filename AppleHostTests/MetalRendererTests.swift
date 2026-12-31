@@ -115,7 +115,7 @@ final class MetalRendererTests: XCTestCase {
     private typealias SyncState = MetalRenderer.AtlasSyncState
 
     private func syncState(generation: UInt64 = 1, seed: UInt64 = 1, level: Int = 1,
-                           columns: Int = 509, rows: Int = 286, tick: UInt64 = 10,
+                           columns: Int = 427, rows: Int = 240, tick: UInt64 = 10,
                            isSandbox: Bool = false) -> SyncState {
         SyncState(runGeneration: generation, seed: seed, level: level, columns: columns, rows: rows,
                   tick: tick, isSandbox: isSandbox)
@@ -143,8 +143,8 @@ final class MetalRendererTests: XCTestCase {
                            "generation change at a later tick")
             XCTAssertEqual(action(base, syncState(seed: 2, tick: 11, isSandbox: base.isSandbox)), .reset)
             XCTAssertEqual(action(base, syncState(level: 2, tick: 11, isSandbox: base.isSandbox)), .reset)
-            XCTAssertEqual(action(base, syncState(columns: 508, tick: 11, isSandbox: base.isSandbox)), .reset)
-            XCTAssertEqual(action(base, syncState(rows: 285, tick: 11, isSandbox: base.isSandbox)), .reset)
+            XCTAssertEqual(action(base, syncState(columns: 426, tick: 11, isSandbox: base.isSandbox)), .reset)
+            XCTAssertEqual(action(base, syncState(rows: 239, tick: 11, isSandbox: base.isSandbox)), .reset)
             XCTAssertEqual(action(base, syncState(tick: 9, isSandbox: base.isSandbox)), .reset)
             XCTAssertEqual(action(base, syncState(tick: 11, isSandbox: !base.isSandbox)), .reset)
         }
@@ -705,10 +705,10 @@ final class MetalRendererTests: XCTestCase {
     }
 
     /// A run's camera clears the safe area past the world's top edge: at
-    /// 1018x574 a cell is 2 drawable pixels, so a 56-pixel title bar raises the
+    /// 854x480 a cell is 2 drawable pixels, so a 56-pixel title bar raises the
     /// clamped center by 28 rows.
     func testWorldViewportPassesSafeAreaInsetsForRuns() throws {
-        let size = CGSize(width: 1018, height: 574)
+        let size = CGSize(width: 854, height: 480)
         let caveBounds = FixtureViewport.CellRange(x: 0...511, y: 0...511)
         let follow = CellPosition(x: 256, y: 511)
         let insets = FixtureViewport.Insets(top: 56)
@@ -730,7 +730,7 @@ final class MetalRendererTests: XCTestCase {
                                            cameraLongEdgeCells: FixtureViewport.longEdgeCells,
                                            completedTicks: 0, durationTicks: 1)
         let insets = FixtureViewport.Insets(top: 56, left: 44, bottom: 40, right: 34)
-        for size in Self.drawableSizes + [CGSize(width: 1018, height: 574)] {
+        for size in Self.drawableSizes + [CGSize(width: 854, height: 480)] {
             let expected = MetalRenderer.worldViewport(drawableSize: size, followCenter: CellPosition(x: 3, y: 4),
                                                        sandbox: sandbox, worldBounds: worldBounds,
                                                        safeAreaInsets: .zero)

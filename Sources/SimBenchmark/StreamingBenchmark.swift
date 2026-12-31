@@ -32,16 +32,16 @@ enum StreamingBenchmark {
     /// Timed generations per generated chunk; the fastest is the sample.
     static let generationRepetitions = 3
     static let memoryGrowthLimitMiB = 128
-    /// Screenshot drawable size: 509 × 318 cells at two pixels per cell.
-    static let screenshotDrawableWidth = 1_018.0
-    static let screenshotDrawableHeight = 636.0
+    /// Screenshot drawable size: 427 × 267 cells at two pixels per cell.
+    static let screenshotDrawableWidth = 854.0
+    static let screenshotDrawableHeight = 534.0
     /// Rows of the climb after the descent, and the traverse row.
     static let traverseY = -32_256
     /// Band captures look for at least this many distinct materials (empty
     /// included), and the run fails when no capture shows that many.
     static let varietyMaterials = 3
     /// Rows a band capture keeps clear of each end of the band's nominal
-    /// depth, so its 318-row view shows that band only.
+    /// depth, so its 267-row view shows that band only.
     static let bandCaptureInset = 288
     /// Worker count of the phased schedule the streamed benchmarks run on.
     /// Mirrors `SimulationWorker.hostPhasedWorkerCount`, which `SimBenchmark`

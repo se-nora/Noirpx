@@ -107,10 +107,10 @@ final class UnloadedChunkFillTests: XCTestCase {
     /// Streamed world: x 0...16383, y -32768...-1 (chunk rows -512...-1).
     private static let streamedBounds = FixtureViewport.CellRange(x: 0...16_383, y: (-32_768)...(-1))
 
-    /// 1018x574 is scale 2.0 with no letterbox, so a 56 px top inset lets the
+    /// 854x480 is scale 2.0 with no letterbox, so a 56 px top inset lets the
     /// view run 28 rows above the world, into chunk row 0.
     private func makeTopViewport(worldBounds: FixtureViewport.CellRange?) throws -> FixtureViewport {
-        try XCTUnwrap(FixtureViewport(drawableWidth: 1018, drawableHeight: 574,
+        try XCTUnwrap(FixtureViewport(drawableWidth: 854, drawableHeight: 480,
                                       center: CellPosition(x: 8_192, y: 0),
                                       worldBounds: worldBounds,
                                       safeAreaInsets: FixtureViewport.Insets(top: 56)))

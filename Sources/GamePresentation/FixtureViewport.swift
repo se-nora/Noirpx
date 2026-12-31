@@ -2,7 +2,7 @@ import SimulationCore
 
 /// A fixture viewport in drawable pixels, with a top-left origin.
 public struct FixtureViewport {
-    public static let longEdgeCells = 509
+    public static let longEdgeCells = StreamedRun.viewEdgeCells
 
     public let x: Double
     public let y: Double
@@ -72,9 +72,14 @@ public struct FixtureViewport {
                                          * Double(longEdgeCells)).rounded()))
         let columns = drawableWidth >= drawableHeight ? longEdgeCells : shortEdgeCells
         let rows = drawableHeight >= drawableWidth ? longEdgeCells : shortEdgeCells
-        let scale = min(drawableWidth / Double(columns), drawableHeight / Double(rows))
-        let width = Double(columns) * scale
-        let height = Double(rows) * scale
+        let widthScale = drawableWidth / Double(columns)
+        let heightScale = drawableHeight / Double(rows)
+        let scale = min(widthScale, heightScale)
+        // The axis that sets the scale fills the drawable. Multiplying back can
+        // land just below it (427 * (1920 / 427) < 1920), and the HUD canvas,
+        // which takes whole pixels, would then be one pixel short and stretched.
+        let width = widthScale <= heightScale ? drawableWidth : Double(columns) * scale
+        let height = heightScale <= widthScale ? drawableHeight : Double(rows) * scale
         guard width > 0, height > 0 else { return nil }
         let x = (drawableWidth - width) / 2
         let y = (drawableHeight - height) / 2

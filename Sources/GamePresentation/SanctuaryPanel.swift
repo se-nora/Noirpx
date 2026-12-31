@@ -79,25 +79,20 @@ public struct SanctuaryPanelComponent: UIComponent {
 
     public init() {}
 
-    /// Cells kept clear around the sanctuary room on every side.
-    static let playerScreenMarginCells = 3
     /// Title glyphs a column keeps at least, unless no placement offers that.
     static let readableTitleGlyphs = 8
     /// Title glyphs a column keeps at least on the last placement that clears the player.
     static let minimumTitleGlyphs = 2
 
-    /// Where the sanctuary room is on a `width` x `height` screen, with a
-    /// margin of `playerScreenMarginCells`. The sanctuary world is the room
-    /// alone, so the viewport centres on it and the player stays inside. The
-    /// rect is the room at camera zoom 1.0 plus the margin; the brief 1.0 to
-    /// 1.2 camera zoom animation can bring the room's outer wall (not the
-    /// player) to the rect's edge.
+    /// Where the sanctuary room is on a `width` x `height` screen: a rect of
+    /// the room's size centred on the canvas. The sanctuary world is the room
+    /// alone, so the viewport centres on it. That centring shifts the room up
+    /// to 1 cell right and 1.5 cells up of the rect, so part of the 2 cell
+    /// outer wall may lie outside it, never the interior, where the player is.
     static func playerScreenRect(width: Int, height: Int) -> DisplayRect {
         let cellPixels = Double(max(width, height)) / Double(FixtureViewport.longEdgeCells)
-        let halfWidth = Int((Double(SanctuaryWorldGenerator.roomWidth / 2 + playerScreenMarginCells)
-                             * cellPixels).rounded(.up))
-        let halfHeight = Int((Double(SanctuaryWorldGenerator.roomHeight / 2 + playerScreenMarginCells)
-                              * cellPixels).rounded(.up))
+        let halfWidth = Int((Double(SanctuaryWorldGenerator.roomWidth / 2) * cellPixels).rounded(.up))
+        let halfHeight = Int((Double(SanctuaryWorldGenerator.roomHeight / 2) * cellPixels).rounded(.up))
         return DisplayRect(x: width / 2 - halfWidth, y: height / 2 - halfHeight,
                            width: 2 * halfWidth, height: 2 * halfHeight)
     }

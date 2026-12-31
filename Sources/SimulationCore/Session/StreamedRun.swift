@@ -59,9 +59,10 @@ public struct StreamedRun {
         case gallery(band: Int)
     }
 
-    /// Long edge, in cells, of the view the focus clamp models. Must equal
-    /// `FixtureViewport.longEdgeCells`.
-    public static let viewEdgeCells = 509
+    /// Long edge, in cells, of the default camera view, about one Noita screen
+    /// (427 x 242 cells). The single source of that width: the focus clamp
+    /// models a square view of it, and `FixtureViewport.longEdgeCells` is it.
+    public static let viewEdgeCells = 427
     /// Depths a `.corridor` start accepts.
     public static let corridorStartDepths = 80...32_000
     /// Column of a `.gallery` start's left body cell.

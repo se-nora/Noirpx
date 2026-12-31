@@ -326,7 +326,7 @@ final class GamePresentationTests: XCTestCase {
         let offset = ((viewport.rows / 2 - 1 - position.y) * viewport.columns
                       + position.x + viewport.columns / 2) * 4
         let retainedPixels = FixturePixels.rgba(snapshot: retained, viewport: viewport)
-        XCTAssertEqual(retainedPixels.count, 509 * 286 * 4)
+        XCTAssertEqual(retainedPixels.count, 427 * 240 * 4)
         XCTAssertTrue(Self.isSolidPaletteColor(Array(retainedPixels[offset..<offset + 4])))
         let column = position.x + viewport.columns / 2
         let row = viewport.rows / 2 - 1 - position.y
@@ -761,11 +761,11 @@ final class GamePresentationTests: XCTestCase {
     func testCameraClampingOddLongEdgeCells() throws {
         // For odd `columns`, maxVisibleX = center.x + columns - 1 - columns/2, not halfW - 1.
         // Use a world LARGER than the viewport so clamping constrains visible rect to world bounds.
-        // 509 columns at 640px -> ~1.26 px/cell. Make world 1024x512 to be larger than viewport.
+        // 427 columns at 640px -> ~1.5 px/cell. Make world 1024x512 to be larger than viewport.
         let worldBounds = FixtureViewport.CellRange(x: -512...511, y: -256...255)
         let drawableWidth = 640.0
         let drawableHeight = 360.0
-        let longEdgeCells = 509 // FixtureViewport.longEdgeCells default; odd
+        let longEdgeCells = FixtureViewport.longEdgeCells // odd
 
         func visibleRect(_ vp: FixtureViewport) -> FixtureViewport.CellRange {
             let halfW = vp.columns / 2
@@ -775,7 +775,7 @@ final class GamePresentationTests: XCTestCase {
                 y: (vp.center.y - halfH)...(vp.center.y + vp.rows / 2 - 1))
         }
 
-        // Odd columns: columns=509, rows=shortEdgeCells; world larger so clamping applies.
+        // Odd columns: columns=longEdgeCells, rows=shortEdgeCells; world larger so clamping applies.
         for candidate in [CellPosition(x: -10_000, y: -10_000),
                           CellPosition(x: 10_000, y: 10_000),
                           CellPosition(x: -512, y: -256),

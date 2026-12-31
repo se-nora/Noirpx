@@ -774,7 +774,7 @@ struct LightingFixtureScene {
     }
 }
 
-/// Real 509 x 318 cave frame (seed 0x123456789ABCDEF0), optionally with a
+/// Real cave frame, 427 x 267 cells at the default 1600 x 1000 drawable (seed 0x123456789ABCDEF0), optionally with a
 /// 120 x 24 lava block below the camera, used by the determinism test, the
 /// Metal parity test, and the lighting benchmark.
 struct LightingCaveScene {
@@ -783,7 +783,7 @@ struct LightingCaveScene {
     let viewport: FixtureViewport
     let camera: RenderCamera
 
-    init(withLavaBlock: Bool) throws {
+    init(withLavaBlock: Bool, drawableWidth: Double = 1600, drawableHeight: Double = 1000) throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: 0x1234_5678_9ABC_DEF0, width: 512, height: 256, level: 1, biomeConfig: config)
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
@@ -825,8 +825,8 @@ struct LightingCaveScene {
         self.snapshot = snapshot
         let center = run.character.cameraCenter
         viewport = try XCTUnwrap(FixtureViewport(
-            drawableWidth: 1600,
-            drawableHeight: 1000,
+            drawableWidth: drawableWidth,
+            drawableHeight: drawableHeight,
             center: center,
             longEdgeCells: FixtureViewport.longEdgeCells,
             worldBounds: nil

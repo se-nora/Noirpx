@@ -5,20 +5,20 @@ extension SandboxScenario {
     /// (Flooded Galleries: water, slime): the character falls into the
     /// sanctuary room of boundary 4, walks across its hall floor to the exit
     /// hole and across the undercroft floor to the opening, and falls on into
-    /// band 4 (Frozen Vault: ice, gold), the 509-cell camera following it.
+    /// band 4 (Frozen Vault: ice, gold), the camera following it at the default view.
     /// The boundary is the middle of a 128-row blend zone whose pockets belong
     /// to either band. The room keeps pockets 100 cells from its centre, so
-    /// the seed is one that has both bands' pockets inside the zone just
-    /// outside that.
+    /// the seed is one that has both bands' pockets inside the zone near
+    /// the room; the view loses band 3's while the character is deep in it.
     static let streamedBiomeTransition = SandboxScenario(
         id: "streamed-biome-transition",
         title: "Streamed biome transition",
-        summary: "The character crosses a band boundary inside its blend zone: the 509-cell view shows water pockets of the Flooded Galleries and ice and gold pockets of the Frozen Vault in the same rows.",
+        summary: "The character crosses a band boundary inside its blend zone: on the way in and on the way out the default view shows pockets of the Flooded Galleries and of the Frozen Vault in the same rows.",
         durationTicks: 178,
-        durationRationale: "The character's center enters the 128-row blend zone at tick 22, the view holds a band-3 and a band-4 pocket material inside the zone's rows from that tick until the character leaves, and the center leaves the zone at tick 170 after the hall floor, the exit hole and the undercroft floor, which three move inputs cross without idle time; 8 more ticks show the fall continuing into the Frozen Vault.",
+        durationRationale: "The character's center enters the 128-row blend zone at tick 22, the view holds pockets of both bands inside the zone's rows from that tick until tick 72 and again from tick 123 until the character leaves (in between, deep in the room, only the Frozen Vault's), and the center leaves the zone at tick 170 after the hall floor, the exit hole and the undercroft floor, which three move inputs cross without idle time; 8 more ticks show the fall continuing into the Frozen Vault.",
         seed: 20_581,
         start: .corridor(depth: 16_700),
-        cameraLongEdgeCells: 509,
+        cameraLongEdgeCells: StreamedRun.viewEdgeCells,
         inputs: [
             SandboxInput(tick: 44, action: .move(1)),
             SandboxInput(tick: 98, action: .move(-1)),

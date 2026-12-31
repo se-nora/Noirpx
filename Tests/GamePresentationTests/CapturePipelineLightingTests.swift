@@ -46,7 +46,7 @@ final class CapturePipelineLightingTests: XCTestCase {
     func testCapturePipelinePlayerLightRadius() throws {
         let character = FixtureCharacter(position: .init(x: -2, y: 6)) // default spawn
         let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 1200, drawableHeight: 720,
-                                                     center: .init(x: 0, y: 0), longEdgeCells: 500))
+                                                     center: .init(x: 20, y: 0)))
         var simulation = Simulation(seed: 12345)
         // Fill with sand so base color is consistent and non-zero.
         for x in -20...20 {

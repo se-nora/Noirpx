@@ -616,8 +616,8 @@ final class LightingMetalTests: XCTestCase {
         // SHA-256 digests of the tinted light model (`MaterialOptics`), seed
         // 0x123456789ABCDEF0 for cave/lava, seed 0x5EED_7117 for seeded. Tinted
         // texels per scene: fixture and seeded, the water pool and ice column;
-        // cave, 130 ice, 28 slime, 25 acid, 14 oil, 2 blood, 1 magic liquid;
-        // lava, the cave's (27 slime) plus 2880 lava. Fixture and seeded also
+        // cave, 81 ice, 13 slime, 19 acid, 1 magic liquid;
+        // lava, the cave's (12 slime) plus 2880 lava. Fixture and seeded also
         // carry the water glint on the pool's rim; cave and lava hold no water.
         // Emitting texels carry the self-light floor: the cave's magic liquid,
         // and in lava also the 2880 lava texels. Cave and lava also carry the
@@ -625,8 +625,8 @@ final class LightingMetalTests: XCTestCase {
         // Update these when the light model or a scene changes.
         let expectedDigests: [(name: String, bytes: [UInt8], digest: String)] = [
             ("fixture", fixtureCPU, "9c616d4722ebd604b6883cf81106980a54571d06209107946a3ab0c18cc21925"),
-            ("cave", caveCPU, "26a74fe659d9466e863de720ce59e7e9b8b4d8714b9bb2b9feb5e2aa86d6f0b8"),
-            ("lava", lavaCPU, "4d5eee214ca48cee865621b92c25cf32d47f984d4e5a93e7358728a9092dd368"),
+            ("cave", caveCPU, "a7e6384ca7d2dfd515ed9af5fa2564448a7c7cc349a89410ed08dc0a57ee4c0e"),
+            ("lava", lavaCPU, "3b1154f6953ff9109520aefc34923cd6f258acbb39adeff3ddf93df5ae0f9a9b"),
             ("seeded", seededCPU, "fc471e969da699c6a7f050c1e7389ad9b91305669d5d6d3dfef2fa148dada493")
         ]
 
@@ -638,7 +638,8 @@ final class LightingMetalTests: XCTestCase {
     }
 }
 
-/// Opt-in lighting benchmark (NOIRPX_BENCHMARK=1) on the 509 x 318 cave frame
+/// Opt-in lighting benchmark (NOIRPX_BENCHMARK=1) on the 427 x 240 cave frame
+/// (a 1920 x 1080 drawable)
 /// and on the same cave with a 120 x 24 lava block: tile-list build, CPU
 /// attenuation mask, CPU light map end to end and from packed lights, and the
 /// shipping Metal kernel. "culled" uses the tile lists; "unculled" is the same
@@ -860,7 +861,7 @@ final class LightingBenchmarkTests: XCTestCase {
         let tew4 = MTLSize(width: kernel.pipeline.threadExecutionWidth, height: 4, depth: 1)
         for scene in ["cave", "lava"] {
             let loadStart = Self.loadAverage()
-            let frame = try LightingCaveScene(withLavaBlock: scene == "lava")
+            let frame = try LightingCaveScene(withLavaBlock: scene == "lava", drawableWidth: 1920, drawableHeight: 1080)
             let width = frame.viewport.columns
             let height = frame.viewport.rows
             let packed = frame.packedLights

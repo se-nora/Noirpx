@@ -8,7 +8,7 @@ final class InitialThermalStateTests: XCTestCase {
 
     private struct MaterialExpectation {
         let material: Material
-        let initialHeat: UInt16
+        let initialTemperature: Int16
         let hardness: Int
     }
 
@@ -17,35 +17,35 @@ final class InitialThermalStateTests: XCTestCase {
     // source of truth — if a behavior constant changes, only this table
     // needs updating (the test then validates the new value).
     private static let expectations: [MaterialExpectation] = [
-        MaterialExpectation(material: .empty,         initialHeat: 0,     hardness: 0),
-        MaterialExpectation(material: .solid,         initialHeat: 0,     hardness: 90),
-        MaterialExpectation(material: .sand,          initialHeat: 0,     hardness: 30),
-        MaterialExpectation(material: .water,         initialHeat: 0,     hardness: 5),
-        MaterialExpectation(material: .fire,          initialHeat: 0,     hardness: 0),
-        MaterialExpectation(material: .pitch,         initialHeat: 0,     hardness: 10),
-        MaterialExpectation(material: .oil,           initialHeat: 0,     hardness: 5),
-        MaterialExpectation(material: .steam,         initialHeat: 1000,  hardness: 0),
-        MaterialExpectation(material: .lava,          initialHeat: 30000, hardness: 20),
-        MaterialExpectation(material: .acid,          initialHeat: 0,     hardness: 15),
-        MaterialExpectation(material: .blood,         initialHeat: 0,     hardness: 5),
-        MaterialExpectation(material: .slime,         initialHeat: 0,     hardness: 15),
-        MaterialExpectation(material: .ice,           initialHeat: 0,     hardness: 40),
-        MaterialExpectation(material: .gunpowder,     initialHeat: 0,     hardness: 5),
-        MaterialExpectation(material: .gold,          initialHeat: 0,     hardness: 60),
-        MaterialExpectation(material: .magicLiquid,   initialHeat: 0,     hardness: 10),
-        MaterialExpectation(material: .sanctuaryWall, initialHeat: 0,     hardness: 255),
-        MaterialExpectation(material: .crystal,       initialHeat: 0,     hardness: 255),
+        MaterialExpectation(material: .empty,         initialTemperature: 0,      hardness: 0),
+        MaterialExpectation(material: .solid,         initialTemperature: 0,      hardness: 90),
+        MaterialExpectation(material: .sand,          initialTemperature: 0,      hardness: 30),
+        MaterialExpectation(material: .water,         initialTemperature: 0,      hardness: 5),
+        MaterialExpectation(material: .fire,          initialTemperature: 12_000, hardness: 0),
+        MaterialExpectation(material: .pitch,         initialTemperature: 0,      hardness: 10),
+        MaterialExpectation(material: .oil,           initialTemperature: 0,      hardness: 5),
+        MaterialExpectation(material: .steam,         initialTemperature: 3_680,  hardness: 0),
+        MaterialExpectation(material: .lava,          initialTemperature: 17_280, hardness: 20),
+        MaterialExpectation(material: .acid,          initialTemperature: 0,      hardness: 15),
+        MaterialExpectation(material: .blood,         initialTemperature: 0,      hardness: 5),
+        MaterialExpectation(material: .slime,         initialTemperature: 0,      hardness: 15),
+        MaterialExpectation(material: .ice,           initialTemperature: -640,   hardness: 40),
+        MaterialExpectation(material: .gunpowder,     initialTemperature: 0,      hardness: 5),
+        MaterialExpectation(material: .gold,          initialTemperature: 0,      hardness: 60),
+        MaterialExpectation(material: .magicLiquid,   initialTemperature: 0,      hardness: 10),
+        MaterialExpectation(material: .sanctuaryWall, initialTemperature: 0,      hardness: 255),
+        MaterialExpectation(material: .crystal,       initialTemperature: 0,      hardness: 255),
     ]
 
-    // MARK: - Behavior hook: initialThermalState()
+    // MARK: - Behavior hook: initialThermalState(ambient:)
 
     func testBehaviorHookInitialThermalStatePerMaterial() throws {
         for exp in Self.expectations {
-            let state = MaterialBehavior.forMaterial(exp.material).initialThermalState()
+            let state = MaterialBehavior.forMaterial(exp.material).initialThermalState(ambient: 0)
 
-            // Steam (1000) and lava (30000) start hot; every other material is cold.
-            XCTAssertEqual(state.heat, exp.initialHeat,
-                "\(exp.material) initial heat should be \(exp.initialHeat)")
+            // Fire 770 °C, steam 250 °C, lava 1100 °C, ice -20 °C; every other material starts at 20 °C.
+            XCTAssertEqual(state.temperature, exp.initialTemperature,
+                "\(exp.material) initial temperature should be \(exp.initialTemperature)")
             XCTAssertEqual(state.isBurning, false,
                 "\(exp.material) should not be initially burning")
             XCTAssertEqual(state.burnElapsed, 0)
@@ -77,8 +77,8 @@ final class InitialThermalStateTests: XCTestCase {
 
             XCTAssertEqual(simMaterial, exp.material,
                 "Material at the origin should be \(exp.material)")
-            XCTAssertEqual(simThermal.heat, exp.initialHeat,
-                "\(exp.material) initial heat should be \(exp.initialHeat)")
+            XCTAssertEqual(simThermal.temperature, exp.initialTemperature,
+                "\(exp.material) initial temperature should be \(exp.initialTemperature)")
             XCTAssertEqual(simThermal.isBurning, false,
                 "\(exp.material) should not be initially burning")
             XCTAssertEqual(simThermal.burnElapsed, 0)
@@ -98,9 +98,9 @@ final class InitialThermalStateTests: XCTestCase {
             contentsOf: packageRoot.appendingPathComponent("Sources/SimulationCore/Session/Simulation.swift"),
             encoding: .utf8)
 
-        // Simulation.set must call initialThermalState()
-        XCTAssertTrue(simulationSource.contains("initialThermalState()"),
-            "Simulation.set must call initialThermalState()")
+        // Simulation.set must share the workers' start state rule
+        XCTAssertTrue(simulationSource.contains("PhasedWorker.storedThermalState(thermal, of: material,"),
+            "Simulation.set must call PhasedWorker.storedThermalState")
         // Simulation.set must not contain old hardcoded steam/lava branches
         XCTAssertFalse(simulationSource.contains("material == .steam && thermal == .zero"),
             "Simulation.set must not contain hardcoded steam branch")

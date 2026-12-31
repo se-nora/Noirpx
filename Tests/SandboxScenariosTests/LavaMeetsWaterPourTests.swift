@@ -22,11 +22,11 @@ final class LavaMeetsWaterPourTests: XCTestCase {
             if lavaCount(runner.run.simulation.snapshot) > 0 { lastLavaTick = runner.tick }
         }
         // Measured: the 3x3 drop is 9 lava cells and the last one hardens at
-        // tick 285 of the 485-tick time box.
+        // tick 331 of the 530-tick time box.
         let final = runner.run.simulation.snapshot
         XCTAssertEqual(lavaCount(final), 0, "no lava is left in the world")
         XCTAssertEqual(solidCount(final) - initialSolid, 9, "every one of the 9 lava cells hardened")
-        XCTAssertLessThanOrEqual(lastLavaTick, 290, "the last lava hardens at tick 285")
+        XCTAssertLessThanOrEqual(lastLavaTick, 336, "the last lava hardens at tick 331")
     }
 
     /// Characterizes the current rule: a lava lid over the water cuts the lava

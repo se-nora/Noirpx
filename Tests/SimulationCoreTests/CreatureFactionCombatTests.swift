@@ -873,7 +873,10 @@ final class CreatureFactionCombatTests: XCTestCase {
         // Re-pinned for digest version 23: the session digest folds the snapshot
         // digest, whose first word is the version, and the empty debris state; the
         // population hash above did not move (was 14_640_028_063_993_794_977).
-        XCTAssertEqual(run.sessionDigest, 4_471_042_761_593_185_593)
+        // Re-pinned for digest version 24, which replaces the cell heat with the
+        // thermal fields; the
+        // population hash did not move (was 4_471_042_761_593_185_593).
+        XCTAssertEqual(run.sessionDigest, 10_973_893_786_257_999_192)
     }
 
     // MARK: - Streamed helpers

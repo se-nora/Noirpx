@@ -106,6 +106,7 @@ class MovingBehavior: MaterialBehavior, @unchecked Sendable {
                           moved: MovedTracker,
                           secondary: [CellPosition],
                           thermal: (CellPosition) -> ThermalCellState,
+                          ambient: Int16,
                           rng: () -> Bool = { false }) -> MaterialAction {
         for destination in destinations {
             if destination.x != source.x && destination.y != source.y && !isPowder {

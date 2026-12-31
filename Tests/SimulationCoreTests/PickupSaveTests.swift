@@ -547,10 +547,16 @@ final class PickupSaveTests: XCTestCase {
         assertThrows(.unsupportedRulesVersion(36), "decode") { _ = try codec.decodeRun(bytes) }
     }
 
-    func testSavesStampRulesVersion38() throws {
+    func testRejectsRulesVersion38() throws {
+        var bytes = try codec.encodeRun(try baseState(pickups: []))
+        patch(&bytes, at: 8, 38, width: 2)
+        assertThrows(.unsupportedRulesVersion(38), "decode") { _ = try codec.decodeRun(bytes) }
+    }
+
+    func testSavesStampRulesVersion39() throws {
         let bytes = try codec.encodeRun(try baseState(pickups: []))
-        XCTAssertEqual(SaveCodec.rulesVersion, 38)
-        XCTAssertEqual(Array(bytes[8..<10]), [38, 0])
+        XCTAssertEqual(SaveCodec.rulesVersion, 39)
+        XCTAssertEqual(Array(bytes[8..<10]), [39, 0])
     }
 
     // MARK: - Wand part pickups

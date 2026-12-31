@@ -122,7 +122,7 @@ final class DebrisConservationTests: XCTestCase {
     private func content(_ position: ChunkPosition, _ material: (Int, Int) -> Material) -> ChunkSnapshot {
         let cells = (0..<4_096).map { material($0 % 64, $0 / 64) }
         return ChunkSnapshot(position: position, cells: cells,
-                             thermalStates: cells.map { MaterialBehavior.forMaterial($0).initialThermalState() })
+                             thermalStates: cells.map { MaterialBehavior.forMaterial($0).initialThermalState(ambient: 0) })
     }
 
     private func region(_ x: ClosedRange<Int>) -> ChunkRegion { ChunkRegion(x: x, y: -2 ... -2) }

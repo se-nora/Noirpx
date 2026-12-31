@@ -29,13 +29,14 @@ final class LavaFlowTests: XCTestCase {
         var sim = Simulation(seed: 11)
         try sim.enqueue(.init(tick: 1, position: p(0, 0), material: .fire))
         try sim.advance()
-        try sim.setThermalState(ThermalCellState(heat: 300, isBurning: true, fireElapsed: 5), at: p(0, 0))
+        try sim.setThermalState(ThermalCellState(temperature: 12_000, isBurning: true, fireElapsed: 5), at: p(0, 0))
         try sim.enqueue(.init(tick: 2, position: p(0, 1), material: .lava))
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .fire)
         try sim.advance()
         let snapshot = sim.snapshot
         XCTAssertEqual(try snapshot.material(at: p(0, 0)), .lava)
-        XCTAssertEqual(try snapshot.thermalState(at: p(0, 0)), ThermalCellState(heat: 30000, burnElapsed: 1))
+        XCTAssertEqual(try snapshot.thermalState(at: p(0, 0)).temperature, 17_280, accuracy: 8)
+        XCTAssertFalse(try snapshot.thermalState(at: p(0, 0)).isBurning)
         XCTAssertEqual(try snapshot.material(at: p(0, 1)), .empty)
         XCTAssertEqual(try snapshot.thermalState(at: p(0, 1)), .zero)
         XCTAssertEqual(try lavaCount(snapshot, x: -2...2, y: -2...3), 1)
@@ -50,7 +51,7 @@ final class LavaFlowTests: XCTestCase {
         try sim.advance()
         let snapshot = sim.snapshot
         XCTAssertEqual(try snapshot.material(at: p(1, 0)), .lava)
-        XCTAssertEqual(try snapshot.thermalState(at: p(1, 0)).heat, 30000)
+        XCTAssertEqual(try snapshot.thermalState(at: p(1, 0)).temperature, 17_280, accuracy: 8)
         XCTAssertEqual(try snapshot.material(at: p(0, 0)), .empty)
         XCTAssertEqual(try snapshot.thermalState(at: p(0, 0)), .zero)
         XCTAssertEqual(try lavaCount(snapshot, x: -2...2, y: -2...2), 1)
@@ -95,30 +96,33 @@ final class LavaFlowTests: XCTestCase {
         var sim = try boxedLava(seed: 21)
         for _ in 0..<1000 { try sim.advance() }
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .lava)
-        let heat = try sim.snapshot.thermalState(at: p(0, 0)).heat
-        XCTAssertEqual(heat, 30000 - 1000 / 4)
-        XCTAssertLessThanOrEqual(Double(30000 - heat) / 1000, 0.5)
+        // Per exchange turn (four ticks) the lava loses 1 e itself and at most 2 e to
+        // each of its four rock neighbours.
+        let lost = ThermalCellState.freshLavaEnergy
+            - (try sim.snapshot.thermalState(at: p(0, 0))).lavaEnergyAboveHardening
+        XCTAssertGreaterThanOrEqual(lost, 1000 / 4)
+        XCTAssertLessThanOrEqual(lost, 9 * 1000 / 4)
     }
 
     func testIsolatedLavaStaysMoltenFor10000Ticks() throws {
         var sim = try boxedLava(seed: 22)
         for _ in 0..<10000 { try sim.advance() }
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .lava)
-        XCTAssertEqual(try sim.snapshot.thermalState(at: p(0, 0)).heat, 30000 - 10000 / 4)
+        let lost = ThermalCellState.freshLavaEnergy
+            - (try sim.snapshot.thermalState(at: p(0, 0))).lavaEnergyAboveHardening
+        XCTAssertGreaterThanOrEqual(lost, 10000 / 4)
+        XCTAssertLessThanOrEqual(lost, 9 * 10000 / 4)
     }
 
-    func testHeatOneLavaSolidifiesWithinCoolingInterval() throws {
+    func testLavaOneUnitAboveHardeningSolidifiesOnItsNextExchangeTurn() throws {
         var sim = try boxedLava(seed: 0)
         try sim.advance()
-        // Placed lava seeds at 30000; one processed turn only advances the cooling phase.
-        XCTAssertEqual(try sim.snapshot.thermalState(at: p(0, 0)), ThermalCellState(heat: 30000, burnElapsed: 1))
-        try sim.setThermalState(ThermalCellState(heat: 1), at: p(0, 0))
-        for _ in 0..<(LavaBehavior.coolingInterval - 1) {
-            try sim.advance()
-        }
-        XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .lava)
-        try sim.advance()
+        try sim.setThermalState(.lava(energyAboveHardening: 1), at: p(0, 0))
+        // A tile has its exchange turn every fourth tick.
+        for _ in 0..<4 { try sim.advance() }
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .solid)
+        let rock = try sim.snapshot.thermalState(at: p(0, 0)).temperatureCelsius
+        XCTAssertEqual(rock, 700, accuracy: 3, "the new rock is as hot as the lava was")
     }
 
     // MARK: - Determinism

@@ -113,10 +113,10 @@ public struct SimulationSnapshot: Equatable, Sendable {
         )
     }
 
-    /// The first word every snapshot digest hashes. Version 23 marks worlds
-    /// whose explosion debris lives until it is deposited; the hashed words and
-    /// their layout are those of version 21.
-    public static let digestVersion: UInt64 = 23
+    /// The first word every snapshot digest hashes. Version 24 hashes each
+    /// cell's temperature, latent heat and turn count after its burning flag and
+    /// ages (`ThermalCellState.forEachDigestedByte`).
+    public static let digestVersion: UInt64 = 24
 
     public func material(at position: CellPosition) throws -> Material {
         try SimulationGrid.validate(position)
@@ -201,13 +201,7 @@ public struct SimulationSnapshot: Equatable, Sendable {
                 appendByte(cell.rawValue)
             }
             for state in chunk.thermalStates {
-                appendByte(UInt8(truncatingIfNeeded: state.heat))
-                appendByte(UInt8(truncatingIfNeeded: state.heat >> 8))
-                appendByte(state.isBurning ? 1 : 0)
-                appendByte(UInt8(truncatingIfNeeded: state.burnElapsed))
-                appendByte(UInt8(truncatingIfNeeded: state.burnElapsed >> 8))
-                appendByte(UInt8(truncatingIfNeeded: state.fireElapsed))
-                appendByte(UInt8(truncatingIfNeeded: state.fireElapsed >> 8))
+                state.forEachDigestedByte(appendByte)
             }
             for index in 0..<chunk.cells.count {
                 appendI32(chunk.velocityYQ8[index], to: &hash)

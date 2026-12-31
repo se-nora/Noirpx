@@ -52,8 +52,8 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   stable digest. Seventeen materials: empty, rock (`solid`), sand, water, fire,
   pitch, oil, steam, lava, acid, blood, slime, ice, gunpowder, gold, magic
   liquid, and sanctuary wall. Implemented behavior includes falling powders, flowing liquids with
-  discrete density displacement, rising steam, heat transfer, ignition,
-  burning and burnout of pitch and oil, quenching, and diagonal heat. Many of
+  discrete density displacement, rising steam, heat exchange with latent
+  heat, ignition, burning and burnout of pitch and oil, and quenching. Many of
   the newer materials only move; they do not yet react with each other.
 - **Gameplay in the core:** Cave world generation (cavern-first layered
   noise with character clearance, sealed vaults, sand and material pockets, spawn template, descent shaft), `CaveRun` session, a
@@ -248,11 +248,11 @@ Decisions for the streamed run in the app:
   residency follows the focus sequence, so a save resumes on any worker
   count with a fresh camera and, while no dropped state is live, matches the
   uninterrupted run. The store is bounded at 2,048
-  chunks (152 MiB of cell buffers, 159,383,552 bytes): past the bound, the
+  chunks (168 MiB of cell buffers, 176,160,768 bytes): past the bound, the
   last store change of a step forgets the stored chunk farthest from the
   focus (earliest stored on a tie), which then regenerates. The owner prefers
   a big world over exact replayability, and the heaviest planned dig (1,536
-  chunks) stays under the bound. Whether 152 MiB of store plus the run fits
+  chunks) stays under the bound. Whether 168 MiB of store plus the run fits
   iPhone memory is unproven until measured on device.
 
 Infrastructure goals that unblock parallel work come first: a warm-build check
@@ -1381,7 +1381,7 @@ digests are the same without the floor.
   calling thread; the app host runs the host worker count (2 on machines with
   2+ active cores, otherwise 1); `StreamedWorld` and `StreamedRun` take
   `workers:`. The schedule is not part of snapshots, digests or saves.
-  `SaveCodec.rulesVersion` is 38; saves recorded under an earlier version are
+  `SaveCodec.rulesVersion` is 39; saves recorded under an earlier version are
   rejected. Contract:
   [core grid](docs/interfaces/core-grid-commands.md#material-pass-schedule).
 - The simulation reproduces the same state for the same initial state, seed,
@@ -1498,6 +1498,39 @@ digests are the same without the floor.
   burning out (the creature step); frozen stops the player's movement, wand and
   flask, stunned its movement (`StatusSlots.blocks(_:)`, shared with
   creatures).
+
+### Heat
+
+- **Heat is energy per cell.** Every non-empty cell has a temperature and,
+  while it changes phase, latent heat; one conversion (`ThermalPhase`) turns
+  energy into temperature, latent heat and phase changes. What one cell gives,
+  another takes, so an amount of fire, lava or ice can only do as much as it
+  holds.
+- **Latent heat.** Melting, freezing, boiling, condensing and hardening cost or
+  return energy before the material changes. Amounts therefore matter: one ice
+  cell cannot harden a lava pool and a little ice cannot freeze much water.
+- **Exchange between neighbours, with caps.** After the material pass each cell
+  takes a turn every fourth tick: it trades energy with its cardinal neighbours
+  by the smaller conductivity and leaks to the surroundings. A tile at rest is
+  not visited, and a tile turn has fixed limits on exchanges and phase changes,
+  so the cost of a tick is bounded; work past a limit happens later. The pass
+  draws no random numbers, which keeps results identical for every worker
+  count.
+- **Contact reactions are paid for.** Lava boiling water or lighting fuel, and
+  flames boiling water, run on the material turn so that they stay fast and
+  ordered, and the giver loses the energy they cost. Combustion (burning fuel
+  and flames, including the flame lava raises into open air) and explosions are
+  sources, so that fire can spread.
+- **Ambient temperature by level.** A biome states its temperature and each
+  32 x 32 tile takes the value at its centre, so a cold level freezes pools
+  that touch ice and a hot one melts ice. It follows from the level or seed, so
+  it is neither saved nor hashed.
+- **What is saved.** Temperature, latent heat and the cell's turn count are
+  cell state: they are in snapshots, digests and saves, and a save stores a
+  cell only when it differs from its start state in its tile. Saves from other
+  rules versions are rejected.
+
+Contract: [Heat](docs/interfaces/materials-reactions.md#heat).
 
 ### Rendering and scheduling
 
@@ -1846,13 +1879,13 @@ at the pool's right edge orange-brown.
   mouse precision on touch.
 - Saves are versioned representations of authoritative state, seed, and
   progression, written atomically with explicit failure handling.
-- **A Cave Run save ends in a checksum of its own bytes:** format 10 closes the
+- **A Cave Run save ends in a checksum of its own bytes:** format 11 closes the
   file with FNV-1a 64 over every preceding byte, checked before any content is
   parsed, because the stored digest covers the simulation only and a damaged
   inventory, perk or pickup byte could otherwise load as a different run. It
   detects accidents, not forgery. Files of every other run format are refused,
   not migrated. See
-  [save format](docs/interfaces/save-format.md#version-10-canonical-run-format).
+  [save format](docs/interfaces/save-format.md#version-11-canonical-run-format).
 - **Dying deletes the run's saves.** A run's identity (an optional UUID) lives
   only in the slot's JSON sidecar (`runIdentity`, omitted when nil), outside
   the NRSV/NRSW payload, so same-seed runs still encode byte-identically and
@@ -2304,7 +2337,7 @@ it is merged into `main`; delivery moves its file to
   is that of the owner band. The creature roster mixes the same way, by bits
   16 to 23 of the anchor draw (a byte no other part of the plan reads) against
   the same weight. Carved paths, caverns and rooms stay on the hard band;
-  the terrain version (5) marks the layout, and the codec rejects saves of any
+  the terrain version (6) marks the layout, and the codec rejects saves of any
   other version. Scope: streamed runs only; Cave Run's `transitionRows` (1 or 2 rows) is
   untouched (structure and hazard blending there belongs to
   `cave-run-biome-blend-structures`). Not blended, and still hard at the
@@ -2557,7 +2590,7 @@ it is merged into `main`; delivery moves its file to
   never feeds back into material rules (its one consumer is the character's
   liquid current push, see "Character liquid coupling"), so recording it does
   not move `rulesVersion`, but it is hashed (since digest version 21) and saved in
-  Beacon v1, Cave Run v3, run v10 and NRSW v9, so a restored session reports the
+  Beacon v1, Cave Run v3, run v11 and NRSW v10, so a restored session reports the
   same field until its first advance and the digests of a resumed run match an
   uninterrupted one unless the character was saved mid-push (see "Character
   liquid coupling"). The
@@ -2584,7 +2617,7 @@ it is merged into `main`; delivery moves its file to
   the cells the push moved. Tradeoffs: the sample is one 64 x 64 chunk, so the
   push is blocky in narrow channels, and `StreamedRun` advances the character
   before the world tick, so its push lags the flow by one tick. Compatibility:
-  `SaveCodec.rulesVersion` is 38 and the canonical save formats accept only
+  `SaveCodec.rulesVersion` is 39 and the canonical save formats accept only
   that exact version, so a save recorded under an earlier one is rejected. Way
   back: revert the push and bump `rulesVersion` again. See
   [liquid flow velocity](docs/interfaces/liquid-flow-velocity.md#48-character-coupling)
@@ -2593,7 +2626,7 @@ it is merged into `main`; delivery moves its file to
   with `SaveStore.openPayload(slot:)` on the main thread and hands the open
   `SlotPayload` to the worker (`.loadRunFromSlot(payload:request:)`), which
   reads the bytes with `readBytes()` and decodes them. A streamed slot can be
-  278,729,693 bytes, so reading it on the main thread stalls the frame and
+  316,478,429 bytes, so reading it on the main thread stalls the frame and
   copying it there costs a payload-sized allocation; opening on the main thread
   keeps every synchronous error mapping (invalid slot, empty, corrupted) as it
   was, and the open descriptor pins the inode, so a save replacing the slot
@@ -2795,7 +2828,7 @@ it is merged into `main`; delivery moves its file to
   is held only by its acting-cell budget: content that adds acting cells
   (biome materials, creatures) must stay within it.
 - Streamed chunks are pre-generated on 2 background workers into a cache of at
-  most 64 chunks (4.75 MiB); the tick takes a cached chunk or generates it
+  most 64 chunks (5.25 MiB); the tick takes a cached chunk or generates it
   itself and never waits, so results do not depend on the workers
   ([design](docs/interfaces/world-streaming.md#background-pre-generation)).
   Installs, simulation and plans stay on the tick. Risks: the workers compete

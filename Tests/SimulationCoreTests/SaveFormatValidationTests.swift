@@ -19,12 +19,13 @@ final class SaveFormatValidationTests: XCTestCase {
 // rulesVersion is now 10, so version 8 and 9 should be rejected
         assertThrows(replaced16(8, at: 8, in: bytes), SaveError.unsupportedRulesVersion(8))
         assertThrows(replaced16(9, at: 8, in: bytes), SaveError.unsupportedRulesVersion(9))
-        // digestVersion is now 23, so version 10, 12, 20, 21 and the previous 22 should be rejected
+        // digestVersion is now 24, so version 10, 12, 20, 21, 22 and the previous 23 should be rejected
         assertThrows(replaced16(10, at: 10, in: bytes), SaveError.unsupportedDigestVersion(10))
         assertThrows(replaced16(12, at: 10, in: bytes), SaveError.unsupportedDigestVersion(12))
         assertThrows(replaced16(20, at: 10, in: bytes), SaveError.unsupportedDigestVersion(20))
         assertThrows(replaced16(21, at: 10, in: bytes), SaveError.unsupportedDigestVersion(21))
         assertThrows(replaced16(22, at: 10, in: bytes), SaveError.unsupportedDigestVersion(22))
+        assertThrows(replaced16(23, at: 10, in: bytes), SaveError.unsupportedDigestVersion(23))
         assertThrows(replaced16(1, at: 6, in: bytes), SaveError.unsupportedFlags(1))
         assertThrows(replaced16(.max, at: 6, in: bytes), SaveError.unsupportedFlags(.max))
     }
@@ -250,8 +251,8 @@ final class SaveFormatValidationTests: XCTestCase {
         var burn = buildSaveWithChunks([
             (ChunkPosition(x: 1, y: 1), [CellEntry(localIndex: 0, material: .sand)])
         ])
-        // burning byte is at cellCountOffset + 4 + 4 + 1 + 2 = cellCountOffset + 11
-        let burnOffset = cellCountOffset + 4 + 4 + 1 + 2
+        // burning byte is at cellCountOffset + 4 + 4 + 1 = cellCountOffset + 9
+        let burnOffset = cellCountOffset + 4 + 4 + 1
         burn[burnOffset] = 2
         assertThrows(burn, SaveError.invalidCellEntry(chunk: ChunkPosition(x: 1, y: 1), localIndex: 0))
 
@@ -262,8 +263,8 @@ final class SaveFormatValidationTests: XCTestCase {
                 CellEntry(localIndex: 100, material: .sand) // valid, will corrupt to 4096
             ])
         ])
-        // Second cell's localIndex is at: cellCountOffset + 4(cellCount) + 20(first cell) = cellCountOffset + 24
-        let secondCellLocalIndexOffset = cellCountOffset + 4 + 20
+        // Second cell's localIndex is at: cellCountOffset + 4(cellCount) + 23(first cell) = cellCountOffset + 27
+        let secondCellLocalIndexOffset = cellCountOffset + 4 + 23
         badIdxBytes = replaced32(4096, at: secondCellLocalIndexOffset, in: badIdxBytes)
         assertThrows(badIdxBytes, SaveError.invalidCellEntry(chunk: ChunkPosition(x: 1, y: 1), localIndex: 4096))
 
@@ -274,8 +275,8 @@ final class SaveFormatValidationTests: XCTestCase {
                 CellEntry(localIndex: 200, material: .water) // valid, will corrupt to 100
             ])
         ])
-        // Second cell's localIndex is at cellCountOffset + 4 + 20 = cellCountOffset + 24
-        let dupSecondCellLocalIndexOffset = cellCountOffset + 4 + 20
+        // Second cell's localIndex is at cellCountOffset + 4 + 23 = cellCountOffset + 27
+        let dupSecondCellLocalIndexOffset = cellCountOffset + 4 + 23
         dupIdxBytes = replaced32(100, at: dupSecondCellLocalIndexOffset, in: dupIdxBytes)
         assertThrows(dupIdxBytes, SaveError.invalidCellEntry(chunk: ChunkPosition(x: 1, y: 1), localIndex: 100))
 
@@ -286,8 +287,8 @@ final class SaveFormatValidationTests: XCTestCase {
                 CellEntry(localIndex: 200, material: .water) // valid, will corrupt to 50
             ])
         ])
-        // Second cell's localIndex is at cellCountOffset + 4 + 20 = cellCountOffset + 24
-        let orderSecondCellLocalIndexOffset = cellCountOffset + 4 + 20
+        // Second cell's localIndex is at cellCountOffset + 4 + 23 = cellCountOffset + 27
+        let orderSecondCellLocalIndexOffset = cellCountOffset + 4 + 23
         orderIdxBytes = replaced32(50, at: orderSecondCellLocalIndexOffset, in: orderIdxBytes) // 50 < 100, out of order
         assertThrows(orderIdxBytes, SaveError.invalidCellEntry(chunk: ChunkPosition(x: 1, y: 1), localIndex: 50))
     }
@@ -306,8 +307,8 @@ final class SaveFormatValidationTests: XCTestCase {
         // Find command section offset
         let chunkCountOffset = 24 + 24
         let cellCountOffset = chunkCountOffset + 4 + 8
-        // After chunk: cellCount(4) + 1 cell * 12 = 16 bytes
-        let commandCountOffset = cellCountOffset + 4 + 20
+        // After chunk: cellCount(4) + 1 cell * 23 = 27 bytes
+        let commandCountOffset = cellCountOffset + 4 + 23
 
         // command tick not in future (tick <= completed tick)
         // completed tick is 0 (from buildSaveWithChunks), commands are at tick 4
@@ -325,7 +326,7 @@ final class SaveFormatValidationTests: XCTestCase {
             PendingCommand(tick: 4, position: CellPosition(x: 80, y: 8), material: .sand),
             PendingCommand(tick: 5, position: CellPosition(x: 81, y: 8), material: .water),
         ])
-        let orderCommandCountOffset = cellCountOffset + 4 + 20 // same structure
+        let orderCommandCountOffset = cellCountOffset + 4 + 23 // same structure
         let orderFirstCmdOffset = orderCommandCountOffset + 4
         // First command at tick 4, second at tick 5 - canonical
         // Corrupt: make first command tick 5, second tick 4
@@ -365,12 +366,12 @@ final class SaveFormatValidationTests: XCTestCase {
         // Header: 24
         // World header: 24 (seed + tick + randomState)
         // Chunk count: 4
-        // 1 chunk: chunkX(4) + chunkY(4) + cellCount(4) + 1 cell * 20 = 32
+        // 1 chunk: chunkX(4) + chunkY(4) + cellCount(4) + 1 cell * 23 = 35
         // Command count: 4
         // 0 commands: 0
         // Flow count: 4
-        // Total from start of save: 24 + 24 + 4 + 32 + 4 + 4 = 92
-        let gameplayOffset = 92
+        // Total from start of save: 24 + 24 + 4 + 35 + 4 + 4 = 95
+        let gameplayOffset = 95
 
         // Gameplay block internal offsets (from gameplay block start):
         // runSeed: 0 (8 bytes)
@@ -643,10 +644,12 @@ final class SaveFormatValidationTests: XCTestCase {
             for entry in entries {
                 encoder.writeU32(entry.localIndex)
                 encoder.writeU8(entry.material.rawValue)
-                encoder.writeU16(0) // heat
                 encoder.writeU8(0)  // burning
                 encoder.writeU16(0) // burnElapsed
                 encoder.writeU16(0) // fireElapsed
+                encoder.writeU16(0) // temperature
+                encoder.writeU16(0) // latentHeat
+                encoder.writeU8(0)  // turnCount
                 encoder.writeI32(0) // velocityYQ8
                 encoder.writeI32(0) // travelRemainderQ8
             }
@@ -690,7 +693,7 @@ final class SaveFormatValidationTests: XCTestCase {
             var thermals = [ThermalCellState](repeating: .zero, count: SimulationGrid.cellCount)
             for entry in entries {
                 cells[Int(entry.localIndex)] = entry.material
-                thermals[Int(entry.localIndex)] = ThermalCellState(heat: 0, isBurning: false, burnElapsed: 0, fireElapsed: 0)
+                thermals[Int(entry.localIndex)] = .zero
             }
             chunkDict[pos] = (cells, thermals)
         }
@@ -822,7 +825,7 @@ final class SaveFormatValidationTests: XCTestCase {
         for _ in 0..<chunkCount {
             offset += 12 // chunkX + chunkY + cellCount
             let cellCount = Int(readU32(bytes, at: offset - 4))
-            offset += cellCount * 20
+            offset += cellCount * 23
         }
         // Now at command count
         return offset
@@ -895,9 +898,9 @@ final class SaveFormatValidationTests: XCTestCase {
 
     /// Calculate the size of a chunk entry at the given offset
     private func chunkEntrySize(_ bytes: [UInt8], at offset: Int) -> Int {
-        // chunkX(4) + chunkY(4) + cellCount(4) + cellCount * 20
+        // chunkX(4) + chunkY(4) + cellCount(4) + cellCount * 23
         let cellCount = Int(readU32(bytes, at: offset + 8))
-        return 12 + cellCount * 20
+        return 12 + cellCount * 23
     }
 }
 

@@ -33,6 +33,9 @@ enum CommandLineMode: Equatable {
     /// churn scenes' publish path, for information. Exclusive of every other
     /// flag.
     case snapshotAttribution
+    /// `--thermal-idle`: phase changes, acting-cell peak and save size of an
+    /// idle streamed run at two spots. Exclusive of every other flag.
+    case thermalIdle
     /// `--tick-passes`: the `--phased` scenes on four workers, timed pass by
     /// pass with a counting audio sink always attached. Exclusive of every
     /// other flag, `--audio-sink` included.
@@ -57,6 +60,7 @@ enum CommandLineMode: Equatable {
         var allocations = false
         var snapshotChurn = false
         var snapshotAttribution = false
+        var thermalIdle = false
         var tickPasses = false
         var heldBrush = false
         var index = 0
@@ -92,6 +96,8 @@ enum CommandLineMode: Equatable {
                 snapshotChurn = true
             case "--snapshot-attribution":
                 snapshotAttribution = true
+            case "--thermal-idle":
+                thermalIdle = true
             case "--tick-passes":
                 tickPasses = true
             case "--held-brush":
@@ -100,6 +106,14 @@ enum CommandLineMode: Equatable {
                 return .failure(.unknownArgument(argument))
             }
             index += 1
+        }
+        if thermalIdle {
+            guard !printsDigests, !motionOnly, !incremental, !phased, !streaming, !streamingPriority,
+                  !audioSink, !allocations, !snapshotChurn, !snapshotAttribution, !tickPasses,
+                  screenshotsDirectory == nil else {
+                return .failure(.thermalIdleNotExclusive)
+            }
+            return .success(.thermalIdle)
         }
         if heldBrush {
             guard !printsDigests, !motionOnly, !incremental, !phased, !streaming, !streamingPriority,
@@ -198,6 +212,8 @@ enum CommandLineUsageError: Error, Equatable {
     case snapshotChurnNotExclusive
     /// `--snapshot-attribution` combined with any other flag.
     case snapshotAttributionNotExclusive
+    /// `--thermal-idle` combined with any other flag.
+    case thermalIdleNotExclusive
     /// `--tick-passes` combined with any other flag.
     case tickPassesNotExclusive
     /// `--held-brush` combined with any other flag.

@@ -14,7 +14,7 @@ final class SimBenchmarkPhasedRunTests: XCTestCase {
                      digest: UInt64 = 0xABCDEF0123456789,
                      instructions: UInt64 = 123_456_789,
                      counts: [(material: Material, count: Int)] = [(.sand, 42), (.water, 7)]) -> PhasedBenchmarkRun {
-        PhasedBenchmarkRun(sceneName: scene, schedule: schedule, tickCount: 600,
+        PhasedBenchmarkRun(sceneName: scene, schedule: schedule, tickCount: 600, averageTick: 120.25,
                            tick: (p50: p50, p95: p95, max: max), actingCells: actingCells,
                            digest: digest, instructions: instructions, materialCounts: counts)
     }
@@ -26,7 +26,7 @@ final class SimBenchmarkPhasedRunTests: XCTestCase {
     func testSingleWorkerRunLineReportsSceneTicksAndTimings() {
         let line = run(schedule: .singleWorker).line
         XCTAssertTrue(line.contains("SCENE=sand_avalanche MODE=phased WORKERS=1"), line)
-        XCTAssertTrue(line.contains("TICKS=600 P50_TICK_US=100 P95_TICK_US=200 MAX_TICK_US=300"), line)
+        XCTAssertTrue(line.contains("TICKS=600 AVG_TICK_US=120.2 P50_TICK_US=100 P95_TICK_US=200 MAX_TICK_US=300"), line)
     }
 
     func testTwoWorkerPhasedRunLineReportsPhasedModeAndWorkerCount() throws {
@@ -64,7 +64,7 @@ final class SimBenchmarkPhasedRunTests: XCTestCase {
 
     func testRunLineWithoutSinkHasEveryFieldInOrder() {
         XCTAssertEqual(run(schedule: .singleWorker).line,
-                       "SCENE=sand_avalanche MODE=phased WORKERS=1 TICKS=600 P50_TICK_US=100 P95_TICK_US=200 " +
+                       "SCENE=sand_avalanche MODE=phased WORKERS=1 TICKS=600 AVG_TICK_US=120.2 P50_TICK_US=100 P95_TICK_US=200 " +
                        "MAX_TICK_US=300 ACTING_CELLS=1159 DIGEST=abcdef0123456789 INSTRUCTIONS=123456789 " +
                        "COUNTS=sand:42,water:7")
     }

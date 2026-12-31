@@ -175,7 +175,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
 
     func testFlagValuesAndRulesVersion() {
         XCTAssertEqual(SaveCodec.creatureRelationsBlockFlag, 0x0008)
-        XCTAssertEqual(SaveCodec.rulesVersion, 38)
+        XCTAssertEqual(SaveCodec.rulesVersion, 39)
     }
 
     func testBlockLayoutIsCountThenAscendingEntries() throws {
@@ -335,15 +335,19 @@ final class CreatureRelationsSaveTests: XCTestCase {
         // 1_022_665_589_484_930_658; seed 42 did not move. Re-recorded for
         // rulesVersion 38 (caves with room for the planned body): both runs'
         // worlds moved, so both byte counts and hashes moved.
+        // Re-recorded for save format 11 and digest version 24 (temperature,
+        // latent heat and turn count per cell instead of heat): each saved
+        // cell adds 3 bytes, and ice no longer melts beside old slime, which
+        // moves cells in both runs.
         let pins: [(run: CaveRun, byteCount: Int, hash: UInt64)] = [
-            (fixture, 810_609, 1_358_541_656_927_496_717),
-            (seed42, 840_152, 1_908_386_017_447_051_242)
+            (fixture, 920_904, 3_340_720_772_185_330_474),
+            (seed42, 954_434, 3_935_453_084_427_785_010)
         ]
         for pin in pins {
             var bytes = formatSevenProjection(try codec.encodeRun(try saveState(of: pin.run)))
             XCTAssertEqual(bytes.count, pin.byteCount)
             XCTAssertEqual(flagsWord(bytes), 0)
-            XCTAssertEqual(rulesWord(bytes), 38)
+            XCTAssertEqual(rulesWord(bytes), 39)
             bytes[8] = 0
             bytes[9] = 0
             XCTAssertEqual(fnv1a64(bytes), pin.hash)
@@ -541,7 +545,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
     // MARK: - Streamed runs
 
     func testStreamedSaveFormatIsUnchangedAndDropsCreatureRelations() throws {
-        XCTAssertEqual(StreamedRunCodec.formatVersion, 9)
+        XCTAssertEqual(StreamedRunCodec.formatVersion, 10)
         XCTAssertEqual(StreamedRunCodec.magic, [0x4E, 0x52, 0x53, 0x57])
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: StreamedRunTests.seed) { camera.residency(focus: $0) }

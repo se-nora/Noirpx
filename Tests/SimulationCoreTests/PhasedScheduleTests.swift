@@ -92,7 +92,7 @@ final class PhasedScheduleTests: XCTestCase {
         ]) { simulation in
             inspectCalls += 1
             guard inspectCalls == reducedDenseSceneTicks else { return }
-            let spentHeat = LavaBehavior.initialHeat - LavaBehavior.quenchHeatCost
+            let spentEnergy = ThermalCellState.freshLavaEnergy - ThermalCellState.waterBoilPrice
             for y in -128 ..< 64 {
                 for x in -64..<64 {
                     let position = CellPosition(x: x, y: y)
@@ -100,7 +100,8 @@ final class PhasedScheduleTests: XCTestCase {
                     case .steam:
                         steamCells += 1
                     case .lava:
-                        if let state = try? simulation.thermalState(at: position), state.heat <= spentHeat {
+                        if let state = try? simulation.thermalState(at: position),
+                           state.lavaEnergyAboveHardening <= spentEnergy {
                             spentLavaCells += 1
                         }
                     default:

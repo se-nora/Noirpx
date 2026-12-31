@@ -167,10 +167,11 @@ public struct BiomeRegistryEntry: Equatable, Sendable {
     public let displayName: String          // canonical name (e.g., "Mossy Surface")
     public let ambientColor: SIMD3<Float>   // linear sRGB
     public let ambientLight: Float          // 0–1, precondition enforced
+    public let ambientCelsius: Int          // temperature of the surroundings
     public let hazards: [BiomeHazardKind]   // currently only .fallingIce
     public let motifs: [String]             // free-form tags for host UI
     public let palette: [Material]          // decorative material set
-    public init(displayName: String, ambientColor: SIMD3<Float>, ambientLight: Float,
+    public init(displayName: String, ambientColor: SIMD3<Float>, ambientLight: Float, ambientCelsius: Int,
                 hazards: [BiomeHazardKind], motifs: [String], palette: [Material])
 }
 ```
@@ -198,6 +199,7 @@ internal static let registry: BiomeRegistry = {
             displayName: spec.displayName,
             ambientColor: spec.ambientColor,
             ambientLight: spec.ambientLight,
+            ambientCelsius: spec.ambientCelsius,
             hazards: spec.hazards,
             motifs: spec.motifs,
             palette: spec.palette
@@ -208,6 +210,7 @@ internal static let registry: BiomeRegistry = {
         displayName: "Collapsed Mine",
         ambientColor: SIMD3<Float>(0.6, 0.3, 0.15),
         ambientLight: 0.55,
+        ambientCelsius: 20,
         hazards: [],
         motifs: ["underground", "ruined"],
         palette: [.pitch, .oil, .gunpowder, .gold]
@@ -218,7 +221,7 @@ internal static let registry: BiomeRegistry = {
 
 Three ambient sources exist in the system:
 1. **Roster BiomeSpec** — the eight main-path biomes (levels 1–8) provide
-   `ambientColor`, `ambientLight`, `hazards`, `motifs`, `palette` via their
+   `ambientColor`, `ambientLight`, `ambientCelsius`, `hazards`, `motifs`, `palette` via their
    private spec fields, copied into the registry at init.
 2. **Collapsed Mine registry entry** — a dedicated registry entry distinct from
    the roster, used by `CaveBiomeConfig.collapsedMine`.
@@ -387,7 +390,7 @@ Placement rejects out-of-world coordinates
 overlap, and overlap with any alive creature.
 
 **Digest.** `sessionDigest` folds all creatures by ascending id — children are
-auto-included. `digestVersion` is 23. The digest excludes pickups and
+auto-included. `digestVersion` is 24. The digest excludes pickups and
 `carriedFlask`; `RunSaveState` saves creatures (`CreatureSaveState`) and
 pickups (in the run-state tail), and `carriedFlask` is derived on restore.
 
@@ -588,7 +591,7 @@ on the daily seeds, at every roster level, that no structure cell changes, and
 
 ### Digest version
 
-`SimulationSnapshot.digestVersion` is 23; what each version covers is documented in
+`SimulationSnapshot.digestVersion` is 24; what each version covers is documented in
 [snapshots and digest](snapshots-digest.md). `SaveCodec` accepts only a save or replay
 whose stored digest version equals the current one and rejects any other, older or
 newer, with `SaveError.unsupportedDigestVersion`. Same seed + size + config →
@@ -1465,8 +1468,8 @@ once while the perk is active.
 
 ### Save/Resume
 
-`CaveRun` is persisted through `RunSaveState` in the v10 save format
-([save format](save-format.md#version-10-canonical-run-format)).
+`CaveRun` is persisted through `RunSaveState` in the v11 save format
+([save format](save-format.md#version-11-canonical-run-format)).
 `makeSaveState(wandRuntime:)` assembles the simulation (chunks, queued
 commands, random state, liquid flow field, live debris, queued body
 splash), character, health, gold, kills, level, perks, flask,

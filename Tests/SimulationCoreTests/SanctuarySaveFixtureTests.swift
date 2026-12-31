@@ -44,6 +44,11 @@
 // 17_167_981_638_005_386_086 -> 8_295_145_835_038_460_567), and for rulesVersion
 // 38 (caves with room for the planned body) on main at commit 05657c0e8 plus that
 // change: byte count 902_870 -> 810_609, and both hashes moved.
+// Re-recorded for rulesVersion 39, digestVersion 24 and save format 11
+// (temperature, latent heat and turn count per cell in place of heat): each saved
+// cell adds 3 bytes, and slime counts turns apart from temperature, so its age no
+// longer melts the ice beside it. Byte count 810_609 -> 920_904, and both hashes
+// moved.
 // Re-record protocol: only a commit that bumps rulesVersion or digestVersion,
 // changes what the fixture level spawns, or changes the fixture's generated
 // world may re-record, taking values from the failure message; no other change
@@ -62,10 +67,10 @@ final class SanctuarySaveFixtureTests: XCTestCase {
     private let fixtureSeed: UInt64 = 7
     private let fixtureTicks = 120
 
-    private let expectedByteCount = 810_609
-    private let expectedByteHash: UInt64 = 6_361_383_808_658_644_115
-    private let expectedSessionDigest: UInt64 = 12_587_631_534_867_745_246
-    private let expectedRestoredSessionDigest: UInt64 = 12_587_631_534_867_745_246
+    private let expectedByteCount = 920_904
+    private let expectedByteHash: UInt64 = 10_522_202_310_688_271_097
+    private let expectedSessionDigest: UInt64 = 3_752_867_190_151_763_714
+    private let expectedRestoredSessionDigest: UInt64 = 3_752_867_190_151_763_714
 
     /// FNV-1a 64-bit over the bytes.
     private func fnv1a64(_ bytes: [UInt8]) -> UInt64 {
@@ -110,8 +115,8 @@ final class SanctuarySaveFixtureTests: XCTestCase {
         let bytes = try codec.encodeRun(try saveState(of: run))
         let flags = UInt16(bytes[6]) | UInt16(bytes[7]) << 8
         XCTAssertEqual(flags, 0, "no optional blocks")
-        XCTAssertEqual(SaveCodec.rulesVersion, 38)
-        XCTAssertEqual(SaveCodec.digestVersion, 23)
+        XCTAssertEqual(SaveCodec.rulesVersion, 39)
+        XCTAssertEqual(SaveCodec.digestVersion, 24)
 
         let restored = try CaveRun.restore(from: try codec.decodeRun(bytes))
         XCTAssertEqual(restored.sessionDigest, run.sessionDigest)

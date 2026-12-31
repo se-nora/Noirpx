@@ -33,42 +33,50 @@ final class LiquidDensityTests: XCTestCase {
     }
 
     func testSandDisplacesHotAndBurningOilWithExactStateAndNoSecondTurn() throws {
-        for state in [ThermalCellState(heat: 21, fireElapsed: 7),
-                      ThermalCellState(heat: 80, isBurning: true, burnElapsed: 4, fireElapsed: 7)] {
+        for state in [ThermalCellState(ignitionUnits: 21, fireElapsed: 7),
+                      ThermalCellState(ignitionUnits: 80, isBurning: true, burnElapsed: 4, fireElapsed: 7)] {
             let entries: [(Material, Int, Int)] = [
                 (.sand, 0, 1), (.oil, 0, 0), (.solid, -1, 0), (.solid, 1, 0),
                 (.solid, -1, -1), (.solid, 0, -1), (.solid, 1, -1)
             ]
             var s = try setup(entries)
             try s.setThermalState(state, at: p(0, 0))
-            let sandState = ThermalCellState(heat: 9, fireElapsed: 3)
+            let sandState = ThermalCellState(temperature: 400, fireElapsed: 3)
             try s.setThermalState(sandState, at: p(0, 1))
             let beforeS = s.snapshot
             try s.advance()
             var expected = state
-            if expected.isBurning { expected.burnElapsed += 1 } else { expected.heat -= 1 }
+            if expected.isBurning { expected.burnElapsed += 1 } else { expected.temperature -= 40 }
             XCTAssertEqual(try s.snapshot.material(at: p(0, 0)), .sand)
             XCTAssertEqual(try s.snapshot.material(at: p(0, 1)), .oil)
             XCTAssertEqual(try s.snapshot.thermalState(at: p(0, 1)), expected)
-            XCTAssertEqual(try s.snapshot.thermalState(at: p(0, 0)), sandState)
+            // The sand kept its whole state; the same tick's exchange took a few steps of it.
+            var sand = try s.snapshot.thermalState(at: p(0, 0))
+            XCTAssertEqual(sand.temperature, sandState.temperature, accuracy: 5)
+            sand.temperature = sandState.temperature
+            sand.latentHeat = 0
+            XCTAssertEqual(sand, sandState)
             XCTAssertEqual(try beforeS.thermalState(at: p(0, 0)), state)
         }
     }
 
     func testOilWaterCreatesSteamAndExtinguishesOil() throws {
-        for state in [ThermalCellState(heat: 20), ThermalCellState(heat: 80, isBurning: true)] {
+        // Unlit oil boils water only when its own heat covers the 3010 e: 76 units do.
+        for state in [ThermalCellState(ignitionUnits: 76), ThermalCellState(ignitionUnits: 80, isBurning: true)] {
             var s = try setup([(.water, 0, 1), (.oil, 0, 0),
                                (.solid, -1, 0), (.solid, 1, 0), (.solid, 0, -1)])
             try s.setThermalState(state, at: p(0, 0))
             try s.advance()
             // Oil + water creates steam at water position
             XCTAssertEqual(try s.snapshot.material(at: p(0, 1)), .steam)
-            // Oil remains but is extinguished (material stays oil, thermal is zero)
+            // Oil remains but is extinguished
             XCTAssertEqual(try s.snapshot.material(at: p(0, 0)), .oil)
-            // Oil is extinguished - thermal state is zero
-            XCTAssertEqual(try s.snapshot.thermalState(at: p(0, 0)), .zero)
-            // Steam has heat 200
-            XCTAssertEqual(try s.snapshot.thermalState(at: p(0, 1)).heat, 200)
+            // Oil is out and keeps what the boil left it
+            let oilThermal = try s.snapshot.thermalState(at: p(0, 0))
+            XCTAssertFalse(oilThermal.isBurning)
+            XCTAssertEqual(oilThermal.temperature, state.temperature - 3010, accuracy: 8)
+            // The steam starts at 100 °C
+            XCTAssertTrue(try s.snapshot.thermalState(at: p(0, 1)).isFreshlyBoiledSteam)
         }
     }
 
@@ -76,27 +84,27 @@ final class LiquidDensityTests: XCTestCase {
         var s = try setup([(.water, 0, 16), (.oil, 0, 15),
                            (.solid, -1, 15), (.solid, 1, 15),
                            (.solid, -1, 14), (.solid, 0, 14), (.solid, 1, 14)])
-        let burning = ThermalCellState(heat: 80, isBurning: true, burnElapsed: 4)
+        let burning = ThermalCellState(ignitionUnits: 80, isBurning: true, burnElapsed: 4)
         try s.setThermalState(burning, at: p(0, 15))
         let before = s.snapshot
         try s.advance()
         // Oil + water creates steam at water position (y=16)
         XCTAssertEqual(try s.snapshot.material(at: p(0, 16)), .steam)
-        // Oil at y=15 remains but is extinguished (thermal zero, burnElapsed preserved)
+        // Oil at y=15 goes out with the 190 e of its 3200 that the water did not cost
         let oilThermal = try s.snapshot.thermalState(at: p(0, 15))
-        XCTAssertEqual(oilThermal.heat, 0)
+        XCTAssertEqual(oilThermal.temperature, 190, accuracy: 8)
         XCTAssertFalse(oilThermal.isBurning)
         // burnElapsed is preserved for reignition
         XCTAssertEqual(oilThermal.burnElapsed, 4)
-        // Steam has heat 200
-        XCTAssertEqual(try s.snapshot.thermalState(at: p(0, 16)).heat, 200)
+        // The steam starts at 100 °C
+        XCTAssertTrue(try s.snapshot.thermalState(at: p(0, 16)).isFreshlyBoiledSteam)
         XCTAssertEqual(try before.thermalState(at: p(0, 15)), burning)
         try s.advance()
         // Steam cools and eventually condenses; oil stays at y=15 (blocked by solids below)
         XCTAssertEqual(try s.snapshot.material(at: p(0, 15)), .oil)
         // Oil remains extinguished but preserves burnElapsed for reignition
         let oilThermal2 = try s.snapshot.thermalState(at: p(0, 15))
-        XCTAssertEqual(oilThermal2.heat, 0)
+        XCTAssertEqual(oilThermal2.temperature, 150, accuracy: 8)
         XCTAssertFalse(oilThermal2.isBurning)
         XCTAssertEqual(oilThermal2.burnElapsed, 4)
     }
@@ -112,7 +120,7 @@ final class LiquidDensityTests: XCTestCase {
         let action = MaterialBehavior.sand.resolve(
             source: source, current: .sand, destinations: [target], direction: 1,
             maximumY: 1, canVisit: { $0.x >= 0 && $0.y >= 0 && $0.y <= 1 },
-            material: material, moved: .empty, secondary: [], thermal: { _ in .zero }
+            material: material, moved: .empty, secondary: [], thermal: { _ in .zero }, ambient: 0
         )
         XCTAssertTrue(action.writes.isEmpty)
         XCTAssertNil(MaterialMovement.displacedLiquidDestination(

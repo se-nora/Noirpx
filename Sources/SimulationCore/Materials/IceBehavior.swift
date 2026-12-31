@@ -1,17 +1,8 @@
+/// Ice settles like a powder and melts on the turn it touches fire or lava, which
+/// pays for it. Ice that does not move starts the freezing of water at rest below
+/// 0 °C beside it; any other melting, and all else about freezing, is the heat
+/// exchange pass's.
 final class IceBehavior: MovingBehavior, @unchecked Sendable {
-    /// Cells scanned for a heat source.
-    private static let neighborOffsets = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
-    /// The same cells in the order ice looks for water to freeze: sides before corners.
-    private static let freezeOffsets = [(0, -1), (-1, 0), (1, 0), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)]
-
-    /// Heat threshold above which ice melts to water: the ice row's meltPoint.
-    static var meltThreshold: UInt16 {
-        guard let point = Material.ice.properties.meltPoint else {
-            preconditionFailure("The ice row declares no meltPoint")
-        }
-        return point
-    }
-
     override func canDisplace(_ material: Material, dy: Int) -> Bool {
         material == .water || material == .oil
     }
@@ -27,50 +18,48 @@ final class IceBehavior: MovingBehavior, @unchecked Sendable {
                           moved: MovedTracker,
                           secondary: [CellPosition],
                           thermal: (CellPosition) -> ThermalCellState,
+                          ambient: Int16,
                           rng: () -> Bool = { false }) -> MaterialAction {
-        var moved = moved
-        let hasHeatSource = Self.neighborOffsets.contains { dx, dy in
-            let t = CellPosition(x: source.x + dx, y: source.y + dy)
-            guard canVisit(t) else { return false }
-            let m = material(t)
-            if m == .fire || m == .lava { return true }
-            return thermal(t).heat > Self.meltThreshold
+        if let melting = ContactHeat.meltingAction(source: source, current: .ice, canVisit: canVisit,
+                                                   material: material, thermal: thermal) {
+            return melting
         }
-        var action = MaterialAction()
-        if hasHeatSource {
-            action.writes.append((source, .water))
-            action.moved.append(source)
-            action.thermalWrites.append((source, .zero))
-            return action
-        }
-        let state = thermal(source)
-        let canFreeze = state.heat == 0 && direction == 1 && ((source.x & 7) == 0)
-        if canFreeze {
-            for (dx, dy) in Self.freezeOffsets {
-                let target = CellPosition(x: source.x + dx, y: source.y + dy)
-                guard canVisit(target), material(target) == .water else { continue }
-                action.writes.append((target, .ice))
-                action.moved.append(target)
-                action.thermalWrites.append((target, .zero))
-                break
-            }
-        }
-        moved.formUnion(action.moved)
         let movement = super.resolve(source: source, current: .ice, destinations: destinations,
                                      direction: direction, maximumY: maximumY, canVisit: canVisit,
                                      material: material, moved: moved,
-                                     secondary: secondary, thermal: thermal, rng: rng)
-        if action.moved.isEmpty && movement.moved.isEmpty {
-            return MaterialAction(restingThermalWrite: (source, state))
+                                     secondary: secondary, thermal: thermal, ambient: ambient, rng: rng)
+        guard movement.moved.isEmpty else { return movement }
+        var action = MaterialAction(restingThermalWrite: (source, thermal(source)))
+        if let water = Self.freezingStart(beside: source, canVisit: canVisit, material: material,
+                                          thermal: thermal, ambient: ambient) {
+            action.thermalWrites.append((water.position, water.state))
         }
-        if movement.moved.isEmpty {
-            action.thermalWrites.append((source, state))
-        } else {
-            for d in movement.moved { action.thermalWrites.append((d, state)) }
-        }
-        action.writes.append(contentsOf: movement.writes)
-        action.moved.append(contentsOf: movement.moved)
-        action.thermalTransfers.append(contentsOf: movement.thermalTransfers)
         return action
+    }
+
+    /// The first neighbour, in the order down, left, right, up, that is water at
+    /// rest below 0 °C, with the state in which it has begun to freeze.
+    ///
+    /// The heat exchange pass does not look at a cell at rest, so in a cave below
+    /// 0 °C nothing else would start it. Its new state is off rest, and the pass
+    /// goes on from there. Cold water that is off rest is in the pass's care
+    /// already, so where water rests above 0 °C this never acts.
+    private static func freezingStart(beside source: CellPosition, canVisit: (CellPosition) -> Bool,
+                                      material: (CellPosition) -> Material,
+                                      thermal: (CellPosition) -> ThermalCellState, ambient: Int16)
+        -> (position: CellPosition, state: ThermalCellState)? {
+        guard let edge = ThermalPropertyTable.rows[Int(Material.water.rawValue)].cooling,
+              ambient < edge.temperature else { return nil }
+        for (dx, dy) in [(0, -1), (-1, 0), (1, 0), (0, 1)] {
+            let position = CellPosition(x: source.x + dx, y: source.y + dy)
+            guard canVisit(position), material(position) == .water else { continue }
+            let state = thermal(position)
+            guard state.isAtRest(ambient: ambient) else { continue }
+            let started = ThermalPhase.adding(0, to: .water, state: state, nucleated: true)
+            // No level is cold enough to turn water to ice at once.
+            guard started.material == .water else { continue }
+            return (position, started.state)
+        }
+        return nil
     }
 }

@@ -7,7 +7,7 @@ final class DiagonalFireTests: XCTestCase {
                              .init(x: -1, y: 1), .init(x: 1, y: 1)]
 
     private func ready(_ material: Material) -> ThermalCellState {
-        material == .fire ? .init(fireElapsed: 1) : .init(heat: 100, isBurning: true, burnElapsed: 1)
+        material == .fire ? .flame(fireElapsed: 1) : .init(ignitionUnits: 100, isBurning: true, burnElapsed: 1)
     }
 
     func testAllDiagonalTargetsFromEveryFlame() throws {
@@ -21,7 +21,7 @@ final class DiagonalFireTests: XCTestCase {
                 try s.advance(activeChunks: frozen)
                 try s.setThermalState(ready(source), at: origin)
                 try s.advance()
-                XCTAssertEqual(try s.snapshot.thermalState(at: offset).heat, 40, "\(source) \(offset)")
+                XCTAssertEqual(try s.snapshot.thermalState(at: offset).ignitionUnits, 40, "\(source) \(offset)")
             }
         }
     }
@@ -39,7 +39,7 @@ final class DiagonalFireTests: XCTestCase {
         func action(age: UInt16) -> MaterialAction {
             fire.resolve(source: origin, current: .fire, destinations: destinations, direction: 0,
                          maximumY: 10, canVisit: { _ in true }, material: material, moved: .empty, secondary: [],
-                         thermal: { $0 == origin ? .init(fireElapsed: age - 1) : .zero })
+                         thermal: { $0 == origin ? .flame(fireElapsed: age - 1) : .zero }, ambient: 0)
         }
         XCTAssertEqual(action(age: 1).thermalWrites.count, 1)
         let selected = (2...9).map { age in action(age: UInt16(age)).moved.first! }
@@ -53,12 +53,13 @@ final class DiagonalFireTests: XCTestCase {
         let throughCorner = fire.resolve(source: origin, current: .fire, destinations: diagonal,
                                          direction: 0, maximumY: 10, canVisit: { _ in true },
                                          material: { blocked[$0] ?? .empty }, moved: .empty, secondary: [],
-                                         thermal: { $0 == origin ? .init(fireElapsed: 1) : .zero })
-        XCTAssertEqual(throughCorner.thermalWrites.first(where: { $0.0 == corner })?.1.heat, 40)
+                                         thermal: { $0 == origin ? .flame(fireElapsed: 1) : .zero }, ambient: 0)
+        XCTAssertEqual(throughCorner.thermalWrites.first(where: { $0.0 == corner })?.1?.ignitionUnits, 40)
         let warmer = fire.resolve(source: origin, current: .fire, destinations: destinations,
                                   direction: 0, maximumY: 10, canVisit: { _ in true },
                                   material: material, moved: .empty, secondary: [],
-                                  thermal: { $0 == origin ? .init(fireElapsed: 1) : .init(heat: $0 == corner ? 20 : 0) })
+                                  thermal: { $0 == origin ? .flame(fireElapsed: 1) : .init(ignitionUnits: $0 == corner ? 20 : 0) },
+                                  ambient: 0)
         XCTAssertEqual(warmer.moved, [corner])
     }
 
@@ -76,7 +77,7 @@ final class DiagonalFireTests: XCTestCase {
                                               direction: 0, maximumY: 10, canVisit: { _ in true },
                                               material: material, moved: .empty, secondary: reactions,
                                               thermal: { $0 == origin ? self.ready(source) : .zero })
-                XCTAssertEqual(action.thermalWrites.first(where: { $0.0 == corner })?.1.heat, 40)
+                XCTAssertEqual(action.thermalWrites.first(where: { $0.0 == corner })?.1?.ignitionUnits, 40)
             }
         }
         var s = Simulation(seed: 2)
@@ -105,7 +106,7 @@ final class DiagonalFireTests: XCTestCase {
                                           thermal: { $0 == source ? self.ready(flame) : .zero })
             XCTAssertEqual(action.moved, [target])
             XCTAssertTrue(action.writes.isEmpty)
-            XCTAssertEqual(action.thermalWrites.first(where: { $0.0 == target })?.1.heat, 40)
+            XCTAssertEqual(action.thermalWrites.first(where: { $0.0 == target })?.1?.ignitionUnits, 40)
             var withEdge = world
             withEdge[edge] = .water
             let quench = behavior.resolve(source: source, current: flame, destinations: flame == .oil ? [] : reaction + [corner, edge],
@@ -127,14 +128,16 @@ final class DiagonalFireTests: XCTestCase {
         let pitch = MaterialBehavior.pitch
         let diagonalWater = CellPosition(x: target.x - 1, y: target.y - 1)
         let cardinalWater = CellPosition(x: target.x - 1, y: target.y)
-        let heat = pitch.receiveHeat(at: target, state: .zero, amount: 40, canVisit: { _ in true },
-                                     material: { $0 == diagonalWater ? .water : .empty })
-        XCTAssertEqual(heat.thermalWrites.first?.1.heat, 40)
-        let quench = pitch.receiveHeat(at: target, state: .zero, amount: 40, canVisit: { _ in true },
-                                       material: { $0 == diagonalWater || $0 == cardinalWater ? .water : .empty })
-        // New behavior: water becomes steam (heat 200), not empty
+        let heat = pitch.receiveHeat(at: target, state: .zero, energy: ContactHeat.gift, canVisit: { _ in true },
+                                     material: { $0 == diagonalWater ? .water : .empty },
+                                     thermal: { _ in .zero }).action
+        XCTAssertEqual(heat.thermalWrites.first?.1?.ignitionUnits, 40)
+        let quench = pitch.receiveHeat(at: target, state: .zero, energy: ContactHeat.gift, canVisit: { _ in true },
+                                       material: { $0 == diagonalWater || $0 == cardinalWater ? .water : .empty },
+                                       thermal: { _ in .zero }).action
+        // Water becomes steam at 100 °C, not empty
         XCTAssertEqual(quench.writes.first?.1, Material.steam)
-        XCTAssertEqual(quench.thermalWrites.first?.1.heat, 200)
+        XCTAssertEqual(quench.thermalWrites.first?.1, ThermalCellState(temperature: 1280))
     }
 
     func testDiagonalIgnitionFrozenBoundaryAndReplay() throws {
@@ -171,9 +174,9 @@ final class DiagonalFireTests: XCTestCase {
         try s.setThermalState(ready(.fire), at: a)
         try s.setThermalState(ready(.fire), at: b)
         try s.advance()
-        XCTAssertEqual(try s.snapshot.thermalState(at: target).heat, 40)
+        XCTAssertEqual(try s.snapshot.thermalState(at: target).ignitionUnits, 40)
         try s.advance()
-        XCTAssertGreaterThan(try s.snapshot.thermalState(at: target).heat, 40)
+        XCTAssertGreaterThan(try s.snapshot.thermalState(at: target).ignitionUnits, 40)
     }
 
     func testWorldBoundaryDiagonals() throws {
@@ -189,7 +192,7 @@ final class DiagonalFireTests: XCTestCase {
             try s.advance(activeChunks: frozen)
             try s.setThermalState(ready(.fire), at: source)
             try s.advance()
-            XCTAssertEqual(try s.snapshot.thermalState(at: target).heat, 40)
+            XCTAssertEqual(try s.snapshot.thermalState(at: target).ignitionUnits, 40)
         }
     }
 }

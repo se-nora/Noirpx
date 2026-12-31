@@ -20,6 +20,9 @@ public enum TickPass: Int, CaseIterable, Sendable {
     case tableCommit
     /// Chunk flow publication, then supported splashes and contact events.
     case flowAndContacts
+    /// The exchange of heat between cells and with their surroundings, the
+    /// phase changes it causes included.
+    case thermalExchange
     /// The painted blast, the pending explosions and marking their cells moved.
     case explosions
     case projectiles

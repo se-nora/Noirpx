@@ -307,8 +307,11 @@ final class StreamedWorldGenerationTests: XCTestCase {
         guard let lavaChunk = firstChunkWithPocket(generator, band: 6, containing: .lava) else {
             return XCTFail("no lava chunk in band 6")
         }
+        let ambients = generator.tileAmbients(of: lavaChunk.position)
+        XCTAssertEqual(ambients, TileAmbients(uniform: ThermalCellState.temperature(celsius: 35)))
         for (index, material) in lavaChunk.cells.enumerated() {
-            let expected = MaterialBehavior.forMaterial(material).initialThermalState()
+            let expected = material == .empty ? .zero
+                : MaterialBehavior.forMaterial(material).initialThermalState(ambient: ambients[cellIndex: index])
             XCTAssertEqual(lavaChunk.thermalStates[index], expected)
             XCTAssertEqual(lavaChunk.velocityYQ8[index], 0)
             XCTAssertEqual(lavaChunk.travelRemainderQ8[index], 0)

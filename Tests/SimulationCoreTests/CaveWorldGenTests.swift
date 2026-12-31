@@ -589,8 +589,8 @@ final class CaveWorldGenTests: XCTestCase {
     }
 
     func testShaftDeterministicReplayAndDigestVersion() throws {
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 23,
-                       "Digest version must be 23 once explosion debris lives until it is deposited")
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 24,
+                       "Digest version must be 24 once cells hold a temperature, latent heat and a turn count")
 
         let gen1 = CaveWorldGenerator(seed: DailyWorld.seeds[0], width: 256, height: 128)
         let gen2 = CaveWorldGenerator(seed: DailyWorld.seeds[0], width: 256, height: 128)

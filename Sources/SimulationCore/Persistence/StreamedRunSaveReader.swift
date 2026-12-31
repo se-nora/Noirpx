@@ -217,10 +217,12 @@ struct StreamedRunSaveReader {
         return state
     }
 
-    /// One chunk's content: dense materials, then the sparse thermal and
-    /// motion entries, which must be non-zero, on occupied cells and in
-    /// strictly increasing index order.
-    mutating func content(at position: ChunkPosition) throws -> ChunkSnapshot {
+    /// The content of one chunk whose tiles have `tileAmbients`: dense
+    /// materials, then the sparse thermal and motion entries, on occupied cells
+    /// and in strictly increasing index order. A cell without a thermal entry is
+    /// in its start state there, so an entry must differ from that; a motion
+    /// entry must be non-zero.
+    mutating func content(at position: ChunkPosition, tileAmbients: TileAmbients) throws -> ChunkSnapshot {
         let cellCount = SimulationGrid.cellCount
         try require(count: StreamedRunCodec.minimumChunkContentBytes, byteCount: 1)
         var cells = [Material](repeating: .empty, count: cellCount)
@@ -234,17 +236,21 @@ struct StreamedRunSaveReader {
         let thermalCount = Int(try u16())
         guard thermalCount <= cellCount else { throw StreamedRunSaveError.malformedChunk(position) }
         try require(count: thermalCount, byteCount: StreamedRunCodec.thermalEntryByteCount)
-        var thermalStates = [ThermalCellState](repeating: .zero, count: cellCount)
+        var thermalStates = tileAmbients.startStates(of: cells)
         var previous = -1
         for _ in 0..<thermalCount {
             let index = Int(try u16())
             guard index > previous, index < cellCount else { throw StreamedRunSaveError.malformedChunk(position) }
             previous = index
-            let heat = try u16()
-            let isBurning = try bool(orThrow: .invalidThermalState(position))
-            let state = ThermalCellState(heat: heat, isBurning: isBurning, burnElapsed: try u16(),
-                                         fireElapsed: try u16(), steamDragPhase: try u16())
-            guard state != .zero, cells[index] != .empty else {
+            var state = ThermalCellState()
+            state.isBurning = try bool(orThrow: .invalidThermalState(position))
+            state.burnElapsed = try u16()
+            state.fireElapsed = try u16()
+            state.steamDragPhase = try u16()
+            state.temperature = Int16(bitPattern: try u16())
+            state.latentHeat = Int16(bitPattern: try u16())
+            state.turnCount = try u8()
+            guard state != thermalStates[index], cells[index] != .empty else {
                 throw StreamedRunSaveError.invalidThermalState(position)
             }
             thermalStates[index] = state

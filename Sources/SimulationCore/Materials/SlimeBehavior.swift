@@ -12,12 +12,14 @@ final class SlimeBehavior: MovingBehavior, @unchecked Sendable {
         nextTurn(after: thermal(source)).moves
     }
 
-    /// Slime counts its turns as heat and may move only when the count is a
-    /// multiple of its viscosity.
+    override var turnCountLimit: UInt8 { properties.viscosity }
+
+    /// Slime counts its turns up to its viscosity, then starts over; it may
+    /// move only on the turn that starts over.
     private func nextTurn(after previous: ThermalCellState) -> (state: ThermalCellState, moves: Bool) {
         var state = previous
-        state.heat = state.heat == .max ? .max : state.heat + 1
-        return (state, state.heat % UInt16(properties.viscosity) == 0)
+        state.turnCount = previous.turnCount >= turnCountLimit - 1 ? 0 : previous.turnCount + 1
+        return (state, state.turnCount == 0)
     }
 
     override func resolve(source: CellPosition, current: Material, destinations: [CellPosition],
@@ -26,6 +28,7 @@ final class SlimeBehavior: MovingBehavior, @unchecked Sendable {
                           moved: MovedTracker,
                           secondary: [CellPosition],
                           thermal: (CellPosition) -> ThermalCellState,
+                          ambient: Int16,
                           rng: () -> Bool = { false }) -> MaterialAction {
         let (state, moves) = nextTurn(after: thermal(source))
         if !moves {
@@ -34,7 +37,7 @@ final class SlimeBehavior: MovingBehavior, @unchecked Sendable {
         let action = super.resolve(source: source, current: .slime, destinations: destinations,
                                    direction: direction, maximumY: maximumY, canVisit: canVisit,
                                    material: material, moved: moved, secondary: secondary,
-                                   thermal: thermal, rng: rng)
+                                   thermal: thermal, ambient: ambient, rng: rng)
         if action.moved.isEmpty {
             return MaterialAction(restingThermalWrite: (source, state))
         }

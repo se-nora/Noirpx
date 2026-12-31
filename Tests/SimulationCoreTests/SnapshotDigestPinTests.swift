@@ -18,8 +18,10 @@ import XCTest
 /// (only the cave pins moved); lava containment, which turns the leaking edges
 /// of generated pools to rock (only the cave pins moved); the 427-cell default
 /// view, which keeps fewer chunks resident around the focus (only the streamed
-/// pins moved); and rulesVersion 38, caves with room for `PlannedBody` (only
-/// the cave pins moved).
+/// pins moved); rulesVersion 38, caves with room for `PlannedBody` (only
+/// the cave pins moved); and digest version 24, which replaced the heat of
+/// every cell with its temperature, latent heat and turn count and set the heat
+/// pass running (all pins moved).
 ///
 /// Every scenario holds the last two published snapshots, as the app does, so a
 /// buffer reused while still referenced shows up in a digest.
@@ -29,12 +31,12 @@ final class SnapshotDigestPinTests: XCTestCase {
     private static let pinInterval: UInt64 = 50
 
     private static let cavePhasedPins: [UInt64] = [
-        7172133878505656089, 10790290867265530169, 18025779075737990653,
-        2097338724006848317, 18301968749336508390, 1218910135510069618,
+        14140531215123552613, 6918159727978628699, 3257202721567153217,
+        16215757771323915295, 11908099499853305429, 2909008565111103438,
     ]
     private static let streamedPins: [UInt64] = [
-        7408451522043836513, 5814648486507179613, 7368201058156775360,
-        12574443914550032318, 12267857182548548145, 7688868717613218615,
+        10735008563107922090, 7181808663437939826, 7874537605493177739,
+        423706650288498441, 9212717511628377992, 7001620098992123988,
     ]
 
     func testCaveBasinPourKeepsPinnedDigestsOnFourPhasedWorkers() throws {

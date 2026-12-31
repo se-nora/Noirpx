@@ -49,7 +49,7 @@ final class AudioContactCadenceAllocationTests: XCTestCase {
 
     /// An isolated burning pitch cell: stationary, burns out after 64 turns.
     private func burningPitch(_ sim: inout Simulation, at position: CellPosition) {
-        sim.set(.pitch, at: position, thermal: ThermalCellState(heat: 200, isBurning: true))
+        sim.set(.pitch, at: position, thermal: ThermalCellState(ignitionUnits: 200, isBurning: true))
     }
 
     // MARK: - Cadence scene
@@ -269,9 +269,13 @@ final class AudioContactCadenceAllocationTests: XCTestCase {
     /// Recorded on the unfixed `filter` rebuild on the current main base (after
     /// lava-quench-heat-budget, rulesVersion 32), reproduced with the fix
     /// temporarily reverted. The earlier base gave 124 and 0x100d5ab74071799f on
-    /// both the pre-fix and the fixed code.
-    private static let referenceContactCount = 253
-    private static let referenceContactHash: UInt64 = 0x012c_a6ff_f8c7_929d
+    /// both the pre-fix and the fixed code. With the heat pass, boiled steam in
+    /// a cup condenses after 223 ticks instead of 151, so the three contacts of
+    /// condensed water with fire (ticks 166, 181 and 196) fall after the 200
+    /// ticks; the other 250 contacts did not move (before: 253 and
+    /// 0x012ca6fff8c7929d).
+    private static let referenceContactCount = 250
+    private static let referenceContactHash: UInt64 = 0x36c3_2579_e02d_9ba8
 
     func testBurningContactSequenceMatchesPreFixReference() throws {
         for workers in [1, 4] {

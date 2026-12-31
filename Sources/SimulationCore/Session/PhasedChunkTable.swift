@@ -56,6 +56,8 @@ final class PhasedChunkTable {
         let writableVelocityYQ8: UnsafeMutablePointer<Int32>?
         let writableTravelRemainderQ8: UnsafeMutablePointer<Int32>?
         let movedStamp: UnsafeMutablePointer<UInt64>?
+        /// The chunk's own values: a write takes those of the tile it lands in.
+        let tileAmbients: TileAmbients
     }
 
     /// One tile of one source chunk with work in the current phase.
@@ -92,9 +94,6 @@ final class PhasedChunkTable {
     /// Whether a material acts, as a 0/1 word per raw value, so the merge can
     /// rebuild an acting row without branching.
     let actingBit: UnsafeMutablePointer<UInt64>
-    /// Thermal state of a freshly placed cell per material raw value, so
-    /// workers do not look up behavior instances for it.
-    let initialThermalStates: UnsafeMutablePointer<ThermalCellState>
     private static let rawValueCount = Int(UInt8.max) + 1
 
     private(set) var entries: [Entry] = []
@@ -122,20 +121,14 @@ final class PhasedChunkTable {
         precondition(2 * Self.maximumReach < Self.tileSize, "same-colour tiles must stay out of each other's reach")
         actingBit = .allocate(capacity: Self.rawValueCount)
         actingBit.initialize(repeating: 0, count: Self.rawValueCount)
-        initialThermalStates = .allocate(capacity: Self.rawValueCount)
-        initialThermalStates.initialize(repeating: .zero, count: Self.rawValueCount)
         for material in Material.allCases {
-            let rawValue = Int(material.rawValue)
-            actingBit[rawValue] = MaterialBehavior.acts(for: material) ? 1 : 0
-            initialThermalStates[rawValue] = MaterialBehavior.forMaterial(material).initialThermalState()
+            actingBit[Int(material.rawValue)] = MaterialBehavior.acts(for: material) ? 1 : 0
         }
     }
 
     deinit {
         actingBit.deinitialize(count: Self.rawValueCount)
         actingBit.deallocate()
-        initialThermalStates.deinitialize(count: Self.rawValueCount)
-        initialThermalStates.deallocate()
     }
 
     /// Colour (phase) of a tile; correct for negative tile coordinates.
@@ -195,17 +188,20 @@ final class PhasedChunkTable {
                 writableThermalStates: nil,
                 writableVelocityYQ8: nil,
                 writableTravelRemainderQ8: nil,
-                movedStamp: nil
+                movedStamp: nil,
+                tileAmbients: chunk.tileAmbients
             ), chunk: chunk)
         }
         return appendWritable(chunk, at: position, access: .writable)
     }
 
-    /// Adds a provisional chunk from the recycle pool. It is not part of the
-    /// simulation's storage until the owner commits it.
+    /// Adds a provisional chunk from the recycle pool, whose chunks still have
+    /// the ambients of their last position. It is not part of the simulation's
+    /// storage until the owner commits it.
     @discardableResult
-    func addProvisional(at position: ChunkPosition) -> Int {
-        let chunk = recycledChunks.popLast() ?? Simulation.SimulationChunk()
+    func addProvisional(at position: ChunkPosition, tileAmbients: TileAmbients) -> Int {
+        let chunk = recycledChunks.popLast() ?? Simulation.SimulationChunk(tileAmbients: tileAmbients)
+        chunk.tileAmbients = tileAmbients
         return appendWritable(chunk, at: position, access: .provisional)
     }
 
@@ -223,6 +219,8 @@ final class PhasedChunkTable {
         chunk.dirtyRect = nil
         chunk.dirtyGeneration = 0
         chunk.lastTouchedTick = 0
+        chunk.heatExchangeWritableTick = 0
+        chunk.warmTileRows = WarmTileRows()
         if chunk.movedStamp != nil {
             chunk.movedStamp!.withUnsafeMutableBufferPointer { $0.update(repeating: 0) }
         }
@@ -283,7 +281,8 @@ final class PhasedChunkTable {
             writableThermalStates: thermalStates,
             writableVelocityYQ8: velocityYQ8,
             writableTravelRemainderQ8: travelRemainderQ8,
-            movedStamp: movedStamp
+            movedStamp: movedStamp,
+            tileAmbients: chunk.tileAmbients
         ), chunk: chunk)
     }
 

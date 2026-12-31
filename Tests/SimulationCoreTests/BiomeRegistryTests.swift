@@ -126,6 +126,7 @@ struct BiomeRegistryTests {
             displayName: "TestBiome",
             ambientColor: SIMD3<Float>(0.1, 0.1, 0.1),
             ambientLight: 0.1,
+            ambientCelsius: 20,
             hazards: [],
             motifs: [],
             palette: []
@@ -134,6 +135,7 @@ struct BiomeRegistryTests {
             displayName: "TestBiome",
             ambientColor: SIMD3<Float>(0.9, 0.9, 0.9),
             ambientLight: 0.9,
+            ambientCelsius: 20,
             hazards: [.fallingIce],
             motifs: ["test"],
             palette: [.gold]
@@ -156,6 +158,7 @@ struct BiomeRegistryTests {
                 displayName: "TestBiome",
                 ambientColor: SIMD3<Float>(0.1, 0.2, 0.3),
                 ambientLight: 0.4,
+                ambientCelsius: 20,
                 hazards: [.fallingIce],
                 motifs: ["test"],
                 palette: [.gold]
@@ -181,6 +184,7 @@ struct BiomeRegistryTests {
                 displayName: entry.displayName,
                 ambientColor: entry.ambientColor,
                 ambientLight: entry.ambientLight,
+                ambientCelsius: entry.ambientCelsius,
                 hazards: entry.hazards,
                 motifs: entry.motifs,
                 palette: entry.palette
@@ -192,6 +196,7 @@ struct BiomeRegistryTests {
                 displayName: entry.displayName,
                 ambientColor: entry.ambientColor,
                 ambientLight: entry.ambientLight,
+                ambientCelsius: entry.ambientCelsius,
                 hazards: entry.hazards,
                 motifs: entry.motifs,
                 palette: entry.palette
@@ -260,6 +265,7 @@ struct BiomeRegistryTests {
             displayName: "Test",
             ambientColor: SIMD3<Float>(0.5, 0.5, 0.5),
             ambientLight: -0.1,
+            ambientCelsius: 20,
             hazards: [],
             motifs: [],
             palette: []
@@ -278,6 +284,7 @@ struct BiomeRegistryTests {
             displayName: "Test",
             ambientColor: SIMD3<Float>(0.5, 0.5, 0.5),
             ambientLight: 1.1,
+            ambientCelsius: 20,
             hazards: [],
             motifs: [],
             palette: []
@@ -291,9 +298,9 @@ struct BiomeRegistryTests {
 
     // MARK: - Digest stability
 
-    @Test("digestVersion is 23")
+    @Test("digestVersion is 24")
     func testDigestVersion() {
-        #expect(SimulationSnapshot.digestVersion == 23)
+        #expect(SimulationSnapshot.digestVersion == 24)
     }
 
     @Test("Digest stability: same seed+size+config produces identical session digest")
@@ -373,7 +380,9 @@ struct BiomeRegistryTests {
         // is level 1, whose creatures changed (was 3_478_975_482_513_364_251).
         // Re-pinned for rulesVersion 38, whose caves have room for the planned body
         // (was 18_295_344_010_634_402_497).
-        let expectedDigest: UInt64 = 10_872_131_349_994_802_657
+        // Re-pinned for digest version 24, which replaces the cell heat with the
+        // thermal fields and turn counters (was 10_872_131_349_994_802_657).
+        let expectedDigest: UInt64 = 12_296_085_638_836_406_595
 
         let seed: UInt64 = 0xDEADBEEF
         let size = (width: 128, height: 64)

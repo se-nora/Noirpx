@@ -25,16 +25,7 @@ enum MaterialVelocityResolver {
         let requestedSteps = min(abs(Int(wholeSteps)), profile.maximumStepsPerTick)
 
         if material == .steam {
-            var state = thermal(source)
-            if state.heat > 0 { state.heat -= 1 }
-            if state.heat < SteamBehavior.condensationThreshold {
-                return MaterialAction(
-                    writes: [(source, .water)],
-                    moved: [source],
-                    thermalWrites: [(source, .zero)],
-                    motionWrites: [(source, .zero)]
-                )
-            }
+            let state = thermal(source)
             if requestedSteps > 0 {
                 var lastClear: CellPosition?
                 for step in 1...requestedSteps {
@@ -69,7 +60,7 @@ enum MaterialVelocityResolver {
             let immediate = verticalMaterialAt(stepDirection)
             guard immediate == nil || immediate != .empty else {
                 return MaterialAction(
-                    thermalWrites: [(source, state)],
+                    restingThermalWrite: (source, state),
                     motionWrites: [(source, MaterialMotionState(velocityYQ8: velocityY, travelRemainderQ8: remainder))]
                 )
             }
@@ -143,7 +134,7 @@ enum MaterialVelocityResolver {
         stepCount: Int,
         material: Material,
         motion: MaterialMotionState,
-        thermalState: ThermalCellState
+        thermalState: ThermalCellState?
     ) -> MaterialAction {
         MaterialAction(verticalMove: MaterialVerticalMove(
             source: source, destination: destination, direction: direction,
@@ -276,7 +267,6 @@ enum MaterialVelocityResolver {
                     writes: [(source, .empty), (destination, .steam)],
                     moved: [destination],
                     thermalTransfers: [(source, destination)],
-                    thermalWrites: [(destination, state), (source, .zero)],
                     motionWrites: [(source, .zero), (destination, motionAfterBlock)]
                 )
             }
@@ -307,7 +297,6 @@ enum MaterialVelocityResolver {
                     writes: [(source, .empty), (destination, .steam), (displaced, targetMaterial)],
                     moved: [destination, displaced],
                     thermalTransfers: [(source, destination), (destination, displaced)],
-                    thermalWrites: [(destination, state), (source, .zero)],
                     motionWrites: [(source, .zero), (destination, motionAfterBlock)]
                 )
             }
@@ -315,12 +304,12 @@ enum MaterialVelocityResolver {
                 writes: [(source, targetMaterial), (destination, .steam)],
                 moved: [destination],
                 thermalTransfers: [(source, destination)],
-                thermalWrites: [(destination, state), (source, thermal(source))],
+                thermalWrites: [(source, thermal(destination))],
                 motionWrites: [(source, .zero), (destination, motionAfterBlock)]
             )
         }
         return MaterialAction(
-            thermalWrites: [(source, state)],
+            restingThermalWrite: (source, state),
             motionWrites: [(source, motionAfterBlock)]
         )
     }

@@ -468,7 +468,7 @@ final class SaveCodecTests: XCTestCase {
         let digestVersion = UInt16(bytes[10]) | UInt16(bytes[11]) << 8
         XCTAssertEqual(formatVersion, SaveCodec.v3FormatVersion) // v3 = 3
         XCTAssertEqual(rulesVersion, SaveCodec.v3RulesVersion)   // 11 (pressure avalanche)
-        XCTAssertEqual(digestVersion, SaveCodec.digestVersion)   // 23
+        XCTAssertEqual(digestVersion, SaveCodec.digestVersion)   // 24
     }
 
     func testCaveRunV2DecodeAboveSupportedFormatVersionThrows() throws {
@@ -658,7 +658,7 @@ final class SaveCodecTests: XCTestCase {
     // offset 33-36: verticalVelocity (i32)
     // offset 37-40: verticalRemainder (i32)
     // offset 41-44: chunkCount (u32)
-    // then per chunk: chunkX(i32) chunkY(i32) cellCount(u32) [cell: localIndex(u32) material(u8) heat(u16) isBurning(u8) burnElapsed(u16) fireElapsed(u16)]
+    // then per chunk: chunkX(i32) chunkY(i32) cellCount(u32) [cell: localIndex(u32) material(u8) isBurning(u8) burnElapsed(u16) fireElapsed(u16) steamDragPhase(u16) temperature(i16) latentHeat(i16) turnCount(u8)]
     // then commands: groupCount(u32) [cmdTick(u64) commandCount(u32) [cmd: x(i32) y(i32) material(u8) flag(u8)]]
 
     private func buildMinimalV2Payload(
@@ -670,7 +670,7 @@ final class SaveCodecTests: XCTestCase {
         grounded: UInt8 = 1,
         verticalVelocity: Int32 = 0,
         verticalRemainder: Int32 = 0,
-        chunks: [(x: Int32, y: Int32, cellCount: UInt32, cells: [(UInt32, UInt8, UInt16, UInt8, UInt16, UInt16, UInt16)])] = [],
+        chunks: [(x: Int32, y: Int32, cellCount: UInt32, cells: [(UInt32, UInt8, UInt8, UInt16, UInt16, UInt16)])] = [],
         commandGroups: [(tick: UInt64, commands: [(Int32, Int32, UInt8, UInt8)])] = []
     ) -> [UInt8] {
         var payload = [UInt8]()
@@ -716,11 +716,13 @@ final class SaveCodecTests: XCTestCase {
             for cell in chunk.cells {
                 writeU32(cell.0)
                 writeU8(cell.1)
-                writeU16(cell.2)
-                writeU8(cell.3)
+                writeU8(cell.2)
+                writeU16(cell.3)
                 writeU16(cell.4)
                 writeU16(cell.5)
-                writeU16(cell.6)
+                writeU16(0) // temperature
+                writeU16(0) // latentHeat
+                writeU8(0) // turnCount
             }
         }
 
@@ -751,8 +753,8 @@ final class SaveCodecTests: XCTestCase {
         header[6] = 0; header[7] = 0
         // rulesVersion = 11 at offset 8 (pressure avalanche)
         header[8] = 11; header[9] = 0
-        // digestVersion = 23 at offset 10
-        header[10] = 23; header[11] = 0
+        // digestVersion = 24 at offset 10
+        header[10] = 24; header[11] = 0
         // payloadByteCount at offset 12
         let payloadCount = UInt32(payload.count)
         header[12] = UInt8(truncatingIfNeeded: payloadCount)
@@ -771,8 +773,8 @@ final class SaveCodecTests: XCTestCase {
         // Violation: chunk at y=1 before chunk at y=0.
         let payload = buildMinimalV2Payload(
             chunks: [
-                (x: 0, y: 1, cellCount: 1, cells: [(0, 1, 0, 0, 0, 0, 0)]), // water at index 0
-                (x: 0, y: 0, cellCount: 1, cells: [(0, 1, 0, 0, 0, 0, 0)])
+                (x: 0, y: 1, cellCount: 1, cells: [(0, 1, 0, 0, 0, 0)]), // water at index 0
+                (x: 0, y: 0, cellCount: 1, cells: [(0, 1, 0, 0, 0, 0)])
             ]
         )
         let bytes = makeV2Save(payload: payload)
@@ -791,8 +793,8 @@ final class SaveCodecTests: XCTestCase {
         // canonical order validation runs first and rejects equal positions.
         let payload = buildMinimalV2Payload(
             chunks: [
-                (x: 0, y: 0, cellCount: 1, cells: [(0, 1, 0, 0, 0, 0, 0)]),
-                (x: 0, y: 0, cellCount: 1, cells: [(1, 1, 0, 0, 0, 0, 0)])
+                (x: 0, y: 0, cellCount: 1, cells: [(0, 1, 0, 0, 0, 0)]),
+                (x: 0, y: 0, cellCount: 1, cells: [(1, 1, 0, 0, 0, 0)])
             ]
         )
         let bytes = makeV2Save(payload: payload)
@@ -883,13 +885,13 @@ final class SaveCodecTests: XCTestCase {
         let originalDigest = original.simulation.snapshot.digest
         let encoded = try original.encodedCaveRun()
 
-        // Corrupt a cell heat byte (u16 low byte) well past validation fields.
-        // Any heat value is valid; this changes decoded state so recomputed
+        // Corrupt a cell's burn age (u16 low byte) well past validation fields.
+        // Any burn age is valid; this changes decoded state so recomputed
         // digest != stored digest while decode succeeds.
         // File offset: header(24) + seed/tick/randomState(24) + char(26) +
         //   chunkCount(4) + first chunk header(12) + cell localIndex(4) +
-        //   material(1) = 95 before heat low byte
-        let corruptOffset = 95
+        //   material(1) + isBurning(1) = 96 before burnElapsed low byte
+        let corruptOffset = 96
         let bytes = editingRunContent(encoded) { content in
             if content.count > corruptOffset + 1 {
                 content[corruptOffset] ^= 0x01
@@ -950,19 +952,19 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(bytes[1], 0x52)
         XCTAssertEqual(bytes[2], 0x53)
         XCTAssertEqual(bytes[3], 0x56)
-        // formatVersion = 10
+        // formatVersion = 11
         let formatVersion = UInt16(bytes[4]) | (UInt16(bytes[5]) << 8)
-        XCTAssertEqual(formatVersion, 10)
+        XCTAssertEqual(formatVersion, 11)
         // one flag per optional block: a fresh world has none but its packs' block
         let flags = UInt16(bytes[6]) | (UInt16(bytes[7]) << 8)
         let hasPack = run.creatures.contains { $0.packId != nil }
         XCTAssertEqual(flags, hasPack ? SaveCodec.creatureRelationsBlockFlag : 0)
-        // rulesVersion = 38 (caves with room for the planned body)
+        // rulesVersion = 39 (temperature, latent heat and turn count)
         let rulesVersion = UInt16(bytes[8]) | (UInt16(bytes[9]) << 8)
-        XCTAssertEqual(rulesVersion, 38)
-        // digestVersion = 23
+        XCTAssertEqual(rulesVersion, 39)
+        // digestVersion = 24
         let digestVersion = UInt16(bytes[10]) | (UInt16(bytes[11]) << 8)
-        XCTAssertEqual(digestVersion, 23)
+        XCTAssertEqual(digestVersion, 24)
     }
 
     /// Round-trip simulation-only fields (seed, tick, randomState, chunks, commands, character).

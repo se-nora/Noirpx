@@ -377,7 +377,7 @@ final class IncrementalSnapshotTests: XCTestCase {
             "One changed cell makes a dirty chunk changed")
 
         var thermalStates = [ThermalCellState](repeating: .zero, count: cellCount)
-        thermalStates[5] = ThermalCellState(heat: 40)
+        thermalStates[5] = ThermalCellState(temperature: 40)
         let thermalChanged = ChunkSnapshot(position: chunk.position, cells: cells, thermalStates: thermalStates)
         XCTAssertEqual(DirtyChunkPrecision.classify(thermalChanged, previous: chunk), .changed,
             "One changed thermal state makes a dirty chunk changed")
@@ -619,11 +619,11 @@ extension IncrementalSnapshotTests {
         XCTAssertEqual(sim.incrementalSnapshot.dirty.count, 0, "Same-value material write must not publish")
         _ = sim.takeDirtyChunks()
         // Same-value thermal write: first set a non-zero state, then rewrite the same.
-        try sim.setThermalState(ThermalCellState(heat: 100, isBurning: false, burnElapsed: 0, fireElapsed: 0, steamDragPhase: 0), at: CellPosition(x: 10, y: 10))
+        try sim.setThermalState(ThermalCellState(temperature: 100, isBurning: false, burnElapsed: 0, fireElapsed: 0, steamDragPhase: 0), at: CellPosition(x: 10, y: 10))
         _ = sim.snapshot
         XCTAssertEqual(sim.incrementalSnapshot.dirty.count, 1, "First thermal write must publish")
         _ = sim.takeDirtyChunks()
-        try sim.setThermalState(ThermalCellState(heat: 100, isBurning: false, burnElapsed: 0, fireElapsed: 0, steamDragPhase: 0), at: CellPosition(x: 10, y: 10))
+        try sim.setThermalState(ThermalCellState(temperature: 100, isBurning: false, burnElapsed: 0, fireElapsed: 0, steamDragPhase: 0), at: CellPosition(x: 10, y: 10))
         _ = sim.snapshot
         XCTAssertEqual(sim.incrementalSnapshot.dirty.count, 0, "Same-value thermal write must not publish")
     }
@@ -674,12 +674,12 @@ extension IncrementalSnapshotTests {
         _ = sim.takeDirtyChunks()
         XCTAssertEqual(sim.incrementalSnapshot.dirty.count, 0)
         // First thermal write (zero → non-zero)
-        try sim.setThermalState(ThermalCellState(heat: 50, isBurning: false, burnElapsed: 0, fireElapsed: 0, steamDragPhase: 0), at: CellPosition(x: 10, y: 10))
+        try sim.setThermalState(ThermalCellState(temperature: 50, isBurning: false, burnElapsed: 0, fireElapsed: 0, steamDragPhase: 0), at: CellPosition(x: 10, y: 10))
         _ = sim.snapshot
         XCTAssertEqual(sim.incrementalSnapshot.dirty.count, 1, "Thermal change must publish")
         _ = sim.takeDirtyChunks()
         // Same thermal again
-        try sim.setThermalState(ThermalCellState(heat: 50, isBurning: false, burnElapsed: 0, fireElapsed: 0, steamDragPhase: 0), at: CellPosition(x: 10, y: 10))
+        try sim.setThermalState(ThermalCellState(temperature: 50, isBurning: false, burnElapsed: 0, fireElapsed: 0, steamDragPhase: 0), at: CellPosition(x: 10, y: 10))
         _ = sim.snapshot
         XCTAssertEqual(sim.incrementalSnapshot.dirty.count, 0, "Same thermal must not publish")
     }

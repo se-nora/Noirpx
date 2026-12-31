@@ -20,7 +20,7 @@ final class SimulationResidencyTests: XCTestCase {
         for index in 0..<4_096 {
             let value = material(index % 64, index / 64)
             cells[index] = value
-            thermal[index] = MaterialBehavior.forMaterial(value).initialThermalState()
+            thermal[index] = MaterialBehavior.forMaterial(value).initialThermalState(ambient: 0)
         }
         return ChunkSnapshot(position: position, cells: cells, thermalStates: thermal)
     }
@@ -167,7 +167,7 @@ final class SimulationResidencyTests: XCTestCase {
         do {
             var simulation = try gatedSimulation()
             try installAll(&simulation, [target: content(target, floor)])
-            XCTAssertTrue(try simulation.setThermalState(ThermalCellState(heat: 50), at: cell(target, 30, 3)))
+            XCTAssertTrue(try simulation.setThermalState(ThermalCellState(temperature: 50), at: cell(target, 30, 3)))
             XCTAssertEqual(flagged(simulation), [target], "thermal write")
         }
         // Explosion.

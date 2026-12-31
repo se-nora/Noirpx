@@ -277,7 +277,7 @@ enum StreamedRunSaveLimits {
     }
 
     /// Normalized content: empty cells carry no thermal or motion state, and
-    /// every motion state is one the material can hold.
+    /// every thermal and motion state is one the material can hold.
     static func validateChunkContent(_ content: ChunkSnapshot) throws {
         let cells = content.cells
         guard cells.count == SimulationGrid.cellCount else {
@@ -296,6 +296,9 @@ enum StreamedRunSaveLimits {
                     throw StreamedRunSaveError.invalidMotionState(content.position)
                 }
             } else {
+                guard SaveCodec.isValidThermalState(thermalStates[index], of: material) else {
+                    throw StreamedRunSaveError.invalidThermalState(content.position)
+                }
                 guard SaveCodec.isValidMotion(material, velocity: velocities[index], remainder: remainders[index]) else {
                     throw StreamedRunSaveError.invalidMotionState(content.position)
                 }

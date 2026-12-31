@@ -154,7 +154,7 @@ final class AudioSplashDetectionTests: XCTestCase {
             sim.set(.solid, at: p(4, 3))
             let playback = sink(&sim)
             try advance(&sim, ticks: landingTick - 1)
-            sim.set(.lava, at: p(4, 4), thermal: ThermalCellState(heat: LavaBehavior.quenchHeatCost))
+            sim.set(.lava, at: p(4, 4), thermal: .lava(energyAboveHardening: ThermalCellState.waterBoilPrice))
             try advance(&sim, ticks: 30)
             XCTAssertEqual(contacts(playback), [splash(UInt64(landingTick), .lava, .water, p(4, 5), 200)], "gap \(gap)")
         }
@@ -416,7 +416,7 @@ final class AudioSplashDetectionTests: XCTestCase {
         sim.set(.solid, at: p(reactionX + 2, 4))
         sim.set(.lava, at: p(reactionX, 4))
         sim.set(.water, at: p(reactionX + 1, 4))
-        sim.set(.pitch, at: p(16 * 10 + 12, 8), thermal: ThermalCellState(heat: 200, isBurning: true))
+        sim.set(.pitch, at: p(16 * 10 + 12, 8), thermal: ThermalCellState(ignitionUnits: 200, isBurning: true))
         try sim.advance(characterPosition: character)
 
         let nearestFirst = [10, 9, 11, 8, 12, 7, 13, 6, 14, 5, 15, 4, 16, 3, 17]
@@ -432,7 +432,7 @@ final class AudioSplashDetectionTests: XCTestCase {
         let character = p(16 * 5 + 8, 8)
         let playback = sink(&sim)
         try advance(&sim, ticks: 4, characterPosition: character)
-        sim.set(.pitch, at: character, thermal: ThermalCellState(heat: 200, isBurning: true))
+        sim.set(.pitch, at: character, thermal: ThermalCellState(ignitionUnits: 200, isBurning: true))
         try sim.advance(characterPosition: character)
 
         XCTAssertEqual(contacts(playback), [
@@ -449,7 +449,7 @@ final class AudioSplashDetectionTests: XCTestCase {
             fill(&sim, .solid, x: left...left, y: 2...14)
             fill(&sim, .solid, x: (left + 15)...(left + 15), y: 2...14)
             fill(&sim, .water, x: (left + 1)...(left + 14), y: 2...3)
-            sim.set(.pitch, at: p(left + 8, 40), thermal: ThermalCellState(heat: 200, isBurning: true))
+            sim.set(.pitch, at: p(left + 8, 40), thermal: ThermalCellState(ignitionUnits: 200, isBurning: true))
         }
         let playback = sink(&sim)
         for tick in 0..<120 {

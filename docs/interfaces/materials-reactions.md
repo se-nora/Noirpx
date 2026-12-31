@@ -51,11 +51,10 @@ Fields and their consumers:
 - `blastFireChance`, `blastSteamChance`: percent chances a cell destroyed by an
   explosion becomes fire or, when the fire roll misses, steam; the same roll is
   compared to both. Read by both schedulers.
-- `meltPoint`: `IceBehavior.meltThreshold` and
-  `PermafrostBehavior.meltThreshold`. `condensationPoint`:
-  `SteamBehavior.condensationThreshold`. Each traps when its row has none.
-- `freezePoint`, `boilPoint`, `solubility`, `conductivity`, `stainEffect`:
-  declared, read by no rule.
+- `thermal`: heat capacity, conductivity, ambient loss, start temperature and
+  the changes on warming and cooling (`ThermalProperties`). The heat exchange
+  pass and the contact reactions read it.
+- `solubility`, `stainEffect`: declared, read by no rule.
 
 Derived values: `Material.isDiggable` keeps its guard chain over the row
 (not empty, not pass-through, blocks characters, not indestructible, hardness
@@ -65,7 +64,7 @@ use that.
 
 Stepper sharing: a stepper reads its home row (`MaterialBehavior.material`). A
 row may name another material's stepper only when phase, hardness,
-combustion, viscosity, meltPoint and condensationPoint equal the home row's;
+combustion, viscosity and thermal properties equal the home row's;
 `crystal` steps with `sanctuaryWall`'s stepper and differs only in tags and
 density. Steppers never decide a cell's fate from their own row's tags,
 density, asset name, blast chances or hardness; cell decisions read the cell's
@@ -93,27 +92,26 @@ well.
 ## Material expansion (identifiers 8-15)
 
 Digest version bumped from 4 to 5 and rules version from 2 to 3 for this change.
-The eight new materials reuse the existing single `heat` field (plus `isBurning`,
-`burnElapsed`, `fireElapsed`) as documented below; no new storage fields were
-added.
+`slime` and `magicLiquid` count their turns in `turnCount`. Temperatures and
+energies are explained in [Heat](#heat).
 
 - `lava` (8): hot viscous liquid. Moves like a liquid but only one destination
-  per tick, with no diagonal movement unless straight down is blocked. Heat
-  starts at 30000 in both seed modes and cools by 1 per 4 processed turns (the
-  cooling phase is stored in `burnElapsed` and travels with the cell); at heat 0
-  it becomes solid, so heat-1 lava hardens within 4 turns. Ignites flammable
+  per tick, with no diagonal movement unless straight down is blocked. It
+  starts at 1100 °C and hardens to solid at 700 °C once it has given its latent
+  heat, 30,100 energy units in all. It cools in the heat exchange pass, through
+  its surface and into what it touches. Ignites flammable
   neighbors (pitch/oil/blood) and creates fire in adjacent empty cells. Lava
   moves into fire cells (down, diagonal, sideways) as it does into empty cells:
   the fire is consumed and the destination takes the lava's thermal state.
   On a processed turn with a cardinal water neighbour (checked below, left,
-  right, above), lava boils the first one into steam (heat 200) and spends
-  `quenchHeatCost` (3000, `initialHeat / quenchesPerFreshCell`) of its own heat.
-  That turn it does not cool, ignite or flow. With heat at most
-  `quenchHeatCost` it hardens to solid on that quench, so lava with heat H boils
-  max(1, ceil(H / 3000)) water cells (heat 0 still boils one) and a fresh cell
-  boils 10. On other turns, the fire
-  it starts in empty neighbours and the flammables it heats also steam bordering
-  water, so an open scene boils more water than the lava's own count.
+  right, above), lava boils the first one into steam and pays that cell's boil
+  price, 3,010 units for water at 20 °C. That turn it does not ignite or flow.
+  Lava that passes its hardening point on a boil becomes solid that much cooler
+  than 700 °C; one left with 256 units or less gives them to the same steam and
+  hardens. A fresh cell boils 10 cells of water at 20 °C. Heating a flammable
+  costs lava 1,600 units, or the boil price when that flammable touches water.
+  The fire it starts in empty neighbours is free and boils water from its own
+  heat, so an open scene boils more water than the lava's own count.
   Treated as a thermal hazard on body overlap in the host.
 - `acid` (9): liquid like water. On its turn it checks the neighbor below, left,
   right and above, in that order, and dissolves the first one its
@@ -125,13 +123,18 @@ added.
   Flammable with ignition threshold 60 and burnout 24. Otherwise standard
   flammable reactions.
 - `slime` (11): viscous liquid that moves only every third processed turn
-  (phase counter stored in the heat field: heat increments each turn, movement
-  occurs when the value is divisible by 3). No diagonal movement; moves straight
+  (`turnCount` runs up to its viscosity, 3, and starts over at 0; it may move on
+  the turn that starts over). No diagonal movement; moves straight
   down then spreads sideways. Does not displace other materials.
-- `ice` (12): solid powder falling like sand (displaces water/oil). Melts to
-  water when an adjacent cell has heat > 50 or is fire/lava. Freezes adjacent
-  water with small deterministic probability when its heat is 0 and no heat source
-  is adjacent.
+- `ice` (12): solid powder falling like sand (displaces water/oil). Starts at
+  -20 °C, or at the temperature of its surroundings where those are colder than
+  0 °C but above -20 °C. It melts to water at 0 °C, in the heat exchange pass or
+  at once on its own turn beside fire or lava, which pays for it. Water beside
+  ice freezes at 0 °C, any other water at -10 °C. Ice that did not move on its
+  turn starts the freezing of one cardinal water cell at rest below 0 °C, in the
+  order down, left, right, up; the energy stays the same and the heat exchange
+  pass does the rest. The pass does not look at cells at rest, so without that
+  turn a pool at rest at -5 °C would never freeze.
 - `gunpowder` (13): fine powder falling like sand, with a slightly faster fall.
   Explodes on contact with fire/lava or a burning flammable: the gunpowder cell is
   consumed and an explosion request is queued (radius 3, power 100). Explosions are
@@ -144,7 +147,71 @@ added.
 - `magicLiquid` (15): non-flowing liquid. Each turn transforms one adjacent
   non-empty, non-magic-liquid cell along the cycle solid->sand->water->oil->
   pitch->fire->steam->empty. Consumed (becomes empty) after 8 transformations,
-  counted in the heat field.
+  counted in `turnCount`.
+
+## Heat
+
+Every cell but an empty one has a temperature in 1/16 °C relative to 20 °C and,
+while it changes phase, latent heat. One energy unit is one temperature step of
+a cell with heat capacity 1. `ThermalPhase` is the only place that turns energy
+into temperature, latent heat and phase changes, so every reaction below keeps
+the books: what one cell gives, another takes.
+
+**Surroundings.** Each level has an ambient temperature, stated in its biome's
+entry (`ambientCelsius`): 12 °C in Flooded Galleries (level 4), -5 °C in
+Frozen Vault (level 5), 35 °C in Ember Shafts (level 7) and 20 °C in the others,
+in sanctuaries, in Beacon Runs and, unless a scenario says otherwise, in sandbox
+worlds. A streamed world takes the values of its depth bands. The value belongs
+to a tile of 32 x 32 cells and is that of the tile's centre cell, so a band
+border follows the tiles. `AmbientField` holds the rule; each chunk keeps the
+values of its four tiles, because a band lookup costs noise. The field follows
+from the level or the seed, so it is neither saved nor in a digest.
+
+**Start state.** A cell that is placed, generated or created by a reaction
+without a state of its own starts at its material's start temperature, else at
+the ambient temperature of the tile it lands in. A material that would start
+colder than its surroundings although it is stable at their temperature starts
+at that temperature: ice is at rest in Frozen Vault. Cells in their start state
+at the ambient temperature are at rest and cost the heat exchange pass nothing.
+
+**Heat exchange pass.** It runs in every tick after the material pass and before
+the explosions, without random numbers. Every cell in an active chunk gets a
+turn every fourth tick: it exchanges energy with its cardinal neighbours, by the
+smaller of the two conductivities, and gives to or takes from the surroundings
+at its tile's ambient temperature. Steam conducts badly, with one exception:
+once it has begun to condense, a neighbour hotter than 100 °C that is not steam
+gives it back the latent heat it lost, up to 64 units a turn. So steam trapped
+beside lava stays steam instead of turning into water that the lava boils again
+at once. Phase changes by temperature happen here: ice
+and permafrost melt, water freezes and boils, steam condenses, lava hardens.
+Permafrost conducts like ice and has no loss of its own, so rock at 700 °C all
+around it or hot water melts it; a single hot rock cell beside it does not.
+Rock passes on at most 2 units a turn and gives far more to its surroundings while
+hot, so hot rock, or lava behind a rock floor, does not melt ice noticeably faster
+than cold rock; lava or fire touching the ice melts it at once. A
+missing or inactive neighbour chunk insulates. A tile of 32 x 32 cells at rest
+costs nothing until a cell in it or beside it is off its ambient temperature. A
+change of temperature alone wakes no chunk; a phase change does.
+
+**Contact reactions.** They run on a cell's material turn:
+
+| Giver | Taker | The giver pays |
+| --- | --- | --- |
+| lava | cardinal water, boiled at once | the boil price, 3,010 at 20 °C |
+| lava | flammable, one of 8 neighbours | 1,600, or the boil price of the water that flammable touches |
+| lava, fire | ice or permafrost, on the frozen cell's own turn | the melting price |
+| fire | cardinal water, boiled at once | the boil price; below 170 °C (about four boils) the flame is gone |
+| fire, burning pitch, oil, blood or corpse | one flammable of 8 neighbours | nothing: a flame is a source |
+| burning fuel | cardinal water, boiled at once; the fuel goes out | what it has above the ambient temperature, combustion adds the rest |
+| hot unlit fuel | cardinal water | the boil price, only when its heat above the ambient temperature covers it |
+
+A flammable burns once it holds its ignition point: blood and corpse 170 °C, oil
+and coal 220 °C, pitch 270 °C, wood 320 °C. `Combustion.ignitionThreshold` gives
+it in units of 40 energy units (2.5 °C) above 20 °C. A burning cell and a flame
+lose nothing by conduction or to the surroundings. Unlit oil, blood, pitch and
+corpse cool by 2.5 °C on each of their turns down to the ambient temperature; coal and wood cool
+only by conduction. Burning coal and wood light a cardinal neighbour at once when
+their own temperature reaches its ignition point. Explosions are a source as well.
 
 ## Terrain tiers (identifiers 21-29)
 
@@ -157,9 +224,9 @@ base rock: the tiers fill open cells next to it and never replace it.
 | 22 | `sandstone` | static | 70 | 30 | none | underground |
 | 23 | `denseRock` | static | 95 | 5 | none | deep |
 | 24 | `volcanicRock` | static | 85 | 15 | none | deep, beside lava |
-| 25 | `permafrost` | falls and slides like ice, sinks in water and oil | 30 | 70 | melts to water beside fire, lava or a neighbor hotter than 30 | surface |
-| 26 | `coal` | powder, sinks in water and oil | 20 | 80 | ignites at 80, burns 80 ticks | underground |
-| 27 | `wood` | static, burns in place | 35 | 65 | ignites at 120, burns 100 ticks | surface |
+| 25 | `permafrost` | falls and slides like ice, sinks in water and oil | 30 | 70 | melts to water at 60 °C, at once beside fire or lava | surface |
+| 26 | `coal` | powder, sinks in water and oil | 20 | 80 | ignites at 220 °C, burns 80 ticks | underground |
+| 27 | `wood` | static, burns in place | 35 | 65 | ignites at 320 °C, burns 100 ticks | surface |
 | 28 | `metal` | static | 255 | proof | none | deep |
 | 29 | `glass` | static, semi-transparent | 200 | proof | none | deep |
 
@@ -167,8 +234,7 @@ Acid is the chance in 256 per acid turn (see `corrodibility` above). Hardness
 decides digging and blasts as for any material: a digger of power 60 breaks
 topsoil, coal, permafrost and wood; one of power 90 also breaks sandstone,
 volcanic rock and `solid`. `permafrost` is declared `static` in its row and
-moves through its stepper, as `ice` does. It ignores the heat field of `slime`,
-which holds a turn count.
+moves through its stepper, as `ice` does.
 
 ### Placement
 
@@ -298,7 +364,7 @@ rules belong to `SaveCodec.rulesVersion` 26.
   liquids exactly like sand; its flammable reaction runs first and a reaction
   that moves or quenches the cell consumes the turn. Ignition is
   threshold-driven like the other flammables: adjacent fire, lava or burning
-  cells raise its heat, and lava and gunpowder treat it as flammable because
+  cells heat it, and lava and gunpowder treat it as flammable because
   they test `ignitionThreshold != nil`, not a material list. On burnout the
   cell becomes cold `ash` and, when the cell above is empty, fresh `fire`
   appears there. Acid dissolves corpse (with solid and sand), and an explosion
@@ -365,7 +431,8 @@ the allowed death fluids.
 ## Steam velocity rule
 
 `Simulation` gives Steam per-tick upward Q8 acceleration and terminal velocity.
-Cooling and condensation take precedence, and the first blocked upward liquid
+Steam cools and condenses in the heat exchange pass, after the material pass has
+moved it. The first blocked upward liquid
 uses the push-up-or-swap behavior. Steam movement does not gate on
 `steamDragPhase`; this motion rule neither reads nor changes that thermal field.
 
@@ -442,12 +509,12 @@ elsewhere; otherwise it is none. A burning flammable is pitch, oil, blood or
 corpse whose thermal state is burning, read from the chunk already in hand.
 
 The quench rows require a burning source: the flammable behaviour also steams
-adjacent water when its cell is merely hot, and that stays silent. A cell that
+adjacent water when its unlit cell is hot enough to pay for it, and that stays silent. A cell that
 quenched does not also count as burning.
 
 Silent cases: sand, water, steam, ice, slime, bone and ash are never actors, so
 apart from splashes their falls, swaps (diagonal and sideways too), liquid flow,
-condensation and freezing are silent. Lava cooling (a write to its own cell) and lava spawning fire are
+condensation and freezing are silent. Lava hardening without water and lava spawning fire are
 silent. Fire expiry and flammable burnout (source cleared, nothing placed
 elsewhere) are silent, while burning oil that flows still counts as burning.
 Corpse burnout leaves ash in place and, when the cell above is empty, a fire
@@ -569,7 +636,8 @@ passes the character's position; every other caller passes nil.
   dissolving sand emits (acid, sand) like any other dissolved cell.
 - Ice is silent: freezing and melting have no event.
 - Reactions have no cadence. Fire on a water shore writes steam over water
-  every tick it has a cardinal water neighbour, so it emits one (fire, water)
+  every tick it has a cardinal water neighbour, until about four boils have used
+  it up, so it emits one (fire, water)
   event per bucket per tick, capped at 16, which outranks sustained fire.
   Lava with a cardinal water neighbour steams one water cell every turn until
   it hardens, so it emits one (lava, water) event per bucket per tick

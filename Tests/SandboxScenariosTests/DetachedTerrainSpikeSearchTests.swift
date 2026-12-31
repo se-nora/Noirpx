@@ -68,7 +68,7 @@ final class DetachedTerrainSpikeSearchTests: XCTestCase {
     }
 
     func testPieceKeepsMaterialsAndThermalState() {
-        let burning = ThermalCellState(heat: 40, isBurning: true, burnElapsed: 3)
+        let burning = ThermalCellState(temperature: 1_600, isBurning: true, burnElapsed: 3)
         var simulation = world([cell(10, 10)])
         simulation.set(.wood, at: cell(11, 10), thermal: burning)
         let result = search(simulation, seeds: [cell(10, 10)])

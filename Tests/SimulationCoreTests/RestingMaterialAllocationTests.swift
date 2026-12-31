@@ -4,10 +4,11 @@ import XCTest
 
 /// Resting slime and ice take their turns without heap allocations: a tick
 /// allocates the same whatever the number of resting cells, and the same as a
-/// tick over stone that does nothing.
+/// tick over stone that does nothing. The heat exchange pass allocates nothing
+/// either.
 ///
-/// Every scene lies inside chunk (0, 0), at least the phased reach from its
-/// edges, so no tick needs a provisional chunk. The smallest of several windows
+/// Every scene of slime and ice lies inside chunk (0, 0), at least the phased
+/// reach from its edges, so no tick needs a provisional chunk. The smallest of several windows
 /// is compared, which discards stray allocations of a loaded machine.
 final class RestingMaterialAllocationTests: XCTestCase {
     private static let warmUpTicks = 60
@@ -34,13 +35,13 @@ final class RestingMaterialAllocationTests: XCTestCase {
         XCTAssertEqual(full.cost, half.cost)
 
         let viscosity = Int(Material.slime.properties.viscosity)
-        let countedHeats = (Self.warmUpTicks + 1)...Cup.lastTick
-        let allowedTurns = countedHeats.filter { $0 % viscosity == 0 }.count
+        let measuredTurns = (Self.warmUpTicks + 1)...Cup.lastTick
+        let allowedTurns = measuredTurns.filter { $0 % viscosity == 0 }.count
         XCTAssertGreaterThan(allowedTurns, 0)
-        XCTAssertLessThan(allowedTurns, countedHeats.count)
+        XCTAssertLessThan(allowedTurns, measuredTurns.count)
         for run in [half, full] {
             for cell in run.cells {
-                XCTAssertEqual(Int(try run.simulation.thermalState(at: cell).heat), Cup.lastTick, "\(cell)")
+                XCTAssertEqual(Int(try run.simulation.thermalState(at: cell).turnCount), Cup.lastTick % viscosity, "\(cell)")
             }
         }
     }
@@ -105,6 +106,48 @@ final class RestingMaterialAllocationTests: XCTestCase {
             XCTAssertEqual(run.cost, stone.cost, "every \(rowStep). row of \(material)")
             XCTAssertEqual(run.simulation.phasedDiagnostics.unitsPerPhase, [1, 1, 1, 1])
         }
+    }
+
+    // MARK: Heat exchange pass
+
+    /// The heat exchange pass sorts and works through more tiles than the
+    /// standard sort orders without a buffer, and allocates nothing for them.
+    func testCoolingRockAllocatesLikeRestingRock() throws {
+        let meter = try AllocationMeter()
+        defer { meter.remove() }
+        let resting = try measureSlab(isWarm: false, meter: meter)
+        let cooling = try measureSlab(isWarm: true, meter: meter)
+
+        XCTAssertEqual(resting.simulation.thermalExchangeCounts.tilesVisited, 0)
+        let turns = Self.warmUpTicks + Cup.windowCount * Cup.ticksPerWindow
+        XCTAssertGreaterThan(cooling.simulation.thermalExchangeCounts.tilesVisited, 64 * turns)
+        XCTAssertEqual(cooling.cost, resting.cost)
+    }
+
+    /// Twenty by twenty tiles of rock, with one hot cell in the middle of each.
+    private func measureSlab(isWarm: Bool, meter: AllocationMeter) throws -> (cost: Cost, simulation: Simulation) {
+        var simulation = Simulation(seed: 42, schedule: try .phased(workers: 1))
+        let tileSize = PhasedChunkTable.tileSize
+        let side = 20 * tileSize
+        for y in 0..<side {
+            for x in 0..<side {
+                simulation.set(.solid, at: CellPosition(x: x, y: y))
+            }
+        }
+        if isWarm {
+            let hot = ThermalCellState(temperature: ThermalCellState.temperature(celsius: 400))
+            for y in stride(from: tileSize / 2, to: side, by: tileSize) {
+                for x in stride(from: tileSize / 2, to: side, by: tileSize) {
+                    try simulation.setThermalState(hot, at: CellPosition(x: x, y: y))
+                }
+            }
+        }
+        var cost = Cost()
+        try Self.advance(&simulation, ticks: Self.warmUpTicks)
+        for _ in 0..<Cup.windowCount {
+            cost.keepMinimum(try meter.count { try Self.advance(&simulation, ticks: Cup.ticksPerWindow) })
+        }
+        return (cost, simulation)
     }
 
     // MARK: Copies
@@ -249,7 +292,7 @@ final class RestingMaterialAllocationTests: XCTestCase {
             }
             // Every slime took every turn, so all of them wait on the same ticks.
             for x in floor where simulation.material(at: CellPosition(x: x, y: row)) == .slime {
-                XCTAssertEqual(Int(try simulation.thermalState(at: CellPosition(x: x, y: row)).heat), tick)
+                XCTAssertEqual(Int(try simulation.thermalState(at: CellPosition(x: x, y: row)).turnCount), tick % viscosity)
             }
         }
         XCTAssertEqual(Self.layout(of: simulation).joined().filter { $0 == .slime }.count, columns.count)

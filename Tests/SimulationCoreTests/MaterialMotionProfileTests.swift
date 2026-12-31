@@ -46,7 +46,7 @@ final class MaterialMotionProfileTests: XCTestCase {
             materialAt: { _ in .empty },
             verticalMaterialAt: { _ in .empty },
             moved: .empty,
-            thermal: { _ in ThermalCellState(heat: 1000) },
+            thermal: { _ in ThermalCellState(temperature: 1000) },
             rng: { false }
         )
     }

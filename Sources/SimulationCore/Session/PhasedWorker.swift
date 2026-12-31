@@ -30,10 +30,11 @@ final class PhasedWorker {
         let units: UnsafePointer<PhasedChunkTable.Unit>
         let unitCount: Int
         let neighbourhoods: UnsafePointer<Int32>
-        let initialThermalStates: UnsafePointer<ThermalCellState>
         let tick: UInt64
         let randomState: UInt64
         let activeChunks: ChunkRegion?
+        /// Off only in tests that follow the energy of a closed scene.
+        let exchangesWithAmbient: Bool
         let auditsReach: Bool
         let phase: Int
         let collectsContacts: Bool
@@ -60,6 +61,8 @@ final class PhasedWorker {
         var occupiedDelta = 0
         /// Rows whose acting bits may have changed.
         var touchedRows: UInt64 = 0
+        /// Rows that received a cell off its ambient temperature.
+        var warmTileRows = WarmTileRows()
         /// Union of every written cell grown by one and clamped to the chunk.
         var minX = SimulationGrid.chunkSize
         var maxX = -1
@@ -94,6 +97,8 @@ final class PhasedWorker {
     /// This phase's best `MaterialContact.eventCap` contact candidates in rank
     /// order; reserved on the first phase with a sink, never filled without one.
     private(set) var contacts: [ContactCandidate] = []
+    /// Phase changes of the actions this worker applied in the current phase.
+    private(set) var phaseChangeCounts = PhaseChangeCounts()
     /// This phase's splashes whose liquid the owner still has to check after the
     /// pass, and the cells where a faller stopped without moving. Never
     /// allocated without a sink.
@@ -108,10 +113,10 @@ final class PhasedWorker {
 
     private var entries: UnsafePointer<PhasedChunkTable.Entry>?
     private var actingRows: UnsafePointer<UInt64>?
-    private var initialThermalStates: UnsafePointer<ThermalCellState>?
     private var tick: UInt64 = 0
     private var randomState: UInt64 = 0
     private var activeChunks: ChunkRegion?
+    private var exchangesWithAmbient = true
     private var auditsReach = false
     private var phase = 0
     private var collectsContacts = false
@@ -123,6 +128,9 @@ final class PhasedWorker {
     private let neighbourhood = UnsafeMutablePointer<Int32>.allocate(capacity: 9)
     private var unitChunkX = 0
     private var unitChunkY = 0
+    /// The ambient temperature of the current unit's tile, which holds every
+    /// cell the unit processes.
+    private var unitAmbient: Int16 = 0
     private var unitOrdinal = 0
     private var explosionSequence = 0
     private var contactIndex = 0
@@ -223,6 +231,7 @@ final class PhasedWorker {
         flowTouchedEntries.removeAll(keepingCapacity: true)
         explosions.removeAll(keepingCapacity: true)
         contacts.removeAll(keepingCapacity: true)
+        phaseChangeCounts = PhaseChangeCounts()
         splashCandidates.removeAll(keepingCapacity: true)
         inPlaceStops.removeAll(keepingCapacity: true)
         processedUnitCount = 0
@@ -237,10 +246,10 @@ final class PhasedWorker {
     func runPhase(_ context: PhaseContext, cursor: UnitCursor) {
         entries = context.entries
         actingRows = context.actingRows
-        initialThermalStates = context.initialThermalStates
         tick = context.tick
         randomState = context.randomState
         activeChunks = context.activeChunks
+        exchangesWithAmbient = context.exchangesWithAmbient
         auditsReach = context.auditsReach
         phase = context.phase
         collectsContacts = context.collectsContacts
@@ -260,7 +269,6 @@ final class PhasedWorker {
         }
         entries = nil
         actingRows = nil
-        initialThermalStates = nil
         // Drops this worker's reference so the drain's cadence write does not copy.
         fireCadence = [:]
     }
@@ -276,6 +284,7 @@ final class PhasedWorker {
         contactIndex = 0
         lastBurningBucket = nil
         let entry = entries.unsafelyUnwrapped[unit.sourceEntry]
+        unitAmbient = entry.tileAmbients[unit.minX / PhasedChunkTable.tileSize, unit.minY / PhasedChunkTable.tileSize]
         if unit.isActing {
             let width = unit.maxX - unit.minX + 1
             let columns = (width == UInt64.bitWidth ? UInt64.max : (UInt64(1) << UInt64(width)) - 1)
@@ -367,6 +376,7 @@ final class PhasedWorker {
                 moved: moved,
                 secondary: secondary,
                 thermal: thermalAt,
+                ambient: unitAmbient,
                 rng: rng
             )
             if cellMaterial == .water || cellMaterial == .steam {
@@ -412,7 +422,7 @@ final class PhasedWorker {
 
         if action.writes.isEmpty && action.moved.isEmpty
             && action.thermalTransfers.isEmpty && action.thermalWrites.isEmpty
-            && action.restingThermalWrite == nil
+            && action.restingThermalWrite == nil && action.ambientThermalWrite == nil
             && action.motionWrites.isEmpty && action.explosions.isEmpty {
             return
         }
@@ -423,6 +433,9 @@ final class PhasedWorker {
                          sourceThermal: entry.thermalStates[index])
         }
         apply(action)
+        if let phaseChange = action.phaseChange {
+            phaseChangeCounts.record(phaseChange)
+        }
     }
 
     /// Contact detection for one acting cell, offering into this worker's buffer
@@ -481,8 +494,8 @@ final class PhasedWorker {
     }
 
     /// Applies a resolved action: material writes, thermal writes, the resting
-    /// cell's thermal write, transferred motion, motion writes, moved cells,
-    /// explosions.
+    /// cell's thermal write, its cooling to the surroundings, transferred
+    /// motion, motion writes, moved cells, explosions.
     private func apply(_ action: MaterialAction) {
         for (source, destination) in action.thermalTransfers {
             precondition(!transferStates.contains { $0.destination == destination },
@@ -504,6 +517,10 @@ final class PhasedWorker {
         }
         if let (restingPosition, state) = action.restingThermalWrite {
             set(material(x: restingPosition.x, y: restingPosition.y), x: restingPosition.x, y: restingPosition.y,
+                thermal: state)
+        }
+        if exchangesWithAmbient, let (coolingPosition, state) = action.ambientThermalWrite {
+            set(material(x: coolingPosition.x, y: coolingPosition.y), x: coolingPosition.x, y: coolingPosition.y,
                 thermal: state)
         }
         // Motion follows its material only; a reaction that transformed the
@@ -645,7 +662,19 @@ final class PhasedWorker {
                               travelRemainderQ8: entry.travelRemainderQ8[index])
     }
 
-    private func set(_ material: Material, x: Int, y: Int, thermal: ThermalCellState = .zero) {
+    /// The thermal state every phased write stores for `material`: nil is the
+    /// state a fresh cell starts with at `ambient`, the temperature of the tile
+    /// it is written to; a value is stored exactly, `.zero` included. An empty
+    /// cell carries none.
+    @inline(__always)
+    static func storedThermalState(_ thermal: ThermalCellState?, of material: Material,
+                                   ambient: Int16) -> ThermalCellState {
+        guard material != .empty else { return .zero }
+        return thermal ?? ThermalPropertyTable.rows[Int(material.rawValue)].startState(ambient: ambient)
+    }
+
+    /// Writes one cell, its thermal state as `storedThermalState` says.
+    private func set(_ material: Material, x: Int, y: Int, thermal: ThermalCellState? = nil) {
         let entryIndex = writableEntryIndex(x: x, y: y)
         let entry = entries.unsafelyUnwrapped[entryIndex]
         let index = localIndex(x: x, y: y)
@@ -661,11 +690,11 @@ final class PhasedWorker {
             return
         }
         let accumulator = touch(entryIndex)
-        var newThermal = material == .empty ? .zero : thermal
-        if thermal == .zero {
-            newThermal = initialThermalStates.unsafelyUnwrapped[Int(material.rawValue)]
+        let storedThermal = Self.storedThermalState(thermal, of: material, ambient: entry.tileAmbients[cellIndex: index])
+        entry.writableThermalStates.unsafelyUnwrapped[index] = storedThermal
+        if material != .empty {
+            accumulator.pointee.warmTileRows.note(storedThermal, atIndex: index, ambients: entry.tileAmbients)
         }
-        entry.writableThermalStates.unsafelyUnwrapped[index] = newThermal
         entry.writableVelocityYQ8.unsafelyUnwrapped[index] = 0
         entry.writableTravelRemainderQ8.unsafelyUnwrapped[index] = 0
         accumulateWakeRect(accumulator, x: x, y: y)
@@ -719,13 +748,13 @@ final class PhasedWorker {
         let destinationIndex = localIndex(x: move.destination.x, y: move.destination.y)
         let previousSource = storedCell(of: entry, at: sourceIndex)
         let previousDestination = storedCell(of: entry, at: destinationIndex)
-        let thermal = move.thermalState == .zero
-            ? initialThermalStates.unsafelyUnwrapped[Int(move.material.rawValue)]
-            : move.thermalState
+        let thermal = Self.storedThermalState(move.thermalState, of: move.material,
+                                              ambient: entry.tileAmbients[cellIndex: destinationIndex])
         entry.writableCells.unsafelyUnwrapped[sourceIndex] = .empty
         entry.writableCells.unsafelyUnwrapped[destinationIndex] = move.material
         entry.writableThermalStates.unsafelyUnwrapped[sourceIndex] = .zero
         entry.writableThermalStates.unsafelyUnwrapped[destinationIndex] = thermal
+        accumulator.pointee.warmTileRows.note(thermal, atIndex: destinationIndex, ambients: entry.tileAmbients)
         entry.writableVelocityYQ8.unsafelyUnwrapped[sourceIndex] = 0
         entry.writableVelocityYQ8.unsafelyUnwrapped[destinationIndex] = move.motion.velocityYQ8
         entry.writableTravelRemainderQ8.unsafelyUnwrapped[sourceIndex] = 0

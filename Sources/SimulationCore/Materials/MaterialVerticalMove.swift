@@ -6,5 +6,6 @@ struct MaterialVerticalMove {
     let stepCount: Int
     let material: Material
     let motion: MaterialMotionState
-    let thermalState: ThermalCellState
+    /// Nil is the material's start state, a value is stored exactly.
+    let thermalState: ThermalCellState?
 }

@@ -133,10 +133,10 @@ final class StreamedWorldPriorityReplayTests: XCTestCase {
         let panBack = first[(Self.lastIndex + 1 - Self.panTicks)...]
         XCTAssertGreaterThan(panBack.reduce(0) { $0 + $1.report.installed.count }, 0, "the pan back installs")
 
-        // Terrain version 5, load/keep gaps 4/5, priority cap 8, simulated radius
+        // Terrain version 6, load/keep gaps 4/5, priority cap 8, simulated radius
         // 4, view 427 × 240 through FixtureViewport + ViewportTracker,
-        // `.phased`, workers-independent, digest v23.
-        let expectedPriorityGolden: UInt64 = 0xddec5c50d525b1fd
+        // `.phased`, workers-independent, digest v24.
+        let expectedPriorityGolden: UInt64 = 0x1c31fd5caae099bf
         XCTAssertEqual(first.last?.digest, expectedPriorityGolden)
     }
 

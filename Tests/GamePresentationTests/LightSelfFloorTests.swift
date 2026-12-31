@@ -251,7 +251,7 @@ final class LightSelfFloorTests: XCTestCase {
         let burningSet = Set(burning)
         for (position, _) in cells {
             let isBurning = burningSet.contains(position)
-            try simulation.setThermalState(.init(heat: isBurning ? 100 : 0, isBurning: isBurning), at: position)
+            try simulation.setThermalState(.init(temperature: isBurning ? 4000 : 0, isBurning: isBurning), at: position)
         }
         return simulation.snapshot
     }

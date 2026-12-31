@@ -96,7 +96,7 @@ final class MaterialThrowSaveTests: DebrisSaveTestCase {
                 return x < 63 && y <= surfaceY ? .water : .empty
             }
             return ChunkSnapshot(position: ChunkPosition(x: chunkX, y: floorY / 64), cells: cells,
-                                 thermalStates: cells.map { MaterialBehavior.forMaterial($0).initialThermalState() })
+                                 thermalStates: cells.map { MaterialBehavior.forMaterial($0).initialThermalState(ambient: 0) })
         }
         let materialThrow = MaterialThrow(
             cells: CellRect(minX: -3, minY: surfaceY - 2, maxX: 6, maxY: surfaceY + 2),

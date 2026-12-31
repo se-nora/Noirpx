@@ -11,6 +11,7 @@ final class AcidBehavior: LiquidMovementBehavior, @unchecked Sendable {
                           moved: MovedTracker,
                           secondary: [CellPosition],
                           thermal: (CellPosition) -> ThermalCellState,
+                          ambient: Int16,
                           rng: () -> Bool = { false }) -> MaterialAction {
         let cardinals = [(0, -1), (-1, 0), (1, 0), (0, 1)]
         // One roll per turn, drawn at the first hardness-scaled neighbor.
@@ -34,14 +35,14 @@ final class AcidBehavior: LiquidMovementBehavior, @unchecked Sendable {
             action.writes.append((target, .empty))
             action.moved.append(source)
             action.moved.append(target)
-            action.thermalWrites.append((source, .zero))
-            action.thermalWrites.append((target, .zero))
+            action.thermalWrites.append((source, nil))
+            action.thermalWrites.append((target, nil))
             return action
         }
         return super.resolve(source: source, current: .acid, destinations: destinations,
                              direction: direction, maximumY: maximumY, canVisit: canVisit,
                              material: material, moved: moved, secondary: secondary,
-                             thermal: thermal, rng: rng)
+                             thermal: thermal, ambient: ambient, rng: rng)
     }
 
     /// An 8-bit value from eight draws, most significant bit first.

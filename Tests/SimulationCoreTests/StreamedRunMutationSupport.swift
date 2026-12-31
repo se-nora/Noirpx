@@ -203,11 +203,13 @@ struct StreamedSaveFieldWalker {
         let thermal = add("content.thermalCount", 2, .count, limit: cellCount)
         for _ in 0..<thermal {
             add("thermal.index", 2, .index, limit: cellCount - 1)
-            add("thermal.heat", 2, .value)
             add("thermal.burning", 1, .flag)
             add("thermal.burnElapsed", 2, .value)
             add("thermal.fireElapsed", 2, .value)
             add("thermal.steamDragPhase", 2, .value)
+            add("thermal.temperature", 2, .value)
+            add("thermal.latentHeat", 2, .value)
+            add("thermal.turnCount", 1, .value)
         }
         let motion = add("content.motionCount", 2, .count, limit: cellCount)
         for _ in 0..<motion {
@@ -388,7 +390,7 @@ enum StreamedSaveReferences {
             let sand = floor.upperBound * side + 40 + column
             cells[sand] = .sand
             velocities[sand] = Material.sand.properties.motion!.velocityRangeQ8.lowerBound
-            thermalStates[floor.lowerBound * side + column] = ThermalCellState(heat: 40)
+            thermalStates[floor.lowerBound * side + column] = ThermalCellState(temperature: 40)
         }
         return ChunkSnapshot(position: position, cells: cells, thermalStates: thermalStates,
                              velocityYQ8: velocities,
@@ -629,8 +631,9 @@ struct StreamedRunMutationPlan {
             }
         }
         for section in [StreamedRunSaveSection.resident, .store] {
-            let names = ["thermal.heat", "thermal.burnElapsed", "thermal.fireElapsed", "thermal.steamDragPhase"]
-            guard let index = references.firstIndex(where: { $0.field(section, "thermal.heat") != nil }) else {
+            let names = ["thermal.burnElapsed", "thermal.fireElapsed", "thermal.steamDragPhase",
+                         "thermal.temperature", "thermal.latentHeat"]
+            guard let index = references.firstIndex(where: { $0.field(section, "thermal.temperature") != nil }) else {
                 continue
             }
             let edits = references[index].fields.filter { $0.section == section && names.contains($0.name) }
@@ -890,7 +893,8 @@ enum StreamedSaveCase {
                 end += 2 + value(end, 2) * StreamedRunCodec.thermalEntryByteCount
                 end += 2 + value(end, 2) * StreamedRunCodec.motionEntryByteCount
                 var reader = StreamedRunSaveReader(bytes: Array(input[(offset + 10)..<end]))
-                if !flagged, try reader.content(at: position) == generator.simulationChunkContent(at: position) {
+                let ambients = generator.tileAmbients(of: position)
+                if !flagged, try reader.content(at: position, tileAmbients: ambients) == generator.simulationChunkContent(at: position) {
                     result += input[offset..<(offset + 9)]
                     result.append(0)
                     offset = end

@@ -789,11 +789,15 @@ lives.
 
 `--phased` combines only with `--audio-sink`. It runs the three dense scenes
 (sand_avalanche, water_oil_pool, fire_oil_burn) and the sparse idle_cave and
-cave_run_512x256 with their usual seeds, geometry and 600 measured ticks, on
-one, two and four workers, and prints one line per run and one per scene:
+cave_run_512x256 with their usual seeds, geometry and 600 measured ticks, then
+two scenes of resting hot and cold material: thermal_stress (one-cell lava and
+rock columns, a sealed steam block, ice and water bays; 1,000 measured ticks,
+which end before the steam condenses) and lava_band (a lava pool in rock
+across eight chunks; 600 measured ticks). Each scene runs on one, two and four
+workers and prints one line per run and one per scene:
 
 ```text
-SCENE=<name> MODE=phased WORKERS=1|2|4 TICKS=<n> P50_TICK_US=<us> P95_TICK_US=<us> MAX_TICK_US=<us> ACTING_CELLS=<n> DIGEST=<16 hex> INSTRUCTIONS=<n> COUNTS=<material:count,...>
+SCENE=<name> MODE=phased WORKERS=1|2|4 TICKS=<n> AVG_TICK_US=<us> P50_TICK_US=<us> P95_TICK_US=<us> MAX_TICK_US=<us> ACTING_CELLS=<n> DIGEST=<16 hex> INSTRUCTIONS=<n> COUNTS=<material:count,...>
 SCENE=<name> SPEEDUP_P1_OVER_P2=<ratio> SPEEDUP_P1_OVER_P4=<ratio> PHASED_DIGEST_MATCH=yes|no
 ```
 
@@ -869,7 +873,7 @@ of them in the order of the table below, publication, the totals and the work
 ticks:
 
 ```text
-SCENE=<name> MODE=tick-passes WORKERS=4 PASS=<pass> KIND=serial|parallel P50_US=<us> P95_US=<us> SHARE_P50=<percent>%
+SCENE=<name> MODE=tick-passes WORKERS=4 PASS=<pass> KIND=serial|parallel|mixed P50_US=<us> P95_US=<us> SHARE_P50=<percent>%
 SCENE=<name> MODE=tick-passes WORKERS=4 PASS=publication KIND=outside P50_US=<us> P95_US=<us> SHARE_P50=<percent>%
 SCENE=<name> MODE=tick-passes WORKERS=4 TICKS=<n> P50_TICK_US=<us> P95_TICK_US=<us> P50_SERIAL_US=<us> P95_SERIAL_US=<us> SERIAL_SHARE_P50=<percent>% UNHOOKED_P50_TICK_US=<us> HOOK_OVERHEAD=<ratio> AUDIO_EVENTS=<n> DIGEST=<16 hex> DIGEST_MATCH=yes|no
 SCENE=<name> MODE=tick-passes WORK_TICKS FLASH=<n> PROJECTILES=<n> DEBRIS=<n> RIGID_BODIES=<n> FLASH_SOURCE=none|explosions|undistinguished
@@ -879,10 +883,11 @@ SCENE=<name> MODE=tick-passes WORK_TICKS FLASH=<n> PROJECTILES=<n> DEBRIS=<n> RI
 | --- | --- |
 | `prelude` | From the start of the simulation tick to the material pass |
 | `materialSetup` | Source chunks and their sorting, chunk table, unit lists and neighbourhoods |
-| `materialWorkers` | The worker run of the phases, waiting for the last worker included; the only parallel row |
+| `materialWorkers` | The worker run of the phases, waiting for the last worker included; the only wholly parallel row |
 | `materialMerge` | Merging the workers' results after each phase |
 | `tableCommit` | Writing the changed chunks back to the world |
 | `flowAndContacts` | Flow bookkeeping, supported splashes and contact sounds |
+| `thermalExchange` | The heat exchange pass: its scan and merge run on the owner, its units on the workers (`KIND=mixed`, counted in `SERIAL`) |
 | `explosions`, `projectiles`, `debris`, `rigidBodies` | The pass of that name |
 | `flashRetention` | Keeping or replacing the published blast flash |
 | `chunkSleep` | Putting untouched chunks to sleep |
@@ -1048,6 +1053,22 @@ check fails and is not part of `scripts/checks.sh`:
 
 ```sh
 .build/release/SimBenchmark --snapshot-attribution
+```
+
+`--thermal-idle` is exclusive as well. It lets a streamed run stand still for
+600 ticks on the spawn pad and in the guide corridor of the Frozen Vault (band
+4) and prints two lines per spot. The first has the phase changes the
+simulation applied, the peak number of acting cells in the simulated region
+against the acting-cell budget, and the size of the encoded save. The second
+has the work of the heat exchange pass over those ticks. It exits 1 after all lines when a peak is over the budget:
+
+```text
+THERMAL_IDLE SPOT=spawn_pad|corridor_band4 BAND=<n> TICKS=600 PHASE_CHANGES=melted:<n>,frozen:<n>,boiled:<n>,condensed:<n>,hardened:<n>,quenched:<n> ACTING_CELLS_PEAK=<n>/3328 SAVE_BYTES=<n> DIGEST=<16 hex> VERDICT=pass|fail
+THERMAL_EXCHANGE SPOT=spawn_pad|corridor_band4 TILES_SCANNED=<n> TILES_VISITED=<n> EXCHANGES=<n> AMBIENT_EXCHANGES=<n> PHASE_CHANGES=<n> EXCHANGE_CAP_HITS=<n> PHASE_CHANGE_CAP_HITS=<n>
+```
+
+```sh
+.build/release/SimBenchmark --thermal-idle
 ```
 
 `--streaming` is exclusive too. It drives the 16,384 × 32,768-cell streamed

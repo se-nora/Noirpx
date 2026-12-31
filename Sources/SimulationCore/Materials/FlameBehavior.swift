@@ -1,11 +1,9 @@
 // Shared by stationary flames and burning flammable cells. Candidate order is
-// rotated by source age, but an already heated target is completed first.
+// rotated by source age, but an already heated target is completed first: the
+// warmest in whole `ContactHeat.unit`s, so that the few energy units a cell
+// gained or lost by conduction do not change the order.
 class FlameBehavior: ReactiveBehavior, @unchecked Sendable {
-    /// Heat deposited into water when a flame/flammable cell is quenched to steam.
-    /// Shared by FireBehavior and FlammableBehavior; one declaration point.
-    static let steamQuenchHeat: UInt16 = 200
-
-    /// The eight surrounding cells, shared by the heat and charring rules.
+    /// The eight surrounding cells, shared by the heat and melting rules.
     static let neighborOffsets: [(Int, Int)] = [
         (-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)
     ]
@@ -43,13 +41,19 @@ class FlameBehavior: ReactiveBehavior, @unchecked Sendable {
         guard !eligible.isEmpty else { return }
         let start = Int(age) % eligible.count
         let rotated = Array(eligible[start...] + eligible[..<start])
-        let target = rotated.max { thermal($0).heat < thermal($1).heat }!
+        func warmth(_ position: CellPosition) -> Int {
+            (ContactHeat.storedEnergy(of: material(position), state: thermal(position)) + ContactHeat.unit / 2)
+                / ContactHeat.unit
+        }
+        let target = rotated.max { warmth($0) < warmth($1) }!
         let reaction = MaterialBehavior.forMaterial(material(target)).receiveHeat(
-            at: target, state: thermal(target), amount: 40, canVisit: canVisit, material: material
-        )
+            at: target, state: thermal(target), energy: ContactHeat.gift, canVisit: canVisit,
+            material: material, thermal: thermal
+        ).action
         action.writes.append(contentsOf: reaction.writes)
         action.thermalTransfers.append(contentsOf: reaction.thermalTransfers)
         action.thermalWrites.append(contentsOf: reaction.thermalWrites)
         action.moved.append(contentsOf: reaction.moved)
+        action.phaseChange = reaction.phaseChange
     }
 }

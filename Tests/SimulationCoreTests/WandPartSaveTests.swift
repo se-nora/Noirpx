@@ -264,7 +264,7 @@ final class WandPartSaveTests: XCTestCase {
         ]
         XCTAssertEqual(Array(runContent(bytes).suffix(expected.count)), expected)
         XCTAssertEqual(bytes.count, plain.count + expected.count)
-        XCTAssertEqual(Array(bytes[4..<6]), [10, 0], "run format")
+        XCTAssertEqual(Array(bytes[4..<6]), [11, 0], "run format")
         XCTAssertEqual(UInt16(bytes[6]), SaveCodec.wandPartsBlockFlag)
     }
 

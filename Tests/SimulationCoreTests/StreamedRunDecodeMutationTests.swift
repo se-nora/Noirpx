@@ -367,7 +367,7 @@ final class StreamedRunDecodeMutationTests: XCTestCase {
         func sand(at position: ChunkPosition) -> ChunkSnapshot {
             ChunkSnapshot(position: position,
                           cells: [Material](repeating: .sand, count: SimulationGrid.cellCount),
-                          thermalStates: [ThermalCellState](repeating: ThermalCellState(heat: 40),
+                          thermalStates: [ThermalCellState](repeating: ThermalCellState(temperature: 40),
                                                             count: SimulationGrid.cellCount),
                           velocityYQ8: [Int32](repeating: velocity, count: SimulationGrid.cellCount),
                           travelRemainderQ8: [Int32](repeating: 0, count: SimulationGrid.cellCount))

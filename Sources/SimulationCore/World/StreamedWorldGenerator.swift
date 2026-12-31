@@ -40,12 +40,15 @@ public struct StreamedWorldGenerator: Sendable {
     /// Display name of each band: its roster biome's name.
     public static let bandNames = palettes.map(\.name)
 
+    /// Temperature of each band's surroundings: its roster biome's.
+    private static let bandAmbients = (1...bandCount).map(CaveBiomeRoster.ambientTemperature(forLevel:))
+
     /// Version of the generated terrain. Any change to the output of
     /// `simulationChunkContent(at:)` bumps it and re-pins
     /// `StreamedWorldGeneratorFingerprintTests`. Streamed run saves
     /// (`StreamedRunCodec`) record it and reject another version, because
     /// they store only the chunks that differ from generation.
-    public static let terrainVersion: UInt16 = 5
+    public static let terrainVersion: UInt16 = 6
 
     // World geometry in cells; depth = -1 - y.
     static let worldWidth = 16_384
@@ -364,7 +367,7 @@ public struct StreamedWorldGenerator: Sendable {
     }
 
     /// One simulation chunk: generated cells, each cell's
-    /// `initialThermalState()`, and zero motion.
+    /// `initialThermalState(ambient:)` in its tile, and zero motion.
     public func simulationChunkContent(at position: ChunkPosition) -> ChunkSnapshot {
         let size = SimulationGrid.chunkSize
         return simulationChunkContent(at: position,
@@ -377,20 +380,13 @@ public struct StreamedWorldGenerator: Sendable {
     /// (row-major from the lowest row).
     func simulationChunkContent(at position: ChunkPosition, cells: [Material]) -> ChunkSnapshot {
         precondition(cells.count == SimulationGrid.cellCount, "a chunk holds \(SimulationGrid.cellCount) cells")
-        // Initial thermal state per material, looked up once per material.
-        var initialThermal = [ThermalCellState?](repeating: nil, count: Int(UInt8.max) + 1)
-        var thermalStates = [ThermalCellState](repeating: .zero, count: cells.count)
-        for (index, material) in cells.enumerated() where material != .empty {
-            let key = Int(material.rawValue)
-            if let state = initialThermal[key] {
-                thermalStates[index] = state
-            } else {
-                let state = MaterialBehavior.forMaterial(material).initialThermalState()
-                initialThermal[key] = state
-                thermalStates[index] = state
-            }
-        }
-        return ChunkSnapshot(position: position, cells: cells, thermalStates: thermalStates)
+        return ChunkSnapshot(position: position, cells: cells,
+                             thermalStates: tileAmbients(of: position).startStates(of: cells))
+    }
+
+    /// The ambient temperatures of the tiles of the chunk at `position`.
+    func tileAmbients(of position: ChunkPosition) -> TileAmbients {
+        AmbientField.streamedBands(self).tileAmbients(of: position)
     }
 
     /// The guide corridor's center column at row `y`.
@@ -421,6 +417,18 @@ public struct StreamedWorldGenerator: Sendable {
     /// The depth band of `cell`: 0 above the world, `bandCount - 1` below it.
     public func band(at cell: CellPosition) -> Int {
         band(atX: cell.x, depth: -1 - cell.y)
+    }
+
+    /// The temperature of the surroundings at `cell`: that of its band. Reads
+    /// the noise of a band boundary only within the boundary's reach
+    /// (`nominalDepths(band:)`).
+    func ambientTemperature(at cell: CellPosition) -> Int16 {
+        let depth = max(0, min(-1 - cell.y, Self.worldHeight - 1))
+        let nominal = depth / Self.bandSpacing
+        let offset = depth % Self.bandSpacing
+        if nominal == 0 || offset >= 448 { return Self.bandAmbients[nominal] }
+        if offset < 64 { return Self.bandAmbients[nominal - 1] }
+        return Self.bandAmbients[band(at: cell)]
     }
 
     /// The roster biome name of the band `cell` lies in.

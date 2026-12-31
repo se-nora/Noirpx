@@ -22,11 +22,12 @@ final class OilBehavior: FlammableBehavior, @unchecked Sendable {
                           material: (CellPosition) -> Material, moved: MovedTracker,
                           secondary: [CellPosition],
                           thermal: (CellPosition) -> ThermalCellState,
+                          ambient: Int16,
                           rng: () -> Bool = { false }) -> MaterialAction {
         var moved = moved
         var reaction = super.resolve(source: source, current: current, destinations: secondary,
                                      direction: direction, maximumY: maximumY, canVisit: canVisit,
-                                     material: material, moved: moved, secondary: [], thermal: thermal, rng: rng)
+                                     material: material, moved: moved, secondary: [], thermal: thermal, ambient: ambient, rng: rng)
         // Water reaction (steam created at cardinal neighbor) and burnout (source becomes empty)
         // consume this turn; otherwise reaction precedes movement.
         let isWaterReaction = reaction.writes.contains { write in
@@ -40,16 +41,9 @@ final class OilBehavior: FlammableBehavior, @unchecked Sendable {
         let movement = Self.movement.resolve(
             source: source, current: current, destinations: destinations, direction: direction,
             maximumY: maximumY, canVisit: canVisit, material: material,
-            moved: moved, secondary: [], thermal: thermal, rng: rng
+            moved: moved, secondary: [], thermal: thermal, ambient: ambient, rng: rng
         )
-        if let destination = movement.thermalTransfers.first?.destination {
-            reaction.thermalWrites = reaction.thermalWrites.map {
-                ($0.0 == source ? destination : $0.0, $0.1)
-            }
-        }
-        reaction.writes.append(contentsOf: movement.writes)
-        reaction.moved.append(contentsOf: movement.moved)
-        reaction.thermalTransfers.append(contentsOf: movement.thermalTransfers)
+        reaction.append(movement: movement, of: source)
         return reaction
     }
 }

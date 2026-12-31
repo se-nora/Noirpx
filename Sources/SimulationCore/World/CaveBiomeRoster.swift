@@ -23,6 +23,8 @@ public struct CaveBiomeRoster: Sendable {
         let creatureRoster: [CreatureRosterEntry]
         let ambientColor: SIMD3<Float>
         let ambientLight: Float
+        /// Temperature of the level's surroundings in °C.
+        let ambientCelsius: Int
         let hazards: [BiomeHazard.Kind]
         let motifs: [String]
         let structureKind: CaveStructureKind
@@ -81,6 +83,7 @@ public struct CaveBiomeRoster: Sendable {
         ],
         ambientColor: SIMD3<Float>(0.35, 0.45, 0.30),
         ambientLight: 0.65,
+        ambientCelsius: 20,
         hazards: [],
         motifs: ["mossColumn", "rootCanopy", "glowingPool"],
         structureKind: .mossColumn,
@@ -138,6 +141,7 @@ public struct CaveBiomeRoster: Sendable {
         ],
         ambientColor: SIMD3<Float>(0.55, 0.50, 0.40),
         ambientLight: 0.55,
+        ambientCelsius: 20,
         hazards: [],
         motifs: ["timberSupport", "minecartTrack", "oreVein"],
         structureKind: .timberSupport,
@@ -193,6 +197,7 @@ public struct CaveBiomeRoster: Sendable {
         ],
         ambientColor: SIMD3<Float>(0.20, 0.20, 0.20),
         ambientLight: 0.45,
+        ambientCelsius: 20,
         hazards: [],
         motifs: ["coalSeam", "shaftElevator", "sootVent"],
         structureKind: .coalSeam,
@@ -248,6 +253,7 @@ public struct CaveBiomeRoster: Sendable {
         ],
         ambientColor: SIMD3<Float>(0.25, 0.35, 0.55),
         ambientLight: 0.50,
+        ambientCelsius: 12,
         hazards: [],
         motifs: ["stalactiteForest", "crystalPool", "submergedRuins"],
         structureKind: .submergedRuins,
@@ -302,6 +308,7 @@ public struct CaveBiomeRoster: Sendable {
         ],
         ambientColor: SIMD3<Float>(0.30, 0.50, 0.75),
         ambientLight: 0.35,
+        ambientCelsius: -5,
         hazards: [.fallingIce],
         motifs: ["iceSpear", "frostCrystal", "glacialCrevasse"],
         structureKind: .frostCrystal,
@@ -356,6 +363,7 @@ public struct CaveBiomeRoster: Sendable {
         ],
         ambientColor: SIMD3<Float>(0.45, 0.30, 0.50),
         ambientLight: 0.50,
+        ambientCelsius: 20,
         hazards: [],
         motifs: ["mushroomCap", "myceliumWeb", "sporeVent"],
         structureKind: .mushroomCap,
@@ -411,6 +419,7 @@ public struct CaveBiomeRoster: Sendable {
         ],
         ambientColor: SIMD3<Float>(0.80, 0.40, 0.15),
         ambientLight: 0.70,
+        ambientCelsius: 35,
         hazards: [],
         motifs: ["basaltColumn", "magmaVein", "ashDune"],
         structureKind: .basaltColumn,
@@ -465,6 +474,7 @@ public struct CaveBiomeRoster: Sendable {
         ],
         ambientColor: SIMD3<Float>(0.60, 0.50, 0.90),
         ambientLight: 0.80,
+        ambientCelsius: 20,
         hazards: [],
         motifs: ["crystalCluster", "resonantChamber", "prismWall"],
         structureKind: .crystalCluster,
@@ -497,6 +507,13 @@ public struct CaveBiomeRoster: Sendable {
     public static func biomeName(forLevel level: Int) -> String {
         let clampedLevel = max(1, min(level, allSpecs.count))
         return allSpecs[clampedLevel - 1].name
+    }
+
+    /// The temperature of the surroundings in the given level (1-indexed), as
+    /// `ThermalCellState.temperature`. Clamps to roster bounds.
+    static func ambientTemperature(forLevel level: Int) -> Int16 {
+        let clampedLevel = max(1, min(level, allSpecs.count))
+        return ThermalCellState.temperature(celsius: allSpecs[clampedLevel - 1].ambientCelsius)
     }
 
     // MARK: - Private construction
@@ -595,6 +612,7 @@ public struct CaveBiomeRoster: Sendable {
                 displayName: spec.name,
                 ambientColor: spec.ambientColor,
                 ambientLight: spec.ambientLight,
+                ambientCelsius: spec.ambientCelsius,
                 hazards: spec.hazards,
                 motifs: spec.motifs,
                 palette: spec.palette

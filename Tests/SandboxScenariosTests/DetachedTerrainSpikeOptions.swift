@@ -260,7 +260,9 @@ struct SpikeSession {
             for cell in piece.cells {
                 append(cell.position)
                 append(Int(cell.material.rawValue))
-                append(Int(cell.thermal.heat))
+                append(Int(cell.thermal.temperature))
+                append(Int(cell.thermal.latentHeat))
+                append(Int(cell.thermal.turnCount))
                 append(cell.thermal.isBurning ? 1 : 0)
                 append(Int(cell.thermal.burnElapsed))
                 append(Int(cell.thermal.fireElapsed))

@@ -20,7 +20,7 @@ struct FingerprintHash {
 
 extension SandboxRunner {
     /// 16 hex digits identifying the run's current state. FNV-1a over
-    /// `CaveRun.sessionDigest` (materials, heat, motion, rigid bodies, RNG,
+    /// `CaveRun.sessionDigest` (materials, thermal state, motion, rigid bodies, RNG,
     /// creatures) plus what it leaves out and a video shows or a later tick
     /// reads: the player, the run counters, and the projectiles in flight.
     ///

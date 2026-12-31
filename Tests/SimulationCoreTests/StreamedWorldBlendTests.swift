@@ -23,7 +23,7 @@ final class StreamedWorldBlendTests: XCTestCase {
     /// FNV-1a 64 over x, y and the raw material of every cell outside the
     /// blend zones in one 256 × 1,024 rect per boundary k, at x = 1,000 +
     /// 2,000k over depths 4,096k - 256 ..< 4,096k + 768, per seed.
-    /// Pinned for terrain version 5.
+    /// Pinned for terrain version 6.
     private let expectedOutsideZoneFingerprints: [UInt64] = [0x91E9_A442_40B8_29C4, 0xC96C_EF41_E8AE_D538]
 
     func testCellsOutsideBlendZonesMatchPinnedFingerprint() {
@@ -444,6 +444,6 @@ final class StreamedWorldBlendTests: XCTestCase {
     // MARK: - Contract
 
     func testTerrainVersionIsFive() {
-        XCTAssertEqual(Generator.terrainVersion, 5)
+        XCTAssertEqual(Generator.terrainVersion, 6)
     }
 }

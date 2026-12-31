@@ -162,4 +162,33 @@ passes in what a bundle needs. The publisher has four calls:
 
 ## Result
 
-Written at delivery.
+Every snapshot bundle is now built, buffered, timed and announced by one
+module, `AppleHost/SnapshotPublisher.swift`. Publishing no longer changes the
+run, and `fromIncremental`, the material dirty rects and the previous snapshot
+are gone. What the player sees is meant to be unchanged.
+
+One value difference: the dirty and removed chunk sets can now repeat the
+previous tick's entries in bundles of a dead run, a completed level and a failed
+Cave Run tick (the goal text omits the failed tick). The renderer re-uploads
+equal pixels and the world map ignores a repeated tick.
+
+Deleted tests, all in `RenderFrameContractTests`; each asserted only on the
+removed `RenderFrame.materialDirtyRects`:
+
+- `testMaterialDirtyRectsMatchChanges`
+- `testThermalChangesProduceDirtyRects`
+- `testDirtyRectsSortedChunkOrder`
+
+Tests that compared the two cave builders keep the half about the published
+bundle: `testRenderFrameCarriesExitBoundaryRowOnFullAndIncrementalPaths` is now
+`testRenderFrameCarriesExitBoundaryRow`, `testCaveBundlesCarryTheWitch` is now
+`testCaveBundleCarriesTheWitch`, and the non-resident-chunks test asserts the
+one published cave bundle. The `PlayerStatusFlagsProductionTests` builder tests
+are renamed to the published bundle.
+
+No open goal naming the old builder was claimed, so all were updated. No
+showcase scenario (pure refactor).
+
+Not verified: publish time and frame rate (not measured, no speedup claimed),
+iOS on a device (simulator build only), and frame-exact equality of the manual
+before/after captures.

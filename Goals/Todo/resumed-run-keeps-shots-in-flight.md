@@ -9,6 +9,10 @@ depends: [resumed-run-keeps-creature-paths]
 blocked-by: []
 areas: [persistence-core, sim-rules]
 runner: claude
+refinement-costs: 8.24
+refinement-costs-architect: 3.38
+refinement-costs-manager: 3.76
+refinement-costs-po: 1.10
 ---
 
 ## Why

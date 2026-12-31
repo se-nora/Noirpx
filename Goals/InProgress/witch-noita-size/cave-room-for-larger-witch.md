@@ -52,3 +52,101 @@ is playable on its own: the current body simply has more room.
   of the QA evidence.
 
 ## Result
+
+Generated caves, the boss arena and the streamed world now have room for a 7 x 16 body. The witch keeps her 5 x 9 body;
+`larger-witch-body` makes her larger.
+
+What a player notices:
+
+- The same seed gives another cave: wider passages and shafts, a larger start room, a taller boss door, and a taller
+  hollow under a streamed sanctuary.
+- The longest fall from the spawn pad is 65 cells instead of 58 and costs 8 health points instead of 6.
+- Existing Cave Run and Streamed Run saves, those made in a sanctuary included, are refused as coming from another game
+  version (rules version 38, terrain version 5). Old replays still play, but in the new cave.
+
+Room for the body, 1024 x 512 and 256 x 128: every open cell of the cavern layout lies in an empty 9 x 18 rectangle, and
+7 x 16 fits at the spawn and down the shaft. A 7 x 16 body gets from the streamed spawn room through the first two band
+boundaries. The committed tests check this in five worlds a day, per level where there are levels; they were run with
+three starting seeds. The eight-seed and 60-seed figures here are single measurements made during development.
+
+Worlds whose exit band the body reaches (measured once; the committed measurement adds 5 of 5 worlds on every level for
+two starting seeds):
+
+| Level | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 5 x 9 before, 1024 x 512, 8 seeds | 7 | 6 | 6 | 7 | 7 | 7 | 6 | 7 |
+| 7 x 16 now, 1024 x 512, 8 seeds | 8 | 8 | 8 | 8 | 8 | 8 | 8 | 8 |
+| 5 x 9 before, 256 x 128, 60 seeds | 41 | 43 | 44 | 43 | 42 | 42 | 45 | 43 |
+| 7 x 16 now, 256 x 128, 60 seeds | 60 | 60 | 60 | 60 | 60 | 60 | 60 | 60 |
+
+Open share of the cave (the limit was a move of 0.08; the largest is 0.017):
+
+| Level | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| before, 256 x 128 | 0.713 | 0.705 | 0.704 | 0.709 | 0.701 | 0.701 | 0.710 | 0.708 |
+| now, 256 x 128 | 0.729 | 0.720 | 0.704 | 0.722 | 0.713 | 0.713 | 0.711 | 0.720 |
+| before, 1024 x 512 | 0.699 | 0.699 | 0.699 | 0.699 | 0.699 | 0.699 | 0.699 | 0.699 |
+| now, 1024 x 512 | 0.715 | 0.712 | 0.712 | 0.703 | 0.711 | 0.711 | 0.708 | 0.715 |
+
+Generation time per level: not measured, see Not verified.
+
+Stills of all eight levels (seed 42, 1024 x 512) before and after at the 427-cell view were looked at: every level keeps
+its colours and patterns and has a visibly larger start room. Six levels keep their large rock masses nearly unchanged;
+in the mine (2) and the coal level (3) they are reshaped into broader blocks and corridors. Lava pools and items moved,
+and some levels show fewer lava pools near the start. Some thin slots remain, for example beside the start shaft on
+levels 1 and 6; the way down does not lead through them.
+
+Acid: the amount left after containment stays between 0.89 and 1.11 of the amount before, per level. Containment now also
+counts rock that one body of acid opens for another.
+
+Recorded again, all because caves and the streamed world are generated differently:
+
+- Scenario fingerprints: `boss-facet-regent`, `streamed-band-boundary`, `streamed-biome-transition`,
+  `streamed-lit-background`, `streamed-sanctuary-crossing`. No scenario without generated terrain moved.
+- Golden and phased replay digests, streamed run and priority digests, replay checksums, six cave snapshots, 24 cave
+  structure fingerprints, five sanctuary room chunks, and the cave and lava lighting and wand-light digests.
+
+Showcase: `generated-shaft-descent`, a fall down a generated shaft and a walk through a connector.
+
+Also changed: the headless `died` route holds a wide lava brush until the witch dies. The larger start room let a timed
+pour run off, and on a busy machine she survived it.
+
+Tests: `NOIRPX_WARNING_GATE=1 scripts/checks.sh --quick` passes (5313 XCTest, 54 skipped, 67 Swift Testing; no new
+warning). The slow tier of the touched, streamed, replay, save and scenario classes passes, and so do the hosted tests
+with `NOIRPX_SLOW_TESTS=1` (1152 passed, none skipped).
+
+QA skipped: no goal area is a QA area, the diff touches no app, project, presentation or shader source, and code review and
+the tester's tests, captures and launch cover every criterion except the generation time, which QA could not measure on
+this machine either.
+
+Not verified:
+
+- Generation time per level against the limit of 1.2 times `main`: no set was started, so there are no figures to judge
+  it by. It needs a machine load below 8, and the load stayed above that while the work ran. A rough look at processor
+  time only, on the busy machine, gave 1.12 (level 1), 1.13 (level 4) and 1.18 (level 8) times `main`.
+- Any performance on an iPhone.
+- Play in a live window: the final code was launched and showed the title screen, the level pictures come from the headless
+  Release app.
+
+Decided while building:
+
+- The way out is checked, and carved where needed, a second time on every finished cave: sealing off hazards could wall in
+  the start room after the first check had found the way open.
+- A world without a route for the 7 x 16 body is still a legal world: the generator reports `.noRoute` instead of failing.
+  None was found in the measurements above.
+
+Known limits:
+
+- A boss fight resumed from a save can go differently from the same fight played on without a break: in 12 of 20 test
+  worlds, 0 of 20 before. Creature paths and the jump buffer are not in the save; two runs that both start without
+  creature paths stay the same.
+- 3 of 480 small worlds (256 x 128: level 2 seed 6, level 7 seed 31, level 8 seed 31) hold two structures instead of
+  three: in the empty band every possible place overlaps open cave or the spots kept free for the other structures, the
+  arena and the way out. None of 80 worlds at 1024 x 512 is affected.
+- Level 1 seed 42 has a dead-end slot about 6 cells wide beside the shaft: 5 x 9 can drop in, 7 x 16 cannot. It is not
+  on the way down.
+
+Follow-up candidate: one connected body of acid can still dissolve a cell that containment calls safe, because one of its
+cells opens column-gated rock and another flows in from the side. `main` before this goal does the same. Smallest example
+found, boxed in crystal on a 16-wide grid whose column 8 can be dissolved: acid at (7,9), (8,9), (7,10), (7,11), rock at
+(8,10) and (9,10); the acid dissolves (9,10). No body of three cells or fewer did it in 621 cases.

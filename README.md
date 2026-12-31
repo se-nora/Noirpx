@@ -188,7 +188,9 @@ NOIRPX_SLOW_TESTS=1 python3 scripts/run-unit-tests.py
 
 **Daily seeds**: every test that generates a world starts from the same seed,
 the one of the current UTC day (`DailyWorld.seed`). A test of several worlds uses
-`DailyWorld.seeds`: that seed and four drawn from it. The log and every XCTest
+`DailyWorld.seeds`: that seed and four drawn from it. A streamed test that needs
+creatures near the start uses `DailyWorld.seedsThroughStartCreatures`, as many of
+those worlds as it takes to reach one that plans some. The log and every XCTest
 failure in a process with daily worlds name the starting seed. A failure is a
 defect, in the game or in what the test assumes, and not a reason to choose
 another seed. Two kinds of test keep their own seeds: comparisons with a stored

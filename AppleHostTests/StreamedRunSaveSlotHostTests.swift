@@ -604,15 +604,22 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
 
     @MainActor
     func testHurtStreamedRunKeepsVitalsThroughSaveAndQuitAndRestartHeals() throws {
+        let seeds = DailyWorld.seedsThroughStartCreatures
+        for seed in seeds {
+            try checkHurtRunKeepsVitalsAndRestartHeals(seed: seed, expectsCreatures: seed == seeds.last)
+        }
+    }
+
+    @MainActor
+    private func checkHurtRunKeepsVitalsAndRestartHeals(seed: UInt64, expectsCreatures: Bool) throws {
         let model = makePumpedModel()
         _ = try startStreamedRun(model)
-        // The title action draws a random seed, and some seeds plan no
-        // creature around the spawn pad; `residencySeed` plans some.
-        model.newRun(seed: Self.residencySeed)
+        // The title action draws a random seed.
+        model.newRun(seed: seed)
         pumpRunStart(model)
         let worker = model.simulationWorker
         let run = try XCTUnwrap(worker.streamedRunForTesting)
-        XCTAssertEqual(run.seed, Self.residencySeed)
+        XCTAssertEqual(run.seed, seed)
         paintLavaPocket(worker, around: run.character)
         worker.pump(steps: 1)
         let hurt = try XCTUnwrap(worker.streamedRunForTesting)
@@ -634,7 +641,7 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
         // claim"), so `stateDigest`, which includes it, differs; the snapshot
         // digest does not.
         XCTAssertEqual(loaded.snapshot.digest, hurt.snapshot.digest)
-        XCTAssertFalse(hurt.creatures.isEmpty, "the spawn room's simulated chunks have planned creatures")
+        XCTAssertEqual(!hurt.creatures.isEmpty, expectsCreatures, "seed \(seed): creatures planned near the spawn pad")
         XCTAssertTrue(loaded.creatures.isEmpty)
         XCTAssertEqual(worker.readFront().creatures.count, 0, "the baseline bundle, as a new run's")
 

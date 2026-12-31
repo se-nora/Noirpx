@@ -13,13 +13,17 @@
 ///    crosses each band boundary: indestructible shell and empty interior.
 /// 3. Carved paths (empty): the spawn room at the top, the guide corridor from
 ///    top to bottom, and one full-width gallery per depth band.
-/// 4. The depth band, from wobbling boundaries near every 4,096 cells of depth.
+/// 4. The spawn pad (`spawnPad`): solid rock, one row as wide as the
+///    character directly under the spawn room, so that she starts on solid
+///    ground in every world. It lies beside the guide corridor, which stays
+///    open. A world whose terrain has such a stretch gains no cell.
+/// 5. The depth band, from wobbling boundaries near every 4,096 cells of depth.
 ///    Band b is the biome of `CaveBiomeRoster` level b + 1. Each boundary is
 ///    the middle of a blend zone `blendWidth` rows tall (`bandBlend(atX:depth:)`)
 ///    whose pockets belong to either band, more of them to the deeper band the
 ///    deeper the row.
-/// 5. Caverns: open where layered noise is below the band's threshold.
-/// 6. Pockets of their owner band's two palette materials (`palettes`) in
+/// 6. Caverns: open where layered noise is below the band's threshold.
+/// 7. Pockets of their owner band's two palette materials (`palettes`) in
 ///    solid rock away from carved paths and sanctuary rooms. A pocket's owner
 ///    is its band, or in a blend zone the band its owner noise picks
 ///    (`pocketOwnerBand(for:atX:depth:)`). Pocket cells are the only cells the
@@ -28,11 +32,14 @@
 ///    materials apart, the owner seam between the two bands of a blend zone
 ///    and the material seam between a band's two materials, so no two palette
 ///    materials touch when the world generates.
-/// 7. Solid rock otherwise.
+/// 8. Solid rock otherwise.
 public struct StreamedWorldGenerator: Sendable {
     public let seed: UInt64
     /// The sanctuary room of boundary k (1..<`bandCount`) at index k - 1.
     public let sanctuaries: [StreamedSanctuary]
+    /// The pad of layer 4. Nil only in the generator `init(seed:)` plans with,
+    /// whose terrain has no pad.
+    private let plannedSpawnPad: CellRect?
 
     /// One depth band per roster biome.
     public static let bandCount = CaveBiomeRoster.allSpecsCount
@@ -48,7 +55,7 @@ public struct StreamedWorldGenerator: Sendable {
     /// `StreamedWorldGeneratorFingerprintTests`. Streamed run saves
     /// (`StreamedRunCodec`) record it and reject another version, because
     /// they store only the chunks that differ from generation.
-    public static let terrainVersion: UInt16 = 6
+    public static let terrainVersion: UInt16 = 7
 
     // World geometry in cells; depth = -1 - y.
     static let worldWidth = 16_384
@@ -66,6 +73,8 @@ public struct StreamedWorldGenerator: Sendable {
     static let galleryCenterOffset = 2_304
     static let spawnRoomDepth = 8...71
     static let spawnRoomHalfWidth = 48
+    /// Row of the spawn pad (-73: one below the spawn room's deepest row).
+    static let spawnPadRow = -2 - spawnRoomDepth.upperBound
     /// Pockets keep this many cells of rock between them and any carved path.
     static let pocketClearance = 24
     /// Rows of a blend zone: from 64 rows above its boundary to 63 below it
@@ -163,13 +172,54 @@ public struct StreamedWorldGenerator: Sendable {
     static let pocketOwner = Layer(salt: 26, shiftX: 7, shiftY: 6)
 
     public init(seed: UInt64) {
-        let terrain = StreamedWorldGenerator(seed: seed, sanctuaries: [])
-        self.init(seed: seed, sanctuaries: (1..<Self.bandCount).map { terrain.sanctuary(boundary: $0) })
+        let terrain = StreamedWorldGenerator(seed: seed, sanctuaries: [], plannedSpawnPad: nil)
+        self.init(seed: seed, sanctuaries: (1..<Self.bandCount).map { terrain.sanctuary(boundary: $0) },
+                  plannedSpawnPad: terrain.planSpawnPad())
     }
 
-    private init(seed: UInt64, sanctuaries: [StreamedSanctuary]) {
+    init(seed: UInt64, sanctuaries: [StreamedSanctuary], plannedSpawnPad: CellRect?) {
         self.seed = seed
         self.sanctuaries = sanctuaries
+        self.plannedSpawnPad = plannedSpawnPad
+    }
+
+    // MARK: - Spawn pad
+
+    /// The rock the character starts on: one row, as wide as she is, directly
+    /// under the spawn room.
+    var spawnPad: CellRect {
+        guard let plannedSpawnPad else { preconditionFailure("the planning generator of seed \(seed) has no spawn pad") }
+        return plannedSpawnPad
+    }
+
+    /// The pad for this generator's terrain, which holds none yet.
+    private func planSpawnPad() -> CellRect {
+        let row = Self.spawnPadRow
+        let centerX = spawnCenterX
+        let floor = CellRect(minX: centerX - Self.spawnRoomHalfWidth, minY: row,
+                             maxX: centerX + Self.spawnRoomHalfWidth, maxY: row)
+        let width = FixtureCharacter.width
+        let minX = Self.spawnPadMinX(blocking: materials(in: floor).map(\.blocksCharacter), minX: floor.minX,
+                                     width: width, centerX: centerX, corridorX: corridorCenterX(atY: row))
+        guard let minX else { preconditionFailure("seed \(seed) leaves no room for a spawn pad beside the corridor") }
+        return CellRect(minX: minX, minY: row, maxX: minX + width - 1, maxY: row)
+    }
+
+    /// Left column of the pad: the fewest cells to add, then nearest the
+    /// room's center, then leftmost. `blocking[i]` tells whether the floor row
+    /// blocks the character at column `minX + i`. Every column of the pad lies
+    /// in that row and outside the guide corridor; nil when none fits.
+    static func spawnPadMinX(blocking: [Bool], minX: Int, width: Int, centerX: Int, corridorX: Int) -> Int? {
+        var best: (key: (Int, Int, Int), x: Int)?
+        for x in stride(from: minX, through: minX + blocking.count - width, by: 1) {
+            let columns = x..<x + width
+            guard columns.allSatisfy({ abs($0 - corridorX) > corridorHalfWidth }) else { continue }
+            let key = (columns.count { !blocking[$0 - minX] }, abs(x + width / 2 - centerX), x)
+            if best.map({ key < $0.key }) ?? true {
+                best = (key, x)
+            }
+        }
+        return best?.x
     }
 
     // MARK: - Public queries
@@ -190,6 +240,7 @@ public struct StreamedWorldGenerator: Sendable {
                          galleryYs: galleryYs) {
             return .empty
         }
+        if let plannedSpawnPad, plannedSpawnPad.contains(cell) { return .solid }
         let band = band(atX: x, depth: depth)
         let density = Self.density(coarse: noise(x, y, Self.densityCoarse), medium: noise(x, y, Self.densityMedium),
                                    fine: noise(x, y, Self.densityFine))
@@ -361,6 +412,14 @@ public struct StreamedWorldGenerator: Sendable {
                 }
                 guard pocket > pocketAbove[owner] else { continue }
                 result[rowBase + column] = Self.pocketMaterial(palettes[owner], selector: pocketSelector.value(column))
+            }
+        }
+        if let pad = plannedSpawnPad, pad.minX <= rect.maxX, pad.maxX >= rect.minX,
+           pad.minY <= rect.maxY, pad.maxY >= rect.minY {
+            for y in max(pad.minY, rect.minY)...min(pad.maxY, rect.maxY) {
+                for x in max(pad.minX, rect.minX)...min(pad.maxX, rect.maxX) {
+                    result[(y - rect.minY) * width + (x - rect.minX)] = .solid
+                }
             }
         }
         return result

@@ -5262,7 +5262,7 @@ rank	test	before_wall_s	baseline_wall_s	after_wall_s	cpu_s	sampled_cause	fable_v
 5261	SimulationCoreTests.StreamedTerritoryAssignmentTests/testIdentityLessSpawnIsUnassigned	0.000	0.000	0.000	not measured	not sampled	not judged	
 5262	SimulationCoreTests.StreamedTerritoryAssignmentTests/testOverCapCreatureDoesNotChase	0.000	0.000	0.000	not measured	not sampled	not judged	
 5263	SimulationCoreTests.StreamedWorkerCountTests/testOutOfRangeWorkerCountThrowsInvalidWorkerCount	0.000	0.000	0.000	not measured	not sampled	not judged	
-5264	SimulationCoreTests.StreamedWorldBlendTests/testTerrainVersionIsFour	0.000	0.000	0.000	not measured	not sampled	duplicate, deferred: file held by boss-arena-daily-seeds	
+5264	SimulationCoreTests.StreamedWorldBlendTests/testTerrainVersionIsFour	0.000	0.000	deleted	not measured	not sampled	duplicate, done	deleted
 5265	SimulationCoreTests.StreamingBenchmarkTests/testCaptureLabelsAndBandWindows	0.000	0.000	0.000	not measured	not sampled	not judged	
 5266	SimulationCoreTests.StreamingBenchmarkTests/testCreatureLoadCountsLivePeakTicksAndDistinctKills	0.000	0.000	0.000	not measured	not sampled	not judged	
 5267	SimulationCoreTests.StreamingBenchmarkTests/testDebugBuildSkipsBoundWithPrintedReason	0.000	0.000	0.000	not measured	not sampled	not judged	

@@ -65,16 +65,18 @@ final class SimulationWorkerInputTests: XCTestCase {
         return worker.readFront()
     }
 
+    /// A start may stand beside a wall, so only the two runs together show that
+    /// the input moves the character.
     private func assertOutOfRangeHorizontalMovesAsUnitStep(streamed: Bool) {
-        let idle = moved(0, streamed: streamed)
+        var unitEnds: [Int8: Int] = [:]
         for (outOfRange, unit) in [(Int8(5), Int8(1)), (Int8(-5), Int8(-1))] {
             let rawRun = moved(outOfRange, streamed: streamed)
             let unitRun = moved(unit, streamed: streamed)
             XCTAssertEqual(rawRun.character, unitRun.character, "horizontal \(outOfRange)")
             XCTAssertEqual(rawRun.snapshot.digest, unitRun.snapshot.digest, "horizontal \(outOfRange)")
-            XCTAssertNotEqual(unitRun.character.position.x, idle.character.position.x,
-                              "horizontal \(unit) moves the character")
+            unitEnds[unit] = unitRun.character.position.x
         }
+        XCTAssertLessThan(unitEnds[-1]!, unitEnds[1]!, "left ends left of right")
     }
 
     func testInputSlotKeepsRawHorizontal() {
@@ -333,9 +335,11 @@ final class SimulationWorkerInputTests: XCTestCase {
         }
         let air = try XCTUnwrap(airCell(in: worker))
         // The flask reaches 3 cells from the body's center; the body is 5 wide.
-        let center = worker.readFront().character.cameraCenter
-        let beside = CellPosition(x: center.x + 3, y: center.y)
-        XCTAssertEqual(try worker.readFront().snapshot.material(at: beside), .empty)
+        // A streamed start may stand beside a wall: pour on an open side.
+        let front = worker.readFront()
+        let center = front.character.cameraCenter
+        let beside = try XCTUnwrap([3, -3].map { CellPosition(x: center.x + $0, y: center.y) }
+            .first { try front.snapshot.material(at: $0) == .empty })
 
         if field { worker.writeInput(snapshot(oneShot, air: air, beside: beside)) }
         if command { try enqueue(oneShot, on: worker, air: air, beside: beside) }

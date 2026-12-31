@@ -546,17 +546,24 @@ final class StreamedCreaturesTests: XCTestCase {
     /// A restore lists no creature until its first step, which populates
     /// every simulated resident chunk from the plan.
     func testRestoreDropsCreaturesAndRepopulatesFromPlan() throws {
+        let seeds = DailyWorld.seedsThroughStartCreatures
+        for seed in seeds {
+            try checkRestoreRepopulatesFromPlan(seed: seed, expectsCreatures: seed == seeds.last)
+        }
+    }
+
+    private func checkRestoreRepopulatesFromPlan(seed: UInt64, expectsCreatures: Bool) throws {
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: seed) { camera.residency(focus: $0) }
         try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
-        XCTAssertFalse(run.creatures.isEmpty, "the spawn room's simulated chunks have planned creatures")
+        XCTAssertEqual(!run.creatures.isEmpty, expectsCreatures, "seed \(seed): creatures planned near the spawn pad")
 
         var decoded = try codec.decode(try codec.encode(run, wands: .streamedRunStart(seed: run.seed))).run
         XCTAssertTrue(decoded.creatures.isEmpty)
         var decodedCamera = StreamedRunCamera()
         try decoded.advance(horizontal: 0, jump: false) { decodedCamera.residency(focus: $0) }
         let plan = plan(of: decoded.world)
-        XCTAssertEqual(listedIdentities(decoded.creaturePopulation), plan.keys.sorted())
+        XCTAssertEqual(listedIdentities(decoded.creaturePopulation), plan.keys.sorted(), "seed \(seed)")
         for creature in decoded.creatures {
             let identity = try XCTUnwrap(decoded.creaturePopulation.identity(of: creature.id))
             XCTAssertEqual(creature.kind, plan[identity]?.kind, "\(identity)")

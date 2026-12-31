@@ -41,10 +41,10 @@ rectangle with shared lattice values and is bit-equal to it;
 `simulationChunkContent(at:)` returns one 64 × 64 chunk with each cell in its
 start state at the ambient temperature of its tile and zero motion.
 
-`StreamedWorldGenerator.terrainVersion` (6) names the terrain this output
+`StreamedWorldGenerator.terrainVersion` (7) names the terrain this output
 belongs to. `StreamedWorldGeneratorFingerprintTests` pins an FNV-1a
 fingerprint over every plane (materials, thermal states, velocities,
-remainders) of eight sampled chunks for two seeds next to it: any change to
+remainders) of ten sampled chunks for three seeds next to it: any change to
 `simulationChunkContent(at:)` output bumps the version and re-pins the
 fingerprints in the same change.
 
@@ -60,23 +60,31 @@ Layers, in priority order per cell:
    5 × 9 character always fits); and one 25-cell-tall gallery across the full
    interior width in each band (`galleryCenterY(band:atX:)`, which returns a
    cell y).
-4. **Depth bands:** eight bands (`bandCount`, one per `CaveBiomeRoster`
+4. **Spawn pad:** rock in `spawnPad`, one row as wide as the character
+   (`FixtureCharacter.width`) directly under the spawn room (y = -73), so she
+   starts on solid ground in every world. `init(seed:)` plans it once: among
+   the positions under the room and beside the guide corridor, the one that
+   adds the fewest cells to the terrain, then the nearest to the room's center,
+   then the leftmost. A world with a clear stretch of floor there gains no
+   cell; in the others the pad completes a ledge or is a free slab. The
+   corridor stays open beside it.
+5. **Depth bands:** eight bands (`bandCount`, one per `CaveBiomeRoster`
    biome), 4,096 rows apart. Band b is the biome of roster level b + 1. The
    boundary between bands k - 1 and k lies at depth 4,096k + 64 to
    4,096k + 448, wobbling ±192 cells with the column, and is the middle of a
    128-row blend zone (below).
-5. **Caverns:** a cell is open where its density falls below the band's
+6. **Caverns:** a cell is open where its density falls below the band's
    threshold (29,500 in every band). Density weighs three noise octaves 2:4:2
    (lattices 256 × 128, 64 × 32 and 16 × 8 cells); the medium octave carries
    half the weight, so every 512 × 512 generation chunk keeps an open fraction
    near the band's average instead of swinging with the coarse caverns alone.
-6. **Pockets:** rock more than 24 cells from every carved path and outside
+7. **Pockets:** rock more than 24 cells from every carved path and outside
    every room's `outer` grown by 24 cells (`pocketClearance`) takes one of
    its owner band's two palette materials where pocket noise (lattices 32 × 8
    and 8 × 4 cells) is above the owner band's `pocketAbove` threshold. A
    cell's owner is its band, or inside a blend zone the band its owner noise
    picks. Two seams keep rock between materials (below).
-7. Rock otherwise.
+8. Rock otherwise.
 
 The gallery of band b is centred at depth 4,096b + 2,304, meandering ±640
 cells with the column, so it lies at least 1,200 rows inside its band.
@@ -679,9 +687,8 @@ collapses for at most 120 ticks while the world goes on, until
 **Start modes.** `StreamedRun.Start` is `.spawnPad` (default),
 `.corridor(depth:)` (80...32,000) or `.gallery(band:)` (0..<8); an out-of-range
 value throws `StreamedRunError.invalidStart`. Positions come from the
-generator alone. `.spawnPad` is the five-cell-wide floor stretch of the spawn
-room (floor row -73) with an empty 5 × 9 body above it nearest the room's
-center column (ties to the left), airborne at the center when none exists.
+generator alone. `.spawnPad` stands the character on the generator's planned
+`spawnPad` under the spawn room (floor row -73; see [Generator](#generator)).
 `.corridor` centers the character on the guide corridor at that depth; a body
 that would meet a sanctuary room's `outer` (depths `dc` - 34 ... `dc` + 41)
 stands on the room's hall floor instead, centered on the corridor column of
@@ -934,7 +941,7 @@ character, resident set and store, and pins the state digest
 (`GoldenDigests`: `StreamedRunReplayTests/testTwoRunsMatchFinalState` =
 `0xa02aae923daed952`; state
 digest (snapshot, health, outcome, used sanctuaries, creature population,
-debris), terrain version 6,
+debris), terrain version 7,
 load/keep gaps 4/5, priority cap 8, simulated radius 4, phased schedule, workers-independent,
 digest v24, 427 × 427 view focus clamp through `StreamedRunCamera`);
 `scripts/replay-gate.sh` cross-checks it as a fifth absolute entry.
@@ -1010,7 +1017,7 @@ chunks forgotten so far (saturating at `Int.max`).
 simulation chunk as a pure function of (seed, chunk). It is integer-only and
 reads only generated terrain: the chunk, the 4 cells around it
 (`creatureRuleMargin`, the reach of the spawn rules) and, near the spawn pad,
-the pad room rows that locate the pad start, so a chunk's list never depends on
+the generator's planned pad, so a chunk's list never depends on
 other chunks or on the order chunks are asked for. A chunk outside
 `worldChunks` has no spawns. A spawn (`StreamedCreatureSpawn`) is a kind and
 the bottom-left cell of its body; its identity is its chunk and its index in
@@ -1314,7 +1321,7 @@ what is simulated, so the digest depends on it.
 [Background pre-generation](#background-pre-generation) changes neither a
 result nor a digest. `StreamedWorldReplayTests`
 compares two workers-1 runs and runs on 2 and 4 workers every tick, and pins
-a final digest (`GoldenDigests`: terrain version 6, radii 6/8/4, cap 4, phased
+a final digest (`GoldenDigests`: terrain version 7, radii 6/8/4, cap 4, phased
 schedule, workers-independent, digest v24).
 
 A priority run is reproducible for a given seed, sequence of
@@ -1322,7 +1329,7 @@ A priority run is reproducible for a given seed, sequence of
 depends on the viewport sequence and not only on the seed, and the plan draws
 no random numbers (map iteration feeds a total-order sort, evictions are
 sorted). `StreamedWorldPriorityReplayTests` pins a second final digest
-(`GoldenDigests`: terrain version 6, load and keep gaps 4/5, priority cap 8,
+(`GoldenDigests`: terrain version 7, load and keep gaps 4/5, priority cap 8,
 simulated radius 4, view 427 × 240 through `GamePresentation`
 `FixtureViewport` and `ViewportTracker`, phased schedule, workers-independent,
 digest v24), and compares worker counts like `StreamedWorldReplayTests`. That

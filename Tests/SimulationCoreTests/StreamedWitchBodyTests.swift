@@ -55,20 +55,24 @@ final class StreamedWitchBodyTests: XCTestCase {
 
     // MARK: - Ticks
 
-    /// The spawn pad with a painted floor and a three-cell step to its right.
+    /// The spawn pad with a painted floor and a three-cell step to its right,
+    /// the air above them cleared: the pad may stand beside a wall.
     func testScriptedRunsGiveIdenticalMovingJoints() throws {
         loadedRadius = StreamedWorld.wantedRadius
         var run = try makeRun()
         var twin = try makeRun()
         let spawn = run.character.position
         var ground: [CellPosition] = []
+        var air: [CellPosition] = []
         for x in (spawn.x + FixtureCharacter.width)...(spawn.x + 36) {
-            ground.append(CellPosition(x: x, y: spawn.y - 1))
-            guard x >= spawn.x + 10 else { continue }
-            for y in spawn.y...(spawn.y + 2) { ground.append(CellPosition(x: x, y: y)) }
+            let top = x >= spawn.x + 10 ? spawn.y + 2 : spawn.y - 1
+            for y in (spawn.y - 1)...top { ground.append(CellPosition(x: x, y: y)) }
+            for y in (top + 1)...(spawn.y + 24) { air.append(CellPosition(x: x, y: y)) }
         }
-        try paint(.solid, ground, in: &run)
-        try paint(.solid, ground, in: &twin)
+        for (material, cells) in [(Material.solid, ground), (.empty, air)] {
+            try paint(material, cells, in: &run)
+            try paint(material, cells, in: &twin)
+        }
         XCTAssertEqual(run.character.position, spawn)
 
         var events = WitchBodyTrack.Events()

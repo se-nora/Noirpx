@@ -75,7 +75,7 @@ public struct StreamedRun {
     ]
 
     /// Floor row of the spawn room (-73: one below its deepest carved row).
-    static let spawnFloorY = -2 - StreamedWorldGenerator.spawnRoomDepth.upperBound
+    static let spawnFloorY = StreamedWorldGenerator.spawnPadRow
     /// Row the generator takes the spawn room's center column at.
     static let spawnCenterRowY = -41
     static let spawnRoomHalfWidth = StreamedWorldGenerator.spawnRoomHalfWidth
@@ -208,9 +208,8 @@ public struct StreamedRun {
 
     /// The character's start cell for `start`, from the generator alone.
     ///
-    /// `.spawnPad`: the five-cell-wide floor stretch of the spawn room (row
-    /// -73) with an empty body above it nearest the room's center column,
-    /// ties to the left; airborne at the center when none exists.
+    /// `.spawnPad`: standing on the generator's planned `spawnPad`, under the
+    /// spawn room.
     /// `.corridor(depth:)`: centered on the guide corridor at that depth; a
     /// body that would meet a sanctuary room's `outer` stands on the room's
     /// hall floor instead, centered on the corridor column of the hall's top
@@ -220,7 +219,8 @@ public struct StreamedRun {
     public static func startPosition(_ start: Start, generator: StreamedWorldGenerator) throws -> CellPosition {
         switch start {
         case .spawnPad:
-            return spawnPadPosition(generator: generator)
+            let pad = generator.spawnPad
+            return CellPosition(x: pad.minX, y: pad.maxY + 1)
         case .corridor(let depth):
             guard corridorStartDepths.contains(depth) else { throw StreamedRunError.invalidStart(start) }
             let y = -1 - depth
@@ -239,32 +239,6 @@ public struct StreamedRun {
             let centerY = generator.galleryCenterY(band: band, atX: galleryStartX + FixtureCharacter.width / 2)
             return CellPosition(x: galleryStartX, y: centerY - 8)
         }
-    }
-
-    private static func spawnPadPosition(generator: StreamedWorldGenerator) -> CellPosition {
-        let centerX = generator.corridorCenterX(atY: spawnCenterRowY)
-        let width = FixtureCharacter.width
-        let height = FixtureCharacter.height
-        let rect = CellRect(minX: centerX - spawnRoomHalfWidth, minY: spawnFloorY,
-                            maxX: centerX + spawnRoomHalfWidth, maxY: spawnFloorY + height)
-        let rectWidth = rect.maxX - rect.minX + 1
-        let cells = generator.materials(in: rect)
-        func material(_ x: Int, _ y: Int) -> Material {
-            cells[(y - rect.minY) * rectWidth + (x - rect.minX)]
-        }
-        var best: (key: (Int, Int), x: Int)?
-        for x in rect.minX...(rect.maxX - width + 1) {
-            let floorBlocks = (x..<x + width).allSatisfy { material($0, spawnFloorY).blocksCharacter }
-            let bodyEmpty = (x..<x + width).allSatisfy { column in
-                (spawnFloorY + 1...spawnFloorY + height).allSatisfy { material(column, $0) == .empty }
-            }
-            guard floorBlocks, bodyEmpty else { continue }
-            let key = (abs(x + width / 2 - centerX), x)
-            if best.map({ key < $0.key }) ?? true {
-                best = (key, x)
-            }
-        }
-        return CellPosition(x: best?.x ?? centerX - width / 2, y: spawnFloorY + 1)
     }
 
     /// The focus for a camera center: clamped so a `viewEdgeCells`-square

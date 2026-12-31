@@ -2339,7 +2339,7 @@ it is merged into `main`; delivery moves its file to
   is that of the owner band. The creature roster mixes the same way, by bits
   16 to 23 of the anchor draw (a byte no other part of the plan reads) against
   the same weight. Carved paths, caverns and rooms stay on the hard band;
-  the terrain version (6) marks the layout, and the codec rejects saves of any
+  the terrain version (7) marks the layout, and the codec rejects saves of any
   other version. Scope: streamed runs only; Cave Run's `transitionRows` (1 or 2 rows) is
   untouched (structure and hazard blending there belongs to
   `cave-run-biome-blend-structures`). Not blended, and still hard at the

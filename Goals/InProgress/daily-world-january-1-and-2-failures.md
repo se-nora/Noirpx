@@ -1,7 +1,7 @@
 ---
 id: daily-world-january-1-and-2-failures
 title: Make the daily worlds of January 1 and 2 pass every test
-status: todo
+status: inprogress
 priority: 1
 epic: testing
 depends: []

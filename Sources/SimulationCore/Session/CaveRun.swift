@@ -401,6 +401,7 @@ public struct CaveRun {
 
         progressCallback?(SimulationProgress(stage: .worldGen, current: 3, total: 4, message: "Stamping materials…"))
         var simulation = Simulation(seed: seed, schedule: schedule)
+        simulation.ambientField = .uniform(CaveBiomeRoster.ambientTemperature(forLevel: level))
         // Enqueue world cells in deterministic order (y then x)
         let sortedCells = world.cells.keys.sorted { $0.y == $1.y ? $0.x < $1.x : $0.y < $1.y }
         for pos in sortedCells {
@@ -731,7 +732,7 @@ public struct CaveRun {
 
     /// Session-level digest for replay verification. `SimulationSnapshot.digest`
     /// covers material/thermal/motion state and the liquid flow field only
-    /// (digestVersion 23); creatures are session state owned by `CaveRun`, and
+    /// (digestVersion 24); creatures are session state owned by `CaveRun`, and
     /// debris is simulation state outside the snapshot digest. This digest folds
     /// both so a golden run can verify identical health/armor/statuses and
     /// matter in flight at every tick.
@@ -1201,6 +1202,9 @@ public struct CaveRun {
         return sanctuaryRun
     }
 
+    /// The temperature of a sanctuary's surroundings, whatever its level.
+    private static let sanctuaryAmbient = ThermalCellState.temperature(celsius: 20)
+
     /// `biomeName` of every sanctuary world. A restored sanctuary save must carry it.
     public static let sanctuaryBiomeName = "sanctuary"
 
@@ -1246,6 +1250,7 @@ public struct CaveRun {
         // Update world, simulation, character for sanctuary.
         world = sanctuaryWorld
         simulation = Simulation(seed: seed, schedule: simulation.schedule)
+        simulation.ambientField = .uniform(Self.sanctuaryAmbient)
         // The tick count restarts, and the path search only runs forwards.
         resetCreaturePathing()
         character = FixtureCharacter(position: sanctuaryWorld.spawn)
@@ -2138,6 +2143,7 @@ public struct CaveRun {
     /// or biome hazards, one empty wand, goal outside the world. Not saveable:
     /// `makeSaveState` encodes it, but `restore(from:)` rejects the result with
     /// `SaveError.worldMetadataMismatch` because no generator produces this world.
+    /// Its surroundings have the temperature `ambientCelsius` everywhere.
     /// - Throws: `SimulationError.worldGenerationFailed` when width or height is
     ///   outside 8...1024 (never clamped); `SimulationError.positionOutOfBounds`
     ///   for a non-empty cell outside the world or a player body (5×9 from
@@ -2145,7 +2151,8 @@ public struct CaveRun {
     public static func authored(seed: UInt64, width: Int, height: Int,
                                 cells: [CellPosition: Material],
                                 playerPosition: CellPosition,
-                                biomeName: String = "surface") throws -> CaveRun {
+                                biomeName: String = "surface",
+                                ambientCelsius: Int = 20) throws -> CaveRun {
         guard (8...1024).contains(width), (8...1024).contains(height) else {
             throw SimulationError.worldGenerationFailed
         }
@@ -2176,6 +2183,7 @@ public struct CaveRun {
             vaults: []
         )
         var simulation = Simulation(seed: seed)
+        simulation.ambientField = .uniform(ThermalCellState.temperature(celsius: ambientCelsius))
         for position in sortedCells {
             try simulation.enqueue(SimulationCommand(tick: 1, position: position, material: nonEmpty[position]!))
         }
@@ -2469,6 +2477,8 @@ public struct CaveRun {
             chunkFlows: try SaveCodec.restorableChunkFlows(state.chunkFlows)
         )
         simulation.restoreDebris(state.debris)
+        simulation.ambientField = .uniform(state.sanctuary == nil
+            ? CaveBiomeRoster.ambientTemperature(forLevel: state.level) : sanctuaryAmbient)
         // Verify digest matches stored digest using the persisted-state digest (excludes rigid bodies).
         let codec = SaveCodec()
         let recomputedDigest = codec.computeV4Digest(

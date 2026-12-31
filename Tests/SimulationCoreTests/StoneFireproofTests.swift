@@ -19,7 +19,7 @@ final class StoneFireproofTests: XCTestCase {
         try snapshot.thermalState(at: CellPosition(x: x, y: y))
     }
 
-    /// Solid surrounded by burning fire for many ticks remains solid with zero thermal state.
+    /// Solid surrounded by burning fire for many ticks stays solid and does not catch fire.
     func testSolidSurroundedByFireDoesNotChar() throws {
         var simulation = Simulation(seed: 42)
         try place(.solid, 0, 0, in: &simulation)
@@ -39,15 +39,15 @@ final class StoneFireproofTests: XCTestCase {
         let snapshot = simulation.snapshot
         // Solid at origin should remain solid
         XCTAssertEqual(try cell(snapshot, 0, 0), .solid)
-        // Thermal state should be zero (no heat from fire charring attempts)
+        // Fire warms it by conduction only: no charring
         let t = try thermal(snapshot, 0, 0)
-        XCTAssertEqual(t.heat, 0)
+        XCTAssertLessThan(t.temperatureCelsius, 60, "rock takes at most 2 e a face and turn")
         XCTAssertEqual(t.fireElapsed, 0)
         XCTAssertEqual(t.burnElapsed, 0)
         XCTAssertFalse(t.isBurning)
     }
 
-    /// Solid surrounded by burning pitch for many ticks remains solid with zero thermal state.
+    /// Solid surrounded by burning pitch for many ticks stays solid and does not catch fire.
     func testSolidSurroundedByBurningPitchDoesNotChar() throws {
         var simulation = Simulation(seed: 123)
         try place(.solid, 0, 0, in: &simulation)
@@ -68,13 +68,13 @@ final class StoneFireproofTests: XCTestCase {
         let snapshot = simulation.snapshot
         XCTAssertEqual(try cell(snapshot, 0, 0), .solid)
         let t = try thermal(snapshot, 0, 0)
-        XCTAssertEqual(t.heat, 0)
+        XCTAssertLessThan(t.temperatureCelsius, 60, "rock takes at most 2 e a face and turn")
         XCTAssertEqual(t.fireElapsed, 0)
         XCTAssertEqual(t.burnElapsed, 0)
         XCTAssertFalse(t.isBurning)
     }
 
-    /// Solid surrounded by burning oil for many ticks remains solid with zero thermal state.
+    /// Solid surrounded by burning oil for many ticks stays solid and does not catch fire.
     func testSolidSurroundedByBurningOilDoesNotChar() throws {
         var simulation = Simulation(seed: 456)
         try place(.solid, 0, 0, in: &simulation)
@@ -94,7 +94,7 @@ final class StoneFireproofTests: XCTestCase {
         let snapshot = simulation.snapshot
         XCTAssertEqual(try cell(snapshot, 0, 0), .solid)
         let t = try thermal(snapshot, 0, 0)
-        XCTAssertEqual(t.heat, 0)
+        XCTAssertLessThan(t.temperatureCelsius, 60, "rock takes at most 2 e a face and turn")
         XCTAssertEqual(t.fireElapsed, 0)
         XCTAssertEqual(t.burnElapsed, 0)
         XCTAssertFalse(t.isBurning)
@@ -123,18 +123,22 @@ final class StoneFireproofTests: XCTestCase {
         // Original solid should remain solid (not charred to pitch)
         XCTAssertEqual(try cell(snapshot, 0, 0), .solid)
         XCTAssertEqual(try cell(snapshot, 1, 0), .lava)
-        // Thermal state of original solid should be zero
+        // The original solid is warmed by the lava, and only that
         let t = try thermal(snapshot, 0, 0)
-        XCTAssertEqual(t.heat, 0)
+        XCTAssertGreaterThan(t.temperature, 0)
         XCTAssertEqual(t.fireElapsed, 0)
         XCTAssertEqual(t.burnElapsed, 0)
         XCTAssertFalse(t.isBurning)
 
         // Cooled lava then hardens without charring the neighboring solid.
-        try simulation.setThermalState(ThermalCellState(heat: 1), at: CellPosition(x: 1, y: 0))
-        for _ in 0..<LavaBehavior.coolingInterval { try simulation.advance() }
+        try simulation.setThermalState(.lava(energyAboveHardening: 1), at: CellPosition(x: 1, y: 0))
+        for _ in 0..<4 { try simulation.advance() }
         XCTAssertEqual(try cell(simulation.snapshot, 1, 0), .solid)
         XCTAssertEqual(try cell(simulation.snapshot, 0, 0), .solid)
-        XCTAssertEqual(try thermal(simulation.snapshot, 0, 0), .zero)
+        let after = try thermal(simulation.snapshot, 0, 0)
+        XCTAssertGreaterThan(after.temperature, 0)
+        XCTAssertFalse(after.isBurning)
+        XCTAssertEqual(after.burnElapsed, 0)
+        XCTAssertEqual(after.fireElapsed, 0)
     }
 }

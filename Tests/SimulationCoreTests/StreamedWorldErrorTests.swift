@@ -186,7 +186,7 @@ final class StreamedWorldErrorTests: XCTestCase {
 
     func testMalformedContent_EmptyCellWithThermal() throws {
         var simulation = try gatedSimulation()
-        let content = malformed(thermal: ThermalCellState(heat: 1))
+        let content = malformed(thermal: ThermalCellState(temperature: 1))
         assertSimulationThrows(.malformedChunkContent(content.position), &simulation) {
             try $0.installResidentChunk(content, externallyModified: false)
         }

@@ -173,9 +173,9 @@ final class SteamLiquidInteractionTests: XCTestCase {
             }
             for y in 0..<50 { try sim.enqueue(SimulationCommand(tick: 1, position: .init(x: 0, y: y), material: .water)) }
             try sim.enqueue(SimulationCommand(tick: 1, position: .init(x: 0, y: -1), material: .steam))
-            // Apply tick 1, then give steam high heat for test
+            // Apply tick 1, then heat the steam so it lasts
             try sim.advance()
-            try sim.setThermalState(ThermalCellState(heat: 20000), at: .init(x: 0, y: -1))
+            try sim.setThermalState(ThermalCellState(temperature: 20_000), at: .init(x: 0, y: -1))
             for _ in 0..<799 { try sim.advance() }
             var result: [CellPosition: Material] = [:]
             for y in -1...55 {

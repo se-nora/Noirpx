@@ -32,9 +32,9 @@ final class ModifiedChunkStoreBoundTests: XCTestCase {
             + content.velocityYQ8.count * MemoryLayout<Int32>.stride
             + content.travelRemainderQ8.count * MemoryLayout<Int32>.stride
         XCTAssertEqual(ModifiedChunkStore.bytesPerStoredChunk, bufferBytes)
-        XCTAssertEqual(ModifiedChunkStore.bytesPerStoredChunk, 77_824)
-        XCTAssertEqual(ModifiedChunkStore.maximumPayloadBytes, 159_383_552)
-        XCTAssertLessThanOrEqual(ModifiedChunkStore.maximumPayloadBytes, 160 * 1_024 * 1_024)
+        XCTAssertEqual(ModifiedChunkStore.bytesPerStoredChunk, 86_016)
+        XCTAssertEqual(ModifiedChunkStore.maximumPayloadBytes, 176_160_768)
+        XCTAssertLessThanOrEqual(ModifiedChunkStore.maximumPayloadBytes, 168 * 1_024 * 1_024)
         XCTAssertEqual(ModifiedChunkStore().bound, ModifiedChunkStore.shippedBound)
     }
 

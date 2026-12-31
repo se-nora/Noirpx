@@ -110,13 +110,15 @@ final class DetachedTerrainSpikeOptionTests: XCTestCase {
 
     func testABurntOutNeckDetachesTheBoulder() throws {
         var simulation = world([(.sanctuaryWall, [cell(10, 20)]), (.solid, boulder)])
-        simulation.set(.wood, at: neck, thermal: ThermalCellState(heat: 200, isBurning: true, burnElapsed: 98))
+        simulation.set(.wood, at: neck, thermal: ThermalCellState(temperature: 8_000, isBurning: true, burnElapsed: 98))
         try assertDetachesWithNeck(simulation, expected: boulder)
     }
 
     func testAMeltedNeckDetachesTheBoulder() throws {
         var simulation = world([(.sanctuaryWall, [cell(10, 20)]), (.permafrost, [neck]), (.solid, boulder)])
-        try simulation.setThermalState(ThermalCellState(heat: 200), at: cell(10, 18))
+        // Hot enough to melt, too cool to boil. Heat through the rock below comes too
+        // slowly: the neck gives it off through its two open sides.
+        try simulation.setThermalState(ThermalCellState(temperature: 1_400), at: neck)
         try assertDetachesWithNeck(simulation, expected: boulder)
     }
 
@@ -213,10 +215,10 @@ final class DetachedTerrainSpikeOptionTests: XCTestCase {
     // MARK: - Heat
 
     /// A burning wood bar, and the rock cell it hangs from at its right end.
-    private func burningBar(heat: UInt16 = 200) -> Simulation {
+    private func burningBar(temperature: Int16 = 8_000) -> Simulation {
         var simulation = world([(.metal, block(x: -10...10, y: 0...0)), (.solid, [cell(3, 20)])])
         for position in block(x: 0...2, y: 20...20) {
-            simulation.set(.wood, at: position, thermal: ThermalCellState(heat: heat, isBurning: true, burnElapsed: 5))
+            simulation.set(.wood, at: position, thermal: ThermalCellState(temperature: temperature, isBurning: true, burnElapsed: 5))
         }
         return simulation
     }
@@ -252,8 +254,8 @@ final class DetachedTerrainSpikeOptionTests: XCTestCase {
     func testThePieceStateHashSeesHeat() throws {
         var hashes: [UInt64] = []
         var offsets: [Int] = []
-        for heat: UInt16 in [200, 200, 180] {
-            var session = session(burningBar(heat: heat), .fallsWhole, cuts: [cut(cell(3, 20))])
+        for temperature: Int16 in [8_000, 8_000, 7_200] {
+            var session = session(burningBar(temperature: temperature), .fallsWhole, cuts: [cut(cell(3, 20))])
             for _ in 0..<3 { _ = try session.step() }
             hashes.append(session.pieceStateHash)
             offsets.append(try XCTUnwrap(session.pieces.first).offsetY)

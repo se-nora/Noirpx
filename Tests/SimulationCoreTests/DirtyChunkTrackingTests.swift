@@ -214,12 +214,14 @@ final class DirtyChunkTrackingTests: XCTestCase {
     }
 
     /// Resting ice rewrites its own unchanged thermal state every tick in the
-    /// phased material pass; the rewrite does not publish the chunk.
+    /// phased material pass; the rewrite does not publish the chunk. The ice and
+    /// its floor are equally cold and exchange nothing with the ambient, because
+    /// an exchange changes the state and does publish.
     func testRestingIceIsNotPublished() throws {
         var sim = Simulation(seed: 42)
-        for x in 30...34 {
-            try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: x, y: 31), material: .solid))
-        }
+        sim.exchangesWithAmbient = false
+        let ice = MaterialBehavior.forMaterial(.ice).initialThermalState(ambient: 0)
+        for x in 30...34 { sim.set(.solid, at: CellPosition(x: x, y: 31), thermal: ice) }
         try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 32, y: 32), material: .ice))
         try sim.advance()
         _ = sim.takeDirtyChunks()

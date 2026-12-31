@@ -19,7 +19,8 @@ struct MaterialProperties: Sendable {
 
     /// Ignition and burnout of a flammable material.
     struct Combustion: Equatable, Sendable {
-        /// Heat at which the material starts burning.
+        /// Heat above 20 °C at which the material starts burning, in units of
+        /// `ContactHeat.unit` energy: 2.5 °C for a flammable cell.
         let ignitionThreshold: UInt16
         /// Burning turns before the material burns out.
         let burnoutAge: UInt16
@@ -81,20 +82,16 @@ struct MaterialProperties: Sendable {
     var blastFireChance: UInt8 = 0
     /// Percent chance a destroyed cell becomes steam when it does not become fire.
     var blastSteamChance: UInt8 = 0
-    /// Heat above which a neighboring heat source melts the material.
-    var meltPoint: UInt16? = nil
-    /// Declared; no stepper reads it.
-    var freezePoint: UInt16? = nil
-    /// Declared; no stepper reads it.
-    var boilPoint: UInt16? = nil
-    /// Heat below which the material condenses.
-    var condensationPoint: UInt16? = nil
     /// Declared; no stepper reads it.
     var solubility: UInt8 = 0
     /// Declared; no stepper reads it.
-    var conductivity: UInt8 = 0
-    /// Declared; no stepper reads it.
     var stainEffect: UInt8 = 0
+    /// Names the row in `thermal`.
+    var thermalKind = ThermalKind.ground
+
+    /// Heat storage, exchange rates, start temperature and phase edges, read by
+    /// `ThermalPhase`, the heat exchange pass and the contact reactions.
+    var thermal: ThermalProperties { thermalKind.properties }
 
     var isFlammable: Bool { combustion != nil }
 

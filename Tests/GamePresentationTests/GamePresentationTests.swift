@@ -404,7 +404,7 @@ final class GamePresentationTests: XCTestCase {
         try simulation.enqueue(.init(tick: 1, position: firePos, material: .fire))
         try simulation.enqueue(.init(tick: 1, position: pitchPos, material: .pitch))
         try simulation.advance()
-        try simulation.setThermalState(.init(heat: 100, isBurning: true), at: pitchPos)
+        try simulation.setThermalState(.init(temperature: 4000, isBurning: true), at: pitchPos)
         let character = FixtureCharacter(position: charPos)
         let frame = FixturePixels.rasterize(snapshot: simulation.snapshot, viewport: viewport, character: character)
         let fireX = firePos.x - viewport.center.x + viewport.columns / 2
@@ -618,8 +618,8 @@ final class GamePresentationTests: XCTestCase {
         try simBurning.enqueue(.init(tick: 1, position: pitchPos, material: .pitch))
         try simBurning.enqueue(.init(tick: 1, position: oilPos, material: .oil))
         try simBurning.advance(activeChunks: ChunkRegion(x: 1000...1000, y: 1000...1000))
-        try simBurning.setThermalState(.init(heat: 100, isBurning: true), at: pitchPos)
-        try simBurning.setThermalState(.init(heat: 100, isBurning: true), at: oilPos)
+        try simBurning.setThermalState(.init(temperature: 4000, isBurning: true), at: pitchPos)
+        try simBurning.setThermalState(.init(temperature: 4000, isBurning: true), at: oilPos)
 
         let burnFrame0 = FixturePixels.rasterize(snapshot: simBurning.snapshot, viewport: viewport, frame: 0)
         let burnFrame4 = FixturePixels.rasterize(snapshot: simBurning.snapshot, viewport: viewport, frame: 4)

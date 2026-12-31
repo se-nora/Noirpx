@@ -1,9 +1,8 @@
 import XCTest
 @testable import SimulationCore
 
-/// Literal per-tick pins of slime, ice, powder and steam scenes, captured at
-/// commit 443c809bf, whose production sources equal unmodified main. They pin
-/// what a cell's turn does (moves, heat counters, melting, freezing, motion,
+/// Literal per-tick pins of slime, ice, powder and steam scenes. They pin
+/// what a cell's turn does (moves, heat, melting, freezing, motion,
 /// dirty chunks and wake rects), so a change to how a turn allocates must leave
 /// them alone. A pin is re-recorded only when a rules or digest change moves the
 /// world; a failure prints the observed values in the form of the literals.
@@ -37,8 +36,9 @@ final class RestingMaterialDigestPinTests: XCTestCase {
                 if tick == 1 { try assertAfterSwap(simulation, workers: workers) }
                 for cell in Self.restingSteam {
                     XCTAssertEqual(simulation.material(at: cell), .steam, "\(workers) workers, tick \(tick)")
-                    XCTAssertEqual(try simulation.thermalState(at: cell).heat, 1000 - UInt16(tick),
-                                   "\(workers) workers, tick \(tick)")
+                    let temperature = try simulation.thermalState(at: cell).temperature
+                    XCTAssertTrue((1_280..<3_680).contains(temperature) || tick < 4,
+                                  "\(workers) workers, tick \(tick): \(temperature)")
                 }
             }
             assertPins(run.digests, Self.powderAndSteamDigests, "digest", workers: workers)
@@ -92,35 +92,6 @@ final class RestingMaterialDigestPinTests: XCTestCase {
         for material in sandLike + [.gunpowder, .slime, .ice, .steam] {
             assertCandidates(of: material, direction: 1, around: .solid, [])
         }
-    }
-
-    // MARK: Freeze order
-
-    /// Cold ice freezes the first visitable water cell, sides before corners,
-    /// and a turn that freezes nothing and does not move is a resting write.
-    func testIceFreezeOrderIsUnchanged() {
-        let source = CellPosition(x: -8, y: -64)
-        let order = [(0, -1), (-1, 0), (1, 0), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)]
-            .map { CellPosition(x: source.x + $0.0, y: source.y + $0.1) }
-        func turn(water: ArraySlice<CellPosition>, hidden: CellPosition? = nil) -> MaterialAction {
-            MaterialBehavior.forMaterial(.ice).resolve(
-                source: source, current: .ice, destinations: [], direction: 1, maximumY: 10,
-                canVisit: { $0 != hidden },
-                material: { water.contains($0) ? .water : .solid },
-                moved: .empty, secondary: [], thermal: { _ in .zero })
-        }
-
-        for first in order.indices {
-            let action = turn(water: order[first...])
-            XCTAssertEqual(action.writes.map(\.0), [order[first]], "water from offset \(first)")
-            XCTAssertEqual(action.thermalWrites.map(\.0), [order[first], source], "water from offset \(first)")
-            XCTAssertNil(action.restingThermalWrite)
-        }
-        XCTAssertEqual(turn(water: order[...], hidden: order[0]).writes.map(\.0), [order[1]])
-
-        let resting = turn(water: [])
-        XCTAssertTrue(resting.writes.isEmpty && resting.moved.isEmpty && resting.thermalWrites.isEmpty)
-        XCTAssertEqual(resting.restingThermalWrite?.0, source)
     }
 
     private func assertCandidates(of mover: Material, direction: Int, cellsAbove: Int = 0,
@@ -213,7 +184,7 @@ final class RestingMaterialDigestPinTests: XCTestCase {
     /// Cells placed directly, before the first tick.
     private struct Scene {
         private var fills: [(material: Material, x: ClosedRange<Int>, y: ClosedRange<Int>)] = []
-        private var heats: [(position: CellPosition, heat: UInt16)] = []
+        private var states: [(position: CellPosition, state: ThermalCellState)] = []
         private var motions: [(position: CellPosition, motion: MaterialMotionState)] = []
 
         /// An empty room with one-cell solid walls, floor and lid around it.
@@ -226,11 +197,11 @@ final class RestingMaterialDigestPinTests: XCTestCase {
             fills.append((material, x, y))
         }
 
-        mutating func cell(_ material: Material, x: Int, y: Int, heat: UInt16? = nil,
+        mutating func cell(_ material: Material, x: Int, y: Int, state: ThermalCellState? = nil,
                            motion: MaterialMotionState? = nil) {
             fill(material, x: x...x, y: y...y)
             let position = CellPosition(x: x, y: y)
-            if let heat { heats.append((position, heat)) }
+            if let state { states.append((position, state)) }
             if let motion { motions.append((position, motion)) }
         }
 
@@ -242,8 +213,8 @@ final class RestingMaterialDigestPinTests: XCTestCase {
                     }
                 }
             }
-            for entry in heats {
-                XCTAssertTrue(try simulation.setThermalState(ThermalCellState(heat: entry.heat), at: entry.position))
+            for entry in states {
+                XCTAssertTrue(try simulation.setThermalState(entry.state, at: entry.position))
             }
             for entry in motions {
                 simulation.setMotionState(entry.motion, at: entry.position)
@@ -252,9 +223,9 @@ final class RestingMaterialDigestPinTests: XCTestCase {
     }
 
     /// Freed slime (a drop through y = 0, a ledge across x = 0, a blob), a
-    /// saturated slime, ice falling through air into water and oil, ice melted by
-    /// lava and by a slime that warms up, ice freezing water across x = 64 and
-    /// around the origin, and filled cups of resting slime and ice.
+    /// slime in a corridor, ice falling through air into water and oil, ice
+    /// melted by lava, ice kept between two slimes, ice freezing water across
+    /// x = 64 and around the origin, and filled cups of resting slime and ice.
     private static func slimeAndIceScene() -> Scene {
         var scene = Scene()
         scene.room(x: -23...(-17), y: -11...10)
@@ -269,7 +240,7 @@ final class RestingMaterialDigestPinTests: XCTestCase {
         scene.fill(.slime, x: 19...21, y: 21...22)
 
         scene.room(x: 40...56, y: 21...21)
-        scene.cell(.slime, x: 48, y: 21, heat: .max - 1)
+        scene.cell(.slime, x: 48, y: 21)
 
         for (left, liquid) in [(33, Material.water), (46, .oil)] {
             scene.room(x: left...left + 4, y: 1...18)
@@ -282,13 +253,20 @@ final class RestingMaterialDigestPinTests: XCTestCase {
         scene.fill(.ice, x: -42...(-40), y: -20...(-20))
 
         scene.room(x: -52...(-50), y: -20...(-20))
-        scene.cell(.slime, x: -52, y: -20, heat: 30)
+        scene.cell(.slime, x: -52, y: -20)
         scene.cell(.ice, x: -51, y: -20)
         scene.cell(.slime, x: -50, y: -20)
 
         scene.room(x: 60...67, y: -3...2)
         scene.fill(.water, x: 60...67, y: -3...0)
         scene.fill(.ice, x: 64...64, y: -3...(-2))
+        // The water left of x = 64 is at 0 °C, its bottom cell 10 e short of freezing.
+        for x in 60...63 {
+            for y in -3...0 {
+                scene.cell(.water, x: x, y: y, state: ThermalCellState(
+                    temperature: -320, latentHeat: x == 63 && y == -3 ? -1_270 : 0))
+            }
+        }
 
         scene.room(x: -4...4, y: -5...2)
         scene.fill(.water, x: -4...4, y: -5...(-1))
@@ -317,11 +295,11 @@ final class RestingMaterialDigestPinTests: XCTestCase {
         private var corridorMoves: [Int] = []
         private var slimeCrossedBorder = false
         private var lavaMeltTick: Int?
-        private var slimeMeltTick: Int?
+        private var iceBesideSlimeMeltTick: Int?
         private var frozenAcrossBorder = false
         private var iceSankInWater = false
         private var iceSankInOil = false
-        private var corridorHeat: UInt16 = 0
+        private var corridorTemperature: Int16 = 0
 
         mutating func observe(_ simulation: Simulation, tick: Int) throws {
             func onlySlime(in room: (x: ClosedRange<Int>, y: ClosedRange<Int>)) throws -> CellPosition {
@@ -348,13 +326,13 @@ final class RestingMaterialDigestPinTests: XCTestCase {
             let corridor = try onlySlime(in: Self.corridor)
             if corridor != corridorCell { corridorMoves.append(tick) }
             corridorCell = corridor
-            corridorHeat = try simulation.thermalState(at: corridor).heat
+            corridorTemperature = try simulation.thermalState(at: corridor).temperature
 
             if lavaMeltTick == nil, simulation.material(at: CellPosition(x: -42, y: -20)) != .ice {
                 lavaMeltTick = tick
             }
-            if slimeMeltTick == nil, simulation.material(at: CellPosition(x: -51, y: -20)) == .water {
-                slimeMeltTick = tick
+            if iceBesideSlimeMeltTick == nil, simulation.material(at: CellPosition(x: -51, y: -20)) != .ice {
+                iceBesideSlimeMeltTick = tick
             }
             // Ice on the tub's floor cannot move, so ice left of x = 64 was water.
             if holds(.ice, x: 63...63, y: -3) { frozenAcrossBorder = true }
@@ -363,17 +341,15 @@ final class RestingMaterialDigestPinTests: XCTestCase {
         }
 
         func assertCovered(workers: Int) {
-            for (name, moves) in [("drop", dropMoves), ("ledge", ledgeMoves)] {
+            for (name, moves) in [("drop", dropMoves), ("ledge", ledgeMoves), ("corridor", corridorMoves)] {
                 XCTAssertGreaterThan(moves.count, 1, "\(workers) workers: the \(name) slime never moved")
                 XCTAssertTrue(zip(moves, moves.dropFirst()).allSatisfy { $1 - $0 >= 3 },
                               "\(workers) workers: the \(name) slime moved more than once in 3 turns: \(moves)")
             }
             XCTAssertTrue(slimeCrossedBorder, "\(workers) workers: no slime crossed y = 0")
-            XCTAssertEqual(corridorHeat, .max, "\(workers) workers")
-            XCTAssertTrue(zip(corridorMoves, corridorMoves.dropFirst()).contains { $1 - $0 == 1 },
-                          "\(workers) workers: the saturated slime did not move on consecutive turns")
+            XCTAssertEqual(corridorTemperature, 0, "\(workers) workers: slime counted its turns as heat")
             XCTAssertNotNil(lavaMeltTick, "\(workers) workers: lava melted no ice")
-            XCTAssertGreaterThan(slimeMeltTick ?? 0, 1, "\(workers) workers: warming slime melted no ice")
+            XCTAssertNil(iceBesideSlimeMeltTick, "\(workers) workers: slime's turns melted the ice beside it")
             XCTAssertTrue(frozenAcrossBorder, "\(workers) workers: no water froze across x = 64")
             XCTAssertTrue(iceSankInWater, "\(workers) workers: no ice sank through water")
             XCTAssertTrue(iceSankInOil, "\(workers) workers: no ice sank through oil")
@@ -415,7 +391,8 @@ final class RestingMaterialDigestPinTests: XCTestCase {
 
         scene.room(x: chimney.x, y: chimney.y)
         scene.fill(.steam, x: 63...65, y: -10...(-9))
-        scene.cell(.steam, x: 63, y: -10, heat: SteamBehavior.condensationThreshold + 5)
+        // 50 e short of condensing.
+        scene.cell(.steam, x: 63, y: -10, state: ThermalCellState(temperature: 1_280, latentHeat: -400))
         scene.room(x: 72...76, y: -10...0)
         scene.fill(.steam, x: 72...76, y: -10...(-10))
         scene.fill(.water, x: 72...76, y: -9...(-7))
@@ -424,9 +401,9 @@ final class RestingMaterialDigestPinTests: XCTestCase {
         for cell in restingSteam { scene.cell(.steam, x: cell.x, y: cell.y) }
 
         scene.room(x: 40...40, y: -24...(-12))
-        scene.cell(.gold, x: shaftGold.x, y: shaftGold.y, heat: 11,
+        scene.cell(.gold, x: shaftGold.x, y: shaftGold.y, state: ThermalCellState(temperature: 11),
                    motion: MaterialMotionState(velocityYQ8: -48, travelRemainderQ8: -16))
-        scene.cell(.water, x: shaftWater.x, y: shaftWater.y, heat: 7,
+        scene.cell(.water, x: shaftWater.x, y: shaftWater.y, state: ThermalCellState(temperature: 7),
                    motion: MaterialMotionState(velocityYQ8: -32))
         return scene
     }
@@ -434,9 +411,9 @@ final class RestingMaterialDigestPinTests: XCTestCase {
     private func assertBeforeSwap(_ simulation: Simulation, workers: Int) {
         XCTAssertEqual(simulation.material(at: Self.shaftGold), .gold, "\(workers) workers")
         XCTAssertEqual(simulation.material(at: Self.shaftWater), .water, "\(workers) workers")
-        XCTAssertEqual(try simulation.thermalState(at: Self.shaftGold), ThermalCellState(heat: 11),
+        XCTAssertEqual(try simulation.thermalState(at: Self.shaftGold), ThermalCellState(temperature: 11),
                        "\(workers) workers")
-        XCTAssertEqual(try simulation.thermalState(at: Self.shaftWater), ThermalCellState(heat: 7),
+        XCTAssertEqual(try simulation.thermalState(at: Self.shaftWater), ThermalCellState(temperature: 7),
                        "\(workers) workers")
         XCTAssertEqual(try simulation.motionState(at: Self.shaftGold),
                        MaterialMotionState(velocityYQ8: -48, travelRemainderQ8: -16), "\(workers) workers")
@@ -450,9 +427,9 @@ final class RestingMaterialDigestPinTests: XCTestCase {
     private func assertAfterSwap(_ simulation: Simulation, workers: Int) throws {
         XCTAssertEqual(simulation.material(at: Self.shaftGold), .water, "\(workers) workers")
         XCTAssertEqual(simulation.material(at: Self.shaftWater), .gold, "\(workers) workers")
-        XCTAssertEqual(try simulation.thermalState(at: Self.shaftGold), ThermalCellState(heat: 7),
+        XCTAssertEqual(try simulation.thermalState(at: Self.shaftGold), ThermalCellState(temperature: 7),
                        "\(workers) workers")
-        XCTAssertEqual(try simulation.thermalState(at: Self.shaftWater), ThermalCellState(heat: 11),
+        XCTAssertEqual(try simulation.thermalState(at: Self.shaftWater), ThermalCellState(temperature: 11),
                        "\(workers) workers")
         XCTAssertEqual(try simulation.motionState(at: Self.shaftGold),
                        MaterialMotionState(velocityYQ8: -160, travelRemainderQ8: -160), "\(workers) workers")
@@ -481,107 +458,107 @@ final class RestingMaterialDigestPinTests: XCTestCase {
     // MARK: Pins, one value per tick
 
     private static let slimeAndIceDigests: [UInt64] = [
-        11135848288797723133, 14398206356250820878, 3304565571799482077,
-        6481079541990021739, 14256251862180332500, 5171132161078288550,
-        12497150248480549433, 1424636660964264451, 8474631889670170006,
-        16176214008197493085, 13855100576554423180, 1805666535482786707,
-        14740102082334424338, 18136812835162504798, 8139595126784871859,
-        7170273027392096102, 4457218566690038453, 857170516208491614,
-        1091371969568442192, 5539306456171498480, 3878414532544017698,
-        15677412412137327897, 824197992439846184, 2508461539441549065,
-        12208502220416948081, 2406997982613162548, 14660430281868104863,
-        959995684071804096, 16040359268938264944, 2171113458317863168,
-        5336324471827196063, 3459388184712244959, 13350026381370897056,
-        7117102813434462199, 6418033814561755496, 15096370660754942788,
-        16399010019875738783, 2139421946519058334, 10574903189368045767,
-        17367264443376854823, 2983199341475251073, 11209416567672447334,
-        364124700783180913, 17519946740044680536, 18056812311720657266,
-        11940889519002577416, 5325752194026294496, 14265305859192620929,
-        7397931035499266125, 581376519767606488, 11757050238274021005,
-        12817737766738968188, 12464509625963221023, 11367447740943086709,
-        3439018142057226324, 10978648427854435963, 21656315764072073,
-        16421545785540774297, 14212429646604890017, 10284581996590849995,
-        7008329663236498181, 10667252098587437899, 16807397420622804734,
-        7936331893175457618, 5458221154207836470, 14549223472810803139,
-        2935291757026069425, 14512540174521209408, 1694484924016507820,
-        17967322280404354616, 254425535264267506, 3554823075956865053,
+        3887111018415111288, 9758769269082732171, 10655567493392034316,
+        13905599743638016175, 11150307699420461903, 15994883182587268532,
+        14464279120264130549, 14647971332772837804, 8704577899748278333,
+        17568546665696769163, 3199835040130838311, 2013065837157988750,
+        10851714959494492709, 2417226948255880944, 2699597766717590160,
+        11272544362009356057, 4942714713430550253, 15369010047156971501,
+        8397843593717520687, 4343537037997975731, 14985047619992639277,
+        3124526433829809442, 16214250778686139942, 9505408820089383895,
+        866634036888964650, 5884489291742407431, 16421597263307976831,
+        16278472536612645068, 12383173397394138532, 3738707644529427667,
+        644606339080736882, 12425351634941727478, 13291931292707172356,
+        14732044941825991046, 7651336654939696486, 847463968310122520,
+        16646497281676735395, 11017622014227881003, 2594097754732162313,
+        12516905365526139629, 8229934542437343951, 2432062088518478057,
+        5761503434493636441, 3130371556805480359, 18268440781794764709,
+        7773062319509459305, 8557917832842058484, 4396044093471352304,
+        13408094504289484550, 5693158279251341260, 1232378016014449526,
+        11420700443737529848, 16319968101223150604, 6825064480783450439,
+        2779343774816007799, 7300313733249539637, 1400144808988972679,
+        17294876989803170814, 13295656522847132294, 18393671180333989215,
+        3679231963278413375, 12889988110318236274, 10130454418527674316,
+        14893020234590428328, 1714260431204534479, 16338653430964071690,
+        17248700853675561141, 14964838485896569753, 7698367978030014552,
+        5082482232709774784, 5071845504207062183, 3171289708940154112,
     ]
     private static let slimeAndIceWakeHashes: [UInt64] = [
-        16999398217893495858, 13422046462699177533, 13422046462699177533,
-        16999398217893495858, 13422046462699177533, 16999398217893495858,
-        13422046462699177533, 16999398217893495858, 13422046462699177533,
-        2444548813333490040, 16999398217893495858, 16663111620904107091,
-        12771216951754561293, 12771216951754561293, 12771216951754561293,
-        12771216951754561293, 12771216951754561293, 12771216951754561293,
-        12771216951754561293, 12771216951754561293, 12771216951754561293,
-        12771216951754561293, 12771216951754561293, 12771216951754561293,
-        12771216951754561293, 12771216951754561293, 12771216951754561293,
-        12771216951754561293, 12771216951754561293, 12771216951754561293,
-        12771216951754561293, 12771216951754561293, 12771216951754561293,
-        6230552304318700729, 6230552304318700729, 14773213926530037414,
-        14773213926530037414, 14773213926530037414, 14773213926530037414,
-        14773213926530037414, 14773213926530037414, 14773213926530037414,
-        14773213926530037414, 14773213926530037414, 14773213926530037414,
-        14773213926530037414, 14773213926530037414, 14773213926530037414,
-        14773213926530037414, 14773213926530037414, 14773213926530037414,
-        14773213926530037414, 14773213926530037414, 14773213926530037414,
-        14773213926530037414, 14773213926530037414, 14773213926530037414,
-        14773213926530037414, 14773213926530037414, 14773213926530037414,
-        14773213926530037414, 14773213926530037414, 14773213926530037414,
-        14773213926530037414, 14773213926530037414, 14773213926530037414,
-        14773213926530037414, 14773213926530037414, 14773213926530037414,
-        14773213926530037414, 14773213926530037414, 14773213926530037414,
+        17796390996829627784, 12795239102187262641, 4705437703737529921,
+        17796390996829627784, 17796390996829627784, 4705437703737529921,
+        4705437703737529921, 17796390996829627784, 17796390996829627784,
+        12795239102187262641, 4705437703737529921, 17796390996829627784,
+        17796390996829627784, 12795239102187262641, 4705437703737529921,
+        17796390996829627784, 17796390996829627784, 12795239102187262641,
+        4705437703737529921, 17796390996829627784, 17796390996829627784,
+        12795239102187262641, 4705437703737529921, 17796390996829627784,
+        17796390996829627784, 12795239102187262641, 4705437703737529921,
+        17796390996829627784, 17796390996829627784, 12795239102187262641,
+        4705437703737529921, 17796390996829627784, 17796390996829627784,
+        12795239102187262641, 4705437703737529921, 17796390996829627784,
+        17796390996829627784, 12795239102187262641, 4705437703737529921,
+        17796390996829627784, 17796390996829627784, 12795239102187262641,
+        4705437703737529921, 17796390996829627784, 17796390996829627784,
+        12795239102187262641, 4705437703737529921, 17796390996829627784,
+        17796390996829627784, 12795239102187262641, 4705437703737529921,
+        17796390996829627784, 17796390996829627784, 12795239102187262641,
+        4705437703737529921, 17796390996829627784, 17796390996829627784,
+        12795239102187262641, 4705437703737529921, 17796390996829627784,
+        17796390996829627784, 12795239102187262641, 4705437703737529921,
+        17796390996829627784, 17796390996829627784, 12795239102187262641,
+        4705437703737529921, 17796390996829627784, 17796390996829627784,
+        12795239102187262641, 4705437703737529921, 17796390996829627784,
     ]
     private static let powderAndSteamDigests: [UInt64] = [
-        1572318529956175712, 5722294027994926410, 14885075679058584254,
-        10000457625777556432, 13552293855279696348, 15441585962380026548,
-        9595074427952971853, 7498047912387798006, 7073175847626957201,
-        15245706933058809947, 9239574915096944668, 1300838092330779780,
-        7608125252839771145, 194653276973864950, 9103484884831130966,
-        6118363112005416882, 16463652112801988472, 6134180366119447921,
-        11173768723082667876, 2218617649213459217, 6062167338798101024,
-        16790090288731651703, 13633071570522260714, 11155017905108791627,
-        9809450948111407241, 4957548418249207765, 8264359238979640061,
-        3597516245910644232, 9200982641716392863, 189238473062640654,
-        17465843430528709720, 853389996755170956, 637750803084616342,
-        3616270677894010987, 2646841079023020107, 18286167492351642620,
-        18348004688919881898, 1416520181767917936, 7546632938801517368,
-        13749766604269929861, 13027896116049200532, 17369885160089988530,
-        12524767755505203987, 14221114468914253774, 5061230247127593776,
-        17225407763334020468, 3871056027703886915, 12968174251143959096,
-        6894587845805286636, 1721170352179187366, 4424307076708633709,
-        5198176346218992130, 9381081959250525775, 916843629807613627,
-        16893134639803731852, 5686085861559955239, 15783850836038055954,
-        1578389367251598275, 3721788509359664560, 290441888227789824,
-        4466138055051681222, 13453732506857633713, 17681331221144935924,
-        534822352611750596, 13845653552975212366, 12537363207087915095,
-        9514653472994927432, 10968116547620241234, 7096369940374462283,
-        15723167913376191520, 4703164798925851691, 7586192086939443754,
+        14060318390859978794, 1255830886130215936, 4499426769197335157,
+        13554498960124673116, 6904314311295775884, 5959414063097145240,
+        12194507097777352666, 14400245710671749973, 2599284910118211545,
+        9714118089400692035, 14493195790180148275, 7101341960071172402,
+        14108225142764211278, 9773640405635306007, 838027793369339089,
+        2364956588946088401, 2881711058385000118, 4720883055881273567,
+        18397961044969408167, 10256471172711618277, 8598905966777604047,
+        9021078270690157490, 7036912292352275418, 10402894638652116952,
+        12752377207774974975, 11575159886720065387, 7818709551593414138,
+        12897608895455701015, 15159182836264798291, 13594118376492778429,
+        17947230885108382926, 11760294400024853854, 2770690577569683790,
+        12453061001769042565, 12239265273189606331, 7169123142244694771,
+        11643037741201745411, 6484461274057030715, 12369175250542726522,
+        3851738380202430421, 4005494241431751116, 9579193018211839553,
+        17381714891528330780, 8662587102181298297, 2260446368122119084,
+        1446512611606382966, 1667213566198175857, 18108168988618253529,
+        5557851686033103604, 2495498373434369571, 14940343041303621886,
+        1186492707307737458, 16357835441993449271, 5202869226820880111,
+        16223904150953261916, 13234033661971675315, 16391349383542719510,
+        14500110073707088161, 16469490808300899640, 3816311608410783734,
+        11932426592313201383, 3937357570942238502, 8684113585374237365,
+        9061416688645814689, 4860406199767760956, 749795531952776407,
+        10291683756705259490, 14434664963655552219, 15367588029686220657,
+        4080038024130000264, 14684235928961533026, 7333318977904355967,
     ]
     private static let powderAndSteamWakeHashes: [UInt64] = [
         14989228154979603104, 14989228154979603104, 14989228154979603104,
         14989228154979603104, 14989228154979603104, 5148396028698104112,
         6682415037851917468, 9748475203224963891, 9748475203224963891,
         9748475203224963891, 9748475203224963891, 9748475203224963891,
-        9748475203224963891, 9748475203224963891, 9748475203224963891,
-        9748475203224963891, 3529256782221035882, 3529256782221035882,
-        3529256782221035882, 3529256782221035882, 3529256782221035882,
-        3529256782221035882, 9748475203224963891, 5778483282496328329,
-        5778483282496328329, 5778483282496328329, 5778483282496328329,
-        16384435165799208960, 16384435165799208960, 16384435165799208960,
-        16384435165799208960, 16384435165799208960, 16384435165799208960,
-        16384435165799208960, 16384435165799208960, 16384435165799208960,
-        16384435165799208960, 16384435165799208960, 16384435165799208960,
+        9748475203224963891, 18273014061119506718, 9748475203224963891,
+        5778483282496328329, 8389653581939007590, 15737610931184253183,
+        3529256782221035882, 8389653581939007590, 8389653581939007590,
+        8389653581939007590, 3529256782221035882, 8389653581939007590,
+        8389653581939007590, 8389653581939007590, 3529256782221035882,
+        9951385846445829599, 9951385846445829599, 9951385846445829599,
+        9951385846445829599, 9951385846445829599, 9951385846445829599,
+        6365759489400955582, 17801270419667628144, 16384435165799208960,
+        16384435165799208960, 16384435165799208960, 17801270419667628144,
         17801270419667628144, 17801270419667628144, 16384435165799208960,
+        17801270419667628144, 16384435165799208960, 16384435165799208960,
+        16384435165799208960, 17801270419667628144, 16384435165799208960,
+        16384435165799208960, 10932550514933286453, 17801270419667628144,
         16384435165799208960, 16384435165799208960, 16384435165799208960,
-        16384435165799208960, 16384435165799208960, 16384435165799208960,
-        16384435165799208960, 16384435165799208960, 16384435165799208960,
-        16384435165799208960, 16384435165799208960, 16384435165799208960,
-        16384435165799208960, 16384435165799208960, 16384435165799208960,
+        17801270419667628144, 16384435165799208960, 16384435165799208960,
         17801270419667628144, 17801270419667628144, 17801270419667628144,
         17801270419667628144, 17801270419667628144, 17801270419667628144,
         17801270419667628144, 17801270419667628144, 17801270419667628144,
         9951385846445829599, 9951385846445829599, 9951385846445829599,
-        9951385846445829599, 9951385846445829599, 9951385846445829599,
+        6365759489400955582, 9951385846445829599, 9951385846445829599,
     ]
 }

@@ -50,7 +50,7 @@ final class SandboxShowcaseTests: XCTestCase {
             if steamTick == nil, materialCounts(snapshot)[.steam, default: 0] > 0 { steamTick = runner.tick }
             assertPlayerUnharmed(runner)
         }
-        // Steam is first seen at tick 36 and the last lava hardens at tick 285.
+        // Steam is first seen at tick 36 and the last lava hardens at tick 331.
         XCTAssertLessThanOrEqual(try XCTUnwrap(steamTick, "water boiled into steam"), 40)
         let final = materialCounts(runner.run.simulation.snapshot)
         XCTAssertEqual(final[.lava, default: 0], 0, "all the lava hardened")
@@ -58,7 +58,7 @@ final class SandboxShowcaseTests: XCTestCase {
         let stone = final[.solid, default: 0] - initialSolid
         XCTAssertGreaterThan(stone, 0, "lava hardened to stone")
         // A fresh lava cell boils up to ten water cells before it hardens;
-        // measured: peak deficit 133 basin cells for 9 stone cells.
+        // measured: peak deficit 135 basin cells for 9 stone cells.
         XCTAssertGreaterThanOrEqual(peakDeficit, 10 * stone, "peak basin deficit \(peakDeficit), stone \(stone)")
     }
 
@@ -141,10 +141,14 @@ final class SandboxShowcaseTests: XCTestCase {
         let basin = Set(cells(x: 44...83, y: 11...22))
         let lava = try world.filter { try final.material(at: $0) == .lava }
         XCTAssertGreaterThan(lava.count, 0, "lava still molten at the end")
-        let heatFloor = UInt16(30000 - scenario.durationTicks / 4 - 1)
+        // A heat turn, every fourth tick, takes at most 1 energy unit to the
+        // ambient and 2 through each of the four faces; a temperature step of
+        // lava is 4 units.
+        let temperatureFloor = 17_280 - (scenario.durationTicks / 4 + 1) * 9 / 4 - 1
         for cell in lava {
             XCTAssertTrue(basin.contains(cell), "lava at \(cell) outside the basin")
-            XCTAssertGreaterThanOrEqual(try final.thermalState(at: cell).heat, heatFloor, "lava at \(cell) cooled")
+            XCTAssertGreaterThanOrEqual(Int(try final.thermalState(at: cell).temperature), temperatureFloor,
+                                        "lava at \(cell) cooled")
         }
         XCTAssertEqual(materialCounts(final)[.solid, default: 0], initialSolid, "no lava hardened")
     }

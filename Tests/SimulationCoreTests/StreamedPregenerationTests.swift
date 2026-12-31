@@ -294,9 +294,9 @@ final class StreamedPregenerationTests: XCTestCase {
                                   cells: [Material](repeating: .empty, count: SimulationGrid.cellCount))
         let bytesPerCell = Self.elementStride(chunk.cellsBuffer) + Self.elementStride(chunk.thermalBuffer)
             + Self.elementStride(chunk.velocityBuffer) + Self.elementStride(chunk.travelRemainderBuffer)
-        XCTAssertEqual(bytesPerCell, 19)
-        XCTAssertEqual(bytesPerCell * SimulationGrid.cellCount, 77_824)
-        XCTAssertEqual(bytesPerCell * SimulationGrid.cellCount * StreamedWorld.maxPregeneratedChunks, 4_980_736)
+        XCTAssertEqual(bytesPerCell, 21)
+        XCTAssertEqual(bytesPerCell * SimulationGrid.cellCount, 86_016)
+        XCTAssertEqual(bytesPerCell * SimulationGrid.cellCount * StreamedWorld.maxPregeneratedChunks, 5_505_024)
     }
 
     // MARK: Helpers

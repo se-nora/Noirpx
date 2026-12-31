@@ -83,6 +83,10 @@ let maxThrowImpulseY: Int32 = 1_024
 /// salts, does not consume the seeded nextRandom() stream).
 let materialThrowSalt: UInt64 = 0x73706c6173685f31
 
+/// How far a thrown cell's temperature may be from the state its material
+/// starts in: 20 °C. It lands in that start state, so a warmer cell stays put.
+let maximumThrowTemperatureOffset = 20 * 16
+
 /// Row pieces (`DebrisSurfaceSearch`) the waiting searches that find a resting
 /// cell may enter per tick. Once reached, no further search starts in that
 /// tick; a started one always finishes.

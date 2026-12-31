@@ -569,10 +569,11 @@ final class CaveStructureTemplateTests: XCTestCase {
     }
 
     /// Structure rooms came with digest version 22 and debris that lives until
-    /// it is deposited with 23; digests and saves share the version.
-    func testDigestVersionIs23() {
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 23)
-        XCTAssertEqual(SaveCodec.digestVersion, 23)
+    /// it is deposited with 23, the temperature, latent heat and turn count of
+    /// each cell with 24; digests and saves share the version.
+    func testDigestVersionIs24() {
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 24)
+        XCTAssertEqual(SaveCodec.digestVersion, 24)
     }
 
     /// The default config names no structure kind, so a world generated from

@@ -10,15 +10,15 @@ final class OilTests: XCTestCase {
         let source = p(0, 2), destination = p(0, 1)
         try s.enqueue(SimulationCommand(tick: 1, position: source, material: .oil))
         try s.advance(activeChunks: frozen)
-        try s.setThermalState(.init(heat: 21), at: source)
+        try s.setThermalState(.init(ignitionUnits: 21), at: source)
         let old = s.snapshot
         try s.advance()
         XCTAssertEqual(try s.snapshot.material(at: source), .empty)
         XCTAssertEqual(try s.snapshot.material(at: destination), .oil)
         XCTAssertEqual(try s.snapshot.material(at: p(0)), .empty)
         XCTAssertEqual(try s.snapshot.thermalState(at: source), .zero)
-        XCTAssertEqual(try s.snapshot.thermalState(at: destination).heat, 20)
-        XCTAssertEqual(try old.thermalState(at: source).heat, 21)
+        XCTAssertEqual(try s.snapshot.thermalState(at: destination).ignitionUnits, 20)
+        XCTAssertEqual(try old.thermalState(at: source).ignitionUnits, 21)
         XCTAssertNotEqual(old.digest, s.snapshot.digest)
     }
 
@@ -26,7 +26,7 @@ final class OilTests: XCTestCase {
         var s = Simulation(seed: 0)
         try s.enqueue(.init(tick: 1, position: p(0, 3), material: .oil))
         try s.advance(activeChunks: frozen)
-        try s.setThermalState(.init(heat: 80, isBurning: true, burnElapsed: 45), at: p(0, 3))
+        try s.setThermalState(.init(ignitionUnits: 80, isBurning: true, burnElapsed: 45), at: p(0, 3))
         try s.advance()
         XCTAssertEqual(try s.snapshot.thermalState(at: p(0, 2)).burnElapsed, 46)
         try s.advance()
@@ -42,12 +42,12 @@ final class OilTests: XCTestCase {
             try s.enqueue(SimulationCommand(tick: 1, position: position, material: m))
         }
         try s.advance(activeChunks: frozen)
-        let lastTurn = ThermalCellState(heat: 80, isBurning: true, burnElapsed: 47)
+        let lastTurn = ThermalCellState(ignitionUnits: 80, isBurning: true, burnElapsed: 47)
         try s.setThermalState(lastTurn, at: p(0))
         try s.advance()
         XCTAssertEqual(try s.snapshot.material(at: p(0)), .empty)
         XCTAssertEqual(try s.snapshot.material(at: p(0, -1)), .empty)
-        XCTAssertEqual(try s.snapshot.thermalState(at: p(1)).heat, 40)
+        XCTAssertEqual(try s.snapshot.thermalState(at: p(1)).ignitionUnits, 40)
     }
 
     func testBurningOilSpreadsToOnlyOneNeighborBeforeMoving() throws {
@@ -56,17 +56,17 @@ final class OilTests: XCTestCase {
             try s.enqueue(.init(tick: 1, position: position, material: m))
         }
         try s.advance(activeChunks: frozen)
-        try s.setThermalState(.init(heat: 80, isBurning: true), at: p(0, 1))
+        try s.setThermalState(.init(ignitionUnits: 80, isBurning: true), at: p(0, 1))
         try s.advance()
         XCTAssertEqual(try s.snapshot.thermalState(at: p(0)).burnElapsed, 1)
-        XCTAssertEqual(try s.snapshot.thermalState(at: p(-1, 1)).heat, 0)
+        XCTAssertEqual(try s.snapshot.thermalState(at: p(-1, 1)).ignitionUnits, 0)
         // Restore the source alongside its neighbors to test the second processed turn.
         try s.enqueue(.init(tick: 3, position: p(0), material: .empty))
         try s.enqueue(.init(tick: 3, position: p(0, 1), material: .oil))
         try s.advance(activeChunks: frozen)
-        try s.setThermalState(.init(heat: 80, isBurning: true, burnElapsed: 1), at: p(0, 1))
+        try s.setThermalState(.init(ignitionUnits: 80, isBurning: true, burnElapsed: 1), at: p(0, 1))
         try s.advance()
-        let heats = try [p(-1, 1), p(1, 1)].map { try s.snapshot.thermalState(at: $0).heat }
+        let heats = try [p(-1, 1), p(1, 1)].map { try s.snapshot.thermalState(at: $0).ignitionUnits }
         XCTAssertEqual(heats.sorted(), [0, 40])
         XCTAssertEqual(try s.snapshot.thermalState(at: p(0)).burnElapsed, 2)
     }
@@ -86,11 +86,11 @@ final class OilTests: XCTestCase {
                 try s.advance()
                 let oil = try s.snapshot.thermalState(at: p(0))
                 let pitch = try s.snapshot.thermalState(at: p(1))
-                if tick == 2 { XCTAssertEqual(oil.heat, 40); XCTAssertFalse(oil.isBurning) }
-                if tick == 3 { XCTAssertEqual(oil.heat, 79); XCTAssertFalse(oil.isBurning) }
-                if tick == 4 { XCTAssertEqual(oil.heat, 118); XCTAssertTrue(oil.isBurning); XCTAssertEqual(oil.burnElapsed, 0) }
-                if tick == 5 { XCTAssertEqual(oil.burnElapsed, 1); XCTAssertEqual(pitch.heat, 0) }
-                if tick == 6 { XCTAssertEqual(pitch.heat, 40) }
+                if tick == 2 { XCTAssertEqual(oil.ignitionUnits, 40); XCTAssertFalse(oil.isBurning) }
+                if tick == 3 { XCTAssertEqual(oil.ignitionUnits, 79); XCTAssertFalse(oil.isBurning) }
+                if tick == 4 { XCTAssertEqual(oil.ignitionUnits, 118); XCTAssertTrue(oil.isBurning); XCTAssertEqual(oil.burnElapsed, 0) }
+                if tick == 5 { XCTAssertEqual(oil.burnElapsed, 1); XCTAssertEqual(pitch.ignitionUnits, 0) }
+                if tick == 6 { XCTAssertEqual(pitch.ignitionUnits, 40) }
                 if tick == 8 { XCTAssertTrue(pitch.isBurning); XCTAssertEqual(pitch.burnElapsed, 0) }
                 digests.append(s.snapshot.digest)
             }
@@ -108,21 +108,21 @@ final class OilTests: XCTestCase {
                 try s.enqueue(.init(tick: 1, position: position, material: material))
             }
             try s.advance(activeChunks: frozen)
-            try s.setThermalState(.init(heat: 100, isBurning: true, burnElapsed: 1), at: p(0))
+            try s.setThermalState(.init(ignitionUnits: 100, isBurning: true, burnElapsed: 1), at: p(0))
             try s.advance()
             if withWater {
                 // Oil + water creates steam at water position
                 XCTAssertEqual(try s.snapshot.material(at: p(1, 1)), .steam)
-                // Oil is extinguished (thermal zero, burnElapsed preserved)
+                // Oil is extinguished: it keeps its own heat, none here, and burnElapsed
                 let oilThermal = try s.snapshot.thermalState(at: p(1))
-                XCTAssertEqual(oilThermal.heat, 0)
+                XCTAssertEqual(oilThermal.ignitionUnits, 0)
                 XCTAssertFalse(oilThermal.isBurning)
                 // burnElapsed preserved (was 0 when ignited, now preserved as 0)
                 XCTAssertEqual(oilThermal.burnElapsed, 0)
-                // Steam has heat 200
-                XCTAssertEqual(try s.snapshot.thermalState(at: p(1, 1)).heat, 200)
+                // The steam starts at 100 °C
+                XCTAssertTrue(try s.snapshot.thermalState(at: p(1, 1)).isFreshlyBoiledSteam)
             } else {
-                XCTAssertEqual(try s.snapshot.thermalState(at: p(1)).heat, 40)
+                XCTAssertEqual(try s.snapshot.thermalState(at: p(1)).ignitionUnits, 40)
                 try s.advance()
                 XCTAssertTrue(try s.snapshot.thermalState(at: p(1)).isBurning)
             }
@@ -135,21 +135,21 @@ final class OilTests: XCTestCase {
             try s.enqueue(.init(tick: 1, position: position, material: m))
         }
         try s.advance(activeChunks: frozen)
-        try s.setThermalState(.init(heat: 80, isBurning: true), at: p(0))
+        try s.setThermalState(.init(ignitionUnits: 80, isBurning: true), at: p(0))
         try s.advance()
         // Oil + water creates steam at water position
         XCTAssertEqual(try s.snapshot.material(at: p(0, 1)), .steam)
-        // Oil is extinguished (thermal zero, burnElapsed preserved)
+        // Oil goes out and keeps the 190 e of its 3200 that the water did not cost
         let oilThermal = try s.snapshot.thermalState(at: p(0))
-        XCTAssertEqual(oilThermal.heat, 0)
+        XCTAssertEqual(oilThermal.temperature, 190, accuracy: 8)
         XCTAssertFalse(oilThermal.isBurning)
         XCTAssertEqual(try s.snapshot.material(at: p(0)), .oil)
-        // Steam has heat 200
-        XCTAssertEqual(try s.snapshot.thermalState(at: p(0, 1)).heat, 200)
+        // The steam starts at 100 °C
+        XCTAssertTrue(try s.snapshot.thermalState(at: p(0, 1)).isFreshlyBoiledSteam)
         try s.advance()
-        // Oil flows down (it's a liquid), steam cools/condenses
+        // Oil flows down with its heat and cools by one unit on its turn
         XCTAssertEqual(try s.snapshot.material(at: p(0, -1)), .oil)
-        XCTAssertEqual(try s.snapshot.thermalState(at: p(0, -1)), .zero)
+        XCTAssertEqual(try s.snapshot.thermalState(at: p(0, -1)).temperature, 150, accuracy: 8)
 
         let behavior = MaterialBehavior.forMaterial(.oil)
         let action = behavior.resolve(source: p(0), current: .oil, destinations: [],
@@ -216,6 +216,6 @@ final class OilTests: XCTestCase {
         for _ in 0..<4 { try s.advance(activeChunks: .init(x: 0...0, y: -1...0)) }
         XCTAssertEqual(try s.snapshot.thermalState(at: p(64)), .zero)
         try s.advance()
-        XCTAssertEqual(try s.snapshot.thermalState(at: p(64)).heat, 40)
+        XCTAssertEqual(try s.snapshot.thermalState(at: p(64)).ignitionUnits, 40)
     }
 }

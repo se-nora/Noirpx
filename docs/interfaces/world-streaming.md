@@ -38,10 +38,10 @@ fixed-point smoothstep and integer interpolation, so a cell is identical on
 every platform and build, and any rectangle equals the union of its cells.
 `material(at:)` is the per-cell reference; `materials(in:)` evaluates a
 rectangle with shared lattice values and is bit-equal to it;
-`simulationChunkContent(at:)` returns one 64 × 64 chunk with each material's
-initial thermal state and zero motion.
+`simulationChunkContent(at:)` returns one 64 × 64 chunk with each cell in its
+start state at the ambient temperature of its tile and zero motion.
 
-`StreamedWorldGenerator.terrainVersion` (5) names the terrain this output
+`StreamedWorldGenerator.terrainVersion` (6) names the terrain this output
 belongs to. `StreamedWorldGeneratorFingerprintTests` pins an FNV-1a
 fingerprint over every plane (materials, thermal states, velocities,
 remainders) of eight sampled chunks for two seeds next to it: any change to
@@ -114,7 +114,9 @@ from 63 rows below it, rising at most 3 per row in between. A cell with a
 weight from 1 to 255 is mixed. Only pocket ownership (and the creature roster, see
 [Creatures](#creatures)) mixes; the cavern threshold, carved paths and rooms
 follow the hard band, and the ambient background and light stay hard at the
-boundary. A mixed cell's owner noise `n` (0...65,535; salt 26, lattice
+boundary. The ambient temperature is hard too, in steps of a tile: a tile of
+32 x 32 cells has the temperature of the band its centre cell lies in
+(see [Heat](materials-reactions.md#heat)). A mixed cell's owner noise `n` (0...65,535; salt 26, lattice
 128 × 64) against T = weight × 256 and S = `ownerSeamWidth` = 2,048 picks its
 owner: the deeper band below T - S, the shallower band at or above T + S,
 rock in between (the owner seam). The deeper band's share of the zone's pockets
@@ -593,8 +595,8 @@ caller can change `visible` and `priorities` independently of movement.
 counted together; requests past the first 64 are cut, and a full cache stops
 the workers. A cached chunk that leaves the request list is dropped, and a
 worker result that is no longer requested is discarded. One chunk is 4,096
-cells of 19 bytes (material 1, thermal state 10, velocity 4, travel remainder
-4), 77,824 bytes, so the cache holds at most 4,980,736 bytes (4.75 MiB) of
+cells of 21 bytes (material 1, thermal state 12, velocity 4, travel remainder
+4), 86,016 bytes, so the cache holds at most 5,505,024 bytes (5.25 MiB) of
 chunk content, plus up to 2 chunks in flight and each chunk's plan of at most
 2 spawns. This is outside the residency ceilings.
 
@@ -930,11 +932,11 @@ on each other count of `phasedReplayWorkerCounts` (2 and 4) in one process,
 each with a fresh camera, requires equal final state digest, vitals,
 character, resident set and store, and pins the state digest
 (`GoldenDigests`: `StreamedRunReplayTests/testTwoRunsMatchFinalState` =
-`0x900c0a471cdf41dd`; state
+`0xa02aae923daed952`; state
 digest (snapshot, health, outcome, used sanctuaries, creature population,
-debris), terrain version 5,
+debris), terrain version 6,
 load/keep gaps 4/5, priority cap 8, simulated radius 4, phased schedule, workers-independent,
-digest v23, 427 × 427 view focus clamp through `StreamedRunCamera`);
+digest v24, 427 × 427 view focus clamp through `StreamedRunCamera`);
 `scripts/replay-gate.sh` cross-checks it as a fifth absolute entry.
 
 **Verification status.** Tests cover the core (`StreamedRun`, the replay
@@ -981,8 +983,8 @@ lost. Both are accepted inconsistencies of a big world.
 first; a chunk that returns and is evicted again counts as new) and holds at
 most `bound` chunks, `ModifiedChunkStore.shippedBound` = 2,048 in every
 shipped world. A stored chunk's buffers take `bytesPerStoredChunk` = 4,096 ×
-(1 material + 10 thermal + 4 velocity + 4 remainder bytes) = 77,824 bytes, so a
-full store holds `maximumPayloadBytes` = 159,383,552 bytes (152 MiB) of cell
+(1 material + 12 thermal + 4 velocity + 4 remainder bytes) = 86,016 bytes, so a
+full store holds `maximumPayloadBytes` = 176,160,768 bytes (168 MiB) of cell
 data; `storedPayloadBytes` is the current figure, counted from buffer strides,
 not process memory. The bound fits the heaviest planned dig: a 3-chunk-wide
 shaft painted on every chunk row of the full depth under priority residency
@@ -1312,18 +1314,18 @@ what is simulated, so the digest depends on it.
 [Background pre-generation](#background-pre-generation) changes neither a
 result nor a digest. `StreamedWorldReplayTests`
 compares two workers-1 runs and runs on 2 and 4 workers every tick, and pins
-a final digest (`GoldenDigests`: terrain version 5, radii 6/8/4, cap 4, phased
-schedule, workers-independent, digest v23).
+a final digest (`GoldenDigests`: terrain version 6, radii 6/8/4, cap 4, phased
+schedule, workers-independent, digest v24).
 
 A priority run is reproducible for a given seed, sequence of
 (call, focus, visible range, priority map), commands and build; its digest
 depends on the viewport sequence and not only on the seed, and the plan draws
 no random numbers (map iteration feeds a total-order sort, evictions are
 sorted). `StreamedWorldPriorityReplayTests` pins a second final digest
-(`GoldenDigests`: terrain version 5, load and keep gaps 4/5, priority cap 8,
+(`GoldenDigests`: terrain version 6, load and keep gaps 4/5, priority cap 8,
 simulated radius 4, view 427 × 240 through `GamePresentation`
 `FixtureViewport` and `ViewportTracker`, phased schedule, workers-independent,
-digest v23), and compares worker counts like `StreamedWorldReplayTests`. That
+digest v24), and compares worker counts like `StreamedWorldReplayTests`. That
 golden depends on the tracker's bands; `testTrackerBandsMatchPriorityGaps`
 pins them, so a band change fails that test first.
 

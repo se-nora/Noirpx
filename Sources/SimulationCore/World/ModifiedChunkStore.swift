@@ -14,11 +14,11 @@ public struct ModifiedChunkStore: Equatable, Sendable {
     /// The bound of every shipped streamed world.
     public static let shippedBound = 2_048
     /// Buffer bytes of one stored chunk: per cell a material, a thermal state,
-    /// a velocity and a travel remainder (4,096 × 19 = 77,824).
+    /// a velocity and a travel remainder (4,096 × 21 = 86,016).
     public static let bytesPerStoredChunk = SimulationGrid.cellCount
         * (MemoryLayout<Material>.stride + MemoryLayout<ThermalCellState>.stride
             + MemoryLayout<Int32>.stride + MemoryLayout<Int32>.stride)
-    /// Buffer bytes of a store at the shipped bound (159,383,552, 152 MiB).
+    /// Buffer bytes of a store at the shipped bound (176,160,768, 168 MiB).
     public static let maximumPayloadBytes = shippedBound * bytesPerStoredChunk
 
     /// Most chunks the store holds after `revertOverflow(focusChunk:)`.

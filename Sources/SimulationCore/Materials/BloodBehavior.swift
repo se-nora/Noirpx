@@ -27,6 +27,7 @@ final class BloodBehavior: FlammableBehavior, @unchecked Sendable {
                           moved: MovedTracker,
                           secondary: [CellPosition],
                           thermal: (CellPosition) -> ThermalCellState,
+                          ambient: Int16,
                           rng: () -> Bool = { false }) -> MaterialAction {
         var moved = moved
         // Blood + slime mixing: adjacent blood and slime consume each other
@@ -42,14 +43,14 @@ final class BloodBehavior: FlammableBehavior, @unchecked Sendable {
             action.writes.append((target, .empty))
             action.moved.append(source)
             action.moved.append(target)
-            action.thermalWrites.append((source, .zero))
-            action.thermalWrites.append((target, .zero))
+            action.thermalWrites.append((source, nil))
+            action.thermalWrites.append((target, nil))
             return action
         }
         var reaction = super.resolve(source: source, current: .blood,
                                      destinations: secondary, direction: direction,
                                      maximumY: maximumY, canVisit: canVisit, material: material,
-                                     moved: moved, secondary: [], thermal: thermal, rng: rng)
+                                     moved: moved, secondary: [], thermal: thermal, ambient: ambient, rng: rng)
         let isWaterReaction = reaction.writes.contains { write in
             secondary.contains(write.0) && write.1 == .steam
         }
@@ -61,15 +62,8 @@ final class BloodBehavior: FlammableBehavior, @unchecked Sendable {
         let movement = Self.movement.resolve(
             source: source, current: .blood, destinations: destinations, direction: direction,
             maximumY: maximumY, canVisit: canVisit, material: material,
-            moved: moved, secondary: [], thermal: thermal, rng: rng)
-        if let destination = movement.thermalTransfers.first?.destination {
-            reaction.thermalWrites = reaction.thermalWrites.map {
-                ($0.0 == source ? destination : $0.0, $0.1)
-            }
-        }
-        reaction.writes.append(contentsOf: movement.writes)
-        reaction.moved.append(contentsOf: movement.moved)
-        reaction.thermalTransfers.append(contentsOf: movement.thermalTransfers)
+            moved: moved, secondary: [], thermal: thermal, ambient: ambient, rng: rng)
+        reaction.append(movement: movement, of: source)
         return reaction
     }
 }

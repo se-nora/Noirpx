@@ -1,8 +1,9 @@
 import XCTest
 @testable import SimulationCore
 
-/// Lava spends heat boiling water: each quench turn boils one cardinal water cell and
-/// costs `LavaBehavior.quenchHeatCost`; lava at or below that cost hardens on its quench.
+/// Lava pays for the water it boils: each quench turn boils one cardinal water cell and
+/// costs that cell's boil price, 3010 e at 20 °C; lava that cannot keep more than 256 e
+/// above its hardening point hardens on its quench.
 final class LavaQuenchTests: XCTestCase {
     private func p(_ x: Int, _ y: Int) -> CellPosition { .init(x: x, y: y) }
 
@@ -11,8 +12,8 @@ final class LavaQuenchTests: XCTestCase {
     // MARK: - Direct resolve
 
     private func resolve(world: [CellPosition: Material], fill: Material = .empty,
-                         heat: UInt16, burnElapsed: UInt16 = 0) -> MaterialAction {
-        let state = ThermalCellState(heat: heat, burnElapsed: burnElapsed)
+                         energy: Int, burnElapsed: UInt16 = 0) -> MaterialAction {
+        let state = ThermalCellState.lava(energyAboveHardening: energy, burnElapsed: burnElapsed)
         let origin = origin
         return MaterialBehavior.forMaterial(.lava).resolve(
             source: origin, current: .lava, destinations: [], direction: 1, maximumY: 10,
@@ -30,8 +31,8 @@ final class LavaQuenchTests: XCTestCase {
         action.writes.contains { $0.0 == origin && $0.1 == .solid }
     }
 
-    func testFreshLavaBoilsTenWaterCellsBeforeHardening() {
-        var state = ThermalCellState(heat: LavaBehavior.initialHeat)
+    func testFreshLavaBoilsTenWaterCellsBeforeHardening() throws {
+        var state = MaterialBehavior.forMaterial(.lava).initialThermalState(ambient: 0)
         var steamCount = 0
         var turns = 0
         let behavior = MaterialBehavior.forMaterial(.lava)
@@ -50,22 +51,25 @@ final class LavaQuenchTests: XCTestCase {
             guard let next = action.thermalWrites.first(where: { $0.0 == origin }) else {
                 return XCTFail("a quench turn that keeps the lava writes its thermal state back")
             }
-            state = next.1
+            state = try XCTUnwrap(next.1)
         }
         XCTAssertEqual(steamCount, 10)
         XCTAssertEqual(turns, 10)
     }
 
-    func testBoilCountIsCeilingOfHeatOverCost() {
-        let table: [(heat: UInt16, boils: Int)] = [
-            (30000, 10), (6000, 2), (4500, 2), (3001, 2), (3000, 1), (2999, 1), (1, 1), (0, 1),
+    /// The boil count is the energy over the price, rounded up, except that 256 e or
+    /// less left after a boil goes into the same steam.
+    func testBoilCountIsCeilingOfEnergyOverPrice() {
+        let table: [(energy: Int, boils: Int)] = [
+            (30_100, 10), (6_020, 2), (4_500, 2), (3_267, 2), (3_266, 1), (3_010, 1), (3_009, 1), (1, 1),
         ]
-        XCTAssertEqual(LavaBehavior.quenchHeatCost, 3000)
+        XCTAssertEqual(ThermalCellState.zero.temperature, 0, "the water of the table is at 20 °C")
         let behavior = MaterialBehavior.forMaterial(.lava)
         let origin = origin
         for entry in table {
             for burnElapsed: UInt16 in [0, 3] {
-                var state = ThermalCellState(heat: entry.heat, burnElapsed: burnElapsed)
+                var state = ThermalCellState.lava(energyAboveHardening: entry.energy,
+                                                  burnElapsed: burnElapsed)
                 var boils = 0
                 var hardened = false
                 while !hardened && boils < 50 {
@@ -78,43 +82,47 @@ final class LavaQuenchTests: XCTestCase {
                         thermal: { $0 == origin ? current : .zero })
                     boils += steamWrites(action).count
                     hardened = hardens(action)
-                    if let next = action.thermalWrites.first(where: { $0.0 == origin }) { state = next.1 }
+                    if let next = action.thermalWrites.first(where: { $0.0 == origin }) {
+                        state = next.1 ?? .zero
+                    }
                 }
-                XCTAssertTrue(hardened, "heat \(entry.heat) burnElapsed \(burnElapsed) hardens")
-                XCTAssertEqual(boils, entry.boils, "heat \(entry.heat) burnElapsed \(burnElapsed)")
+                XCTAssertTrue(hardened, "energy \(entry.energy) burnElapsed \(burnElapsed) hardens")
+                XCTAssertEqual(boils, entry.boils, "energy \(entry.energy) burnElapsed \(burnElapsed)")
             }
         }
     }
 
-    func testQuenchTurnCostsHeatAndSkipsCooling() {
-        let action = resolve(world: [p(0, -1): .water], heat: 30000, burnElapsed: 2)
+    func testQuenchTurnCostsTheBoilPrice() {
+        let action = resolve(world: [p(0, -1): .water], energy: 30_100, burnElapsed: 2)
         XCTAssertEqual(action.writes.map(\.0), [p(0, -1)])
         XCTAssertEqual(action.writes.map(\.1), [.steam])
         XCTAssertEqual(action.moved, [p(0, -1)])
         XCTAssertEqual(action.thermalWrites.count, 2)
         XCTAssertTrue(action.thermalWrites.contains {
-            $0.0 == p(0, -1) && $0.1 == ThermalCellState(heat: LavaBehavior.quenchSteamHeat)
+            $0.0 == p(0, -1) && $0.1 == ThermalCellState(temperature: 1_280)
         })
         XCTAssertTrue(action.thermalWrites.contains {
-            $0.0 == origin && $0.1 == ThermalCellState(heat: 27000, burnElapsed: 2)
+            $0.0 == origin && $0.1 == .lava(energyAboveHardening: 27_090, burnElapsed: 2)
         })
         XCTAssertTrue(action.thermalTransfers.isEmpty)
     }
 
-    func testLastQuenchHardensWithZeroThermal() {
-        let action = resolve(world: [p(0, -1): .water], heat: 3000, burnElapsed: 1)
+    func testLastQuenchHardensToRockAtTheHardeningTemperature() {
+        let action = resolve(world: [p(0, -1): .water], energy: 3_010, burnElapsed: 1)
         XCTAssertEqual(action.writes.map(\.0), [origin, p(0, -1)])
         XCTAssertEqual(action.writes.map(\.1), [.solid, .steam])
         XCTAssertEqual(action.moved, [origin, p(0, -1)])
         XCTAssertTrue(action.thermalWrites.contains {
-            $0.0 == p(0, -1) && $0.1 == ThermalCellState(heat: LavaBehavior.quenchSteamHeat)
+            $0.0 == p(0, -1) && $0.1 == ThermalCellState(temperature: 1_280)
         })
-        XCTAssertTrue(action.thermalWrites.contains { $0.0 == origin && $0.1 == .zero })
+        XCTAssertTrue(action.thermalWrites.contains {
+            $0.0 == origin && $0.1?.temperature == ThermalCellState.temperature(celsius: 700) && $0.1?.latentHeat == 0
+        })
     }
 
     func testQuenchOrderPrefersDownLeftRightUp() {
         let world: [CellPosition: Material] = [p(1, 0): .water, p(0, 1): .water]
-        let action = resolve(world: world, fill: .solid, heat: 30000)
+        let action = resolve(world: world, fill: .solid, energy: 30_100)
         XCTAssertEqual(steamWrites(action), [p(1, 0)])
     }
 
@@ -124,7 +132,7 @@ final class LavaQuenchTests: XCTestCase {
         ]
         var boiled: [CellPosition] = []
         for _ in 0..<4 {
-            let action = resolve(world: world, heat: 30000)
+            let action = resolve(world: world, energy: 30_100)
             XCTAssertEqual(steamWrites(action).count, 1, "exactly one cell boils per turn")
             XCTAssertFalse(hardens(action))
             boiled.append(steamWrites(action)[0])
@@ -137,22 +145,20 @@ final class LavaQuenchTests: XCTestCase {
         let diagonals: [CellPosition: Material] = [
             p(-1, -1): .water, p(1, -1): .water, p(-1, 1): .water, p(1, 1): .water,
         ]
-        let action = resolve(world: diagonals, fill: .solid, heat: 30000)
+        let action = resolve(world: diagonals, fill: .solid, energy: 30_100)
         XCTAssertTrue(steamWrites(action).isEmpty)
         XCTAssertFalse(hardens(action))
-        XCTAssertTrue(action.thermalWrites.contains {
-            $0.0 == origin && $0.1 == ThermalCellState(heat: 30000, burnElapsed: 1)
-        }, "diagonal water leaves the heat alone")
+        XCTAssertTrue(action.thermalWrites.allSatisfy { $0.0 != origin }, "diagonal water leaves the lava alone")
+        XCTAssertEqual(action.restingThermalWrite?.1, .lava(energyAboveHardening: 30_100))
     }
 
     func testSteamIceAndSolidNeighboursDoNotQuench() {
         for neighbour in [Material.ice, .steam, .solid] {
-            let action = resolve(world: [:], fill: neighbour, heat: 30000)
+            let action = resolve(world: [:], fill: neighbour, energy: 30_100)
             XCTAssertTrue(steamWrites(action).isEmpty, "\(neighbour) is not boiled")
             XCTAssertFalse(hardens(action), "\(neighbour) does not harden the lava")
-            XCTAssertTrue(action.thermalWrites.contains {
-                $0.0 == origin && $0.1 == ThermalCellState(heat: 30000, burnElapsed: 1)
-            }, "\(neighbour) leaves the heat alone and cools by the usual rule")
+            XCTAssertEqual(action.restingThermalWrite?.1, .lava(energyAboveHardening: 30_100),
+                           "\(neighbour) leaves the lava's own turn without a cost")
         }
     }
 
@@ -189,9 +195,9 @@ final class LavaQuenchTests: XCTestCase {
     }
 
     /// A solid ring on the border of x 2...12, y 2...12 holding water on x 3...11,
-    /// y 3...11 with one lava cell of the given heat at (7, 7). No empty or flammable
+    /// y 3...11 with one lava cell of the given energy above hardening at (7, 7). No empty or flammable
     /// cell: only quenches act on the lava.
-    private func waterPocket(_ lavaHeat: UInt16, playback: CountingPlayback,
+    private func waterPocket(_ lavaEnergy: Int, playback: CountingPlayback,
                              schedule: SimulationSchedule = .singleWorker) throws -> Simulation {
         var sim = Simulation(seed: 1, schedule: schedule)
         for y in 2...12 {
@@ -201,14 +207,14 @@ final class LavaQuenchTests: XCTestCase {
             }
         }
         sim.set(.lava, at: p(7, 7))
-        try sim.setThermalState(ThermalCellState(heat: lavaHeat), at: p(7, 7))
+        try sim.setThermalState(.lava(energyAboveHardening: lavaEnergy), at: p(7, 7))
         sim.audioPlayback = playback
         return sim
     }
 
     func testFreshLavaInAWaterPocketBoilsTenCellsThenHardens() throws {
         let playback = CountingPlayback()
-        var sim = try waterPocket(LavaBehavior.initialHeat, playback: playback)
+        var sim = try waterPocket(ThermalCellState.freshLavaEnergy, playback: playback)
         var hardenedTick: Int?
         for tick in 1...40 {
             try sim.advance()
@@ -217,7 +223,8 @@ final class LavaQuenchTests: XCTestCase {
             if material == .solid {
                 if hardenedTick == nil {
                     hardenedTick = tick
-                    XCTAssertEqual(thermal, .zero, "tick \(tick)")
+                    XCTAssertGreaterThan(thermal.temperatureCelsius, 500, "hot rock, tick \(tick)")
+                    XCTAssertLessThanOrEqual(thermal.temperatureCelsius, 700, "tick \(tick)")
                 }
             } else {
                 XCTAssertEqual(material, .lava, "tick \(tick)")
@@ -233,15 +240,17 @@ final class LavaQuenchTests: XCTestCase {
 
     func testPocketLavaLosesQuenchHeatOnEachBoilingTick() throws {
         let playback = CountingPlayback()
-        var sim = try waterPocket(LavaBehavior.initialHeat, playback: playback)
+        var sim = try waterPocket(ThermalCellState.freshLavaEnergy, playback: playback)
         for tick in 1...9 {
             try sim.advance()
             XCTAssertEqual(lavaWaterContacts(playback).count, tick, "tick \(tick) is a boil tick")
             XCTAssertEqual(sim.material(at: p(7, 7)), .lava, "tick \(tick)")
             let thermal = try sim.thermalState(at: p(7, 7))
-            XCTAssertEqual(thermal.heat, LavaBehavior.initialHeat - LavaBehavior.quenchHeatCost * UInt16(tick),
-                           "tick \(tick) after boil \(tick)")
-            XCTAssertEqual(thermal.burnElapsed, 0, "a quench turn does not cool")
+            // Conduction into the water still there: at most 256 e a turn, three turns in ten ticks.
+            XCTAssertEqual(thermal.lavaEnergyAboveHardening,
+                           ThermalCellState.freshLavaEnergy - ThermalCellState.waterBoilPrice * tick,
+                           accuracy: 3 * 256, "tick \(tick) after boil \(tick)")
+            XCTAssertEqual(thermal.burnElapsed, 0, "lava counts nothing")
         }
         try sim.advance()
         XCTAssertEqual(lavaWaterContacts(playback).count, 10, "the tenth boil")
@@ -249,11 +258,11 @@ final class LavaQuenchTests: XCTestCase {
     }
 
     func testSaveMidQuenchRestoresAndContinuesIdentically() throws {
-        var control = try waterPocket(LavaBehavior.initialHeat, playback: CountingPlayback())
+        var control = try waterPocket(ThermalCellState.freshLavaEnergy, playback: CountingPlayback())
         for _ in 1...5 { try control.advance() }
         XCTAssertEqual(control.material(at: p(7, 7)), .lava)
-        XCTAssertEqual(try control.thermalState(at: p(7, 7)).heat,
-                       LavaBehavior.initialHeat - LavaBehavior.quenchHeatCost * 5)
+        XCTAssertEqual(try control.thermalState(at: p(7, 7)).lavaEnergyAboveHardening,
+                       ThermalCellState.freshLavaEnergy - ThermalCellState.waterBoilPrice * 5, accuracy: 3 * 256)
 
         let bytes = try control.encodedCaveRun(
             digest: control.snapshot.digest, characterPosition: p(0, 0), characterGrounded: false,
@@ -275,28 +284,28 @@ final class LavaQuenchTests: XCTestCase {
         XCTAssertEqual(restored.material(at: p(7, 7)), .solid)
     }
 
-    func testLowHeatLavaBoilsCeilHeatOverCostCells() throws {
-        let table: [(heat: UInt16, boils: Int)] = [(4500, 2), (3001, 2), (3000, 1), (1, 1), (0, 1)]
+    func testLowEnergyLavaBoilsCeilEnergyOverPriceCells() throws {
+        let table: [(energy: Int, boils: Int)] = [(4_500, 2), (4_000, 2), (3_010, 1), (1, 1)]
         for entry in table {
             let playback = CountingPlayback()
-            var sim = try waterPocket(entry.heat, playback: playback)
+            var sim = try waterPocket(entry.energy, playback: playback)
             for _ in 1...10 { try sim.advance() }
-            XCTAssertEqual(lavaWaterContacts(playback).count, entry.boils, "heat \(entry.heat)")
-            XCTAssertEqual(sim.material(at: p(7, 7)), .solid, "heat \(entry.heat)")
+            XCTAssertEqual(lavaWaterContacts(playback).count, entry.boils, "energy \(entry.energy)")
+            XCTAssertEqual(sim.material(at: p(7, 7)), .solid, "energy \(entry.energy)")
         }
     }
 
-    func testHeatOneAndHeatZeroLavaHardenAndBoilOnTheSameTick() throws {
-        for heat: UInt16 in [1, 0] {
+    func testLavaAboutToHardenBoilsAndHardensOnTheSameTick() throws {
+        for energy in [1, 1_000] {
             let playback = CountingPlayback()
-            var sim = try waterPocket(heat, playback: playback)
+            var sim = try waterPocket(energy, playback: playback)
             try sim.advance()
-            XCTAssertEqual(sim.material(at: p(7, 7)), .solid, "heat \(heat)")
-            XCTAssertEqual(try sim.thermalState(at: p(7, 7)), .zero, "heat \(heat)")
-            XCTAssertEqual(sim.material(at: p(7, 6)), .steam, "heat \(heat)")
-            XCTAssertEqual(try sim.thermalState(at: p(7, 6)).heat, LavaBehavior.quenchSteamHeat, "heat \(heat)")
+            XCTAssertEqual(sim.material(at: p(7, 7)), .solid, "energy \(energy)")
+            XCTAssertGreaterThan(try sim.thermalState(at: p(7, 7)).temperature, 0, "hot rock, energy \(energy)")
+            XCTAssertEqual(sim.material(at: p(7, 6)), .steam, "energy \(energy)")
+            XCTAssertTrue(try sim.thermalState(at: p(7, 6)).isFreshlyBoiledSteam, "energy \(energy)")
             XCTAssertEqual(lavaWaterContacts(playback),
-                           [Contact(tick: 1, position: p(7, 6), intensity: 200)], "heat \(heat)")
+                           [Contact(tick: 1, position: p(7, 6), intensity: 200)], "energy \(energy)")
         }
     }
 
@@ -316,8 +325,11 @@ final class LavaQuenchTests: XCTestCase {
             }
         }
         XCTAssertEqual(lava.count, 1)
-        // 400 processed turns at one point per coolingInterval (4) turns: 100 points.
-        XCTAssertEqual(lava.first?.1.heat, LavaBehavior.initialHeat - 100)
+        // 100 exchange turns, each at least the lava's own loss of 1 e and at most that
+        // plus 4 e at each of four faces: no boil of 3010 e is among them.
+        let energy = try XCTUnwrap(lava.first?.1).lavaEnergyAboveHardening
+        XCTAssertLessThanOrEqual(energy, ThermalCellState.freshLavaEnergy - 100)
+        XCTAssertGreaterThanOrEqual(energy, ThermalCellState.freshLavaEnergy - 100 * 17)
         XCTAssertEqual(lava.first?.1.burnElapsed, 0)
     }
 
@@ -327,7 +339,7 @@ final class LavaQuenchTests: XCTestCase {
         let schedules = try [1, 2, 4, 8].map { try SimulationSchedule.phased(workers: $0) }
         let playbacks = schedules.map { _ in CountingPlayback() }
         var sims = try schedules.indices.map {
-            try waterPocket(LavaBehavior.initialHeat, playback: playbacks[$0], schedule: schedules[$0])
+            try waterPocket(ThermalCellState.freshLavaEnergy, playback: playbacks[$0], schedule: schedules[$0])
         }
         for tick in 1...12 {
             for index in sims.indices { try sims[index].advance() }

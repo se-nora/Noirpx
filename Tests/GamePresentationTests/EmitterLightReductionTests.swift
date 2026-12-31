@@ -164,7 +164,7 @@ final class EmitterLightReductionTests: XCTestCase {
                 }
                 try simulation.advance(activeChunks: ChunkRegion(x: 1000...1000, y: 1000...1000))
                 for cell in cells {
-                    try simulation.setThermalState(.init(heat: burning ? 100 : 0, isBurning: burning), at: cell)
+                    try simulation.setThermalState(.init(temperature: burning ? 4000 : 0, isBurning: burning), at: cell)
                 }
                 let sources = LightingPass.fixtureLightSources(
                     snapshot: simulation.snapshot, viewport: viewport, character: nil

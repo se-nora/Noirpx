@@ -2,7 +2,7 @@
 /// ("NRSW"), separate from the Cave and Beacon formats ("NRSV"): each rejects
 /// the other's bytes by magic.
 ///
-/// Little-endian layout, version 9:
+/// Little-endian layout, version 10:
 /// 1. header (8 B): magic, format version u16, terrain version u16;
 /// 2. run (37 B): seed, tick and random state u64, start tag u8 and
 ///    parameter i32, focus x and y i32;
@@ -61,9 +61,11 @@
 /// a restore rebuilds from the wand.
 ///
 /// Content: materials[4,096] u8, then the non-zero thermal states (count u16;
-/// index u16, heat u16, burning u8, burn and fire elapsed u16, steam drag
-/// phase u16) and the non-zero motion states (count u16; index u16, velocity
-/// i32, remainder i32), each by strictly increasing index.
+/// index u16, burning u8, burn and fire elapsed u16, steam drag phase u16,
+/// temperature and latent heat u16 as two's-complement bit patterns, turn
+/// count u8; a state the material cannot hold is rejected) and the non-zero
+/// motion states (count u16; index u16, velocity i32, remainder i32), each by
+/// strictly increasing index.
 ///
 /// Encoding is pure. Every decode limit is at least as wide as a live run
 /// reaches, or the encoder applies it too: both run the checks of
@@ -80,7 +82,7 @@
 /// `.validateVitals`), and a dead run holds no queued writes.
 public struct StreamedRunCodec: Sendable {
     public static let magic: [UInt8] = [0x4E, 0x52, 0x53, 0x57] // NRSW
-    public static let formatVersion: UInt16 = 9
+    public static let formatVersion: UInt16 = 10
     /// Most queued commands a save holds. Painting has no per-tick cap, so the
     /// encoder refuses a run past it.
     public static let maximumCommandCount = 65_536
@@ -110,17 +112,17 @@ public struct StreamedRunCodec: Sendable {
     static let residentEntryByteCount = 10
     static let storeHeaderByteCount = 16
     static let storeEntryByteCount = 8
-    static let thermalEntryByteCount = 11
+    static let thermalEntryByteCount = 14
     static let motionEntryByteCount = 10
     static let flowEntryByteCount = 12
     static let goldHeaderByteCount = 20
     static let goldEntryByteCount = 22
     /// Content with no thermal or motion entry.
     static let minimumChunkContentBytes = SimulationGrid.cellCount + 4
-    /// Content with a thermal and a motion entry for every cell (90,116).
+    /// Content with a thermal and a motion entry for every cell (102,404).
     public static let maximumChunkContentBytes = SimulationGrid.cellCount
         * (1 + thermalEntryByteCount + motionEntryByteCount) + 4
-    /// The longest save: every section at its limit (278,729,693).
+    /// The longest save: every section at its limit (316,478,429).
     public static let maximumEncodedByteCount = headerByteCount + runByteCount + characterByteCount
         + vitalsByteCount
         + maximumWandSectionByteCount
@@ -292,7 +294,8 @@ public struct StreamedRunCodec: Sendable {
             encoder.writeU8(entry.externallyModified ? 1 : 0)
             if let content = entry.content {
                 encoder.writeU8(1)
-                Self.writeContent(content, to: encoder)
+                Self.writeContent(content, tileAmbients: world.generator.tileAmbients(of: content.position),
+                                  to: encoder)
             } else {
                 encoder.writeU8(0)
             }
@@ -305,7 +308,8 @@ public struct StreamedRunCodec: Sendable {
         for content in stored {
             encoder.writeI32(Int32(content.position.x))
             encoder.writeI32(Int32(content.position.y))
-            Self.writeContent(content, to: encoder)
+            Self.writeContent(content, tileAmbients: world.generator.tileAmbients(of: content.position),
+                                  to: encoder)
         }
 
         offsets[.flows] = encoder.bytes.count
@@ -403,23 +407,29 @@ public struct StreamedRunCodec: Sendable {
         }
     }
 
-    /// Writes validated, normalized content.
-    private static func writeContent(_ content: ChunkSnapshot, to encoder: SaveCodec.Encoder) {
+    /// Writes validated, normalized content of a chunk whose tiles have
+    /// `tileAmbients`. A cell in its start state there has no thermal entry.
+    private static func writeContent(_ content: ChunkSnapshot, tileAmbients: TileAmbients,
+                                     to encoder: SaveCodec.Encoder) {
         let cells = content.cells
         let thermalStates = content.thermalStates
         let velocities = content.velocityYQ8
         let remainders = content.travelRemainderQ8
         encoder.bytes.append(contentsOf: cells.map(\.rawValue))
-        let thermalIndices = thermalStates.indices.filter { thermalStates[$0] != .zero }
+        let thermalIndices = thermalStates.indices.filter {
+            thermalStates[$0] != tileAmbients.startState(of: cells[$0], atIndex: $0)
+        }
         encoder.writeU16(UInt16(thermalIndices.count))
         for index in thermalIndices {
             let state = thermalStates[index]
             encoder.writeU16(UInt16(index))
-            encoder.writeU16(state.heat)
             encoder.writeU8(state.isBurning ? 1 : 0)
             encoder.writeU16(state.burnElapsed)
             encoder.writeU16(state.fireElapsed)
             encoder.writeU16(state.steamDragPhase)
+            encoder.writeU16(UInt16(bitPattern: state.temperature))
+            encoder.writeU16(UInt16(bitPattern: state.latentHeat))
+            encoder.writeU8(state.turnCount)
         }
         let motionIndices = velocities.indices.filter { velocities[$0] != 0 || remainders[$0] != 0 }
         encoder.writeU16(UInt16(motionIndices.count))
@@ -481,7 +491,8 @@ public struct StreamedRunCodec: Sendable {
         case 2: start = .gallery(band: startParameter)
         default: throw StreamedRunSaveError.invalidStart
         }
-        try StreamedRunSaveLimits.validateStart(start, generator: StreamedWorldGenerator(seed: seed))
+        let generator = StreamedWorldGenerator(seed: seed)
+        try StreamedRunSaveLimits.validateStart(start, generator: generator)
         let focus = CellPosition(x: try reader.i32(), y: try reader.i32())
         try StreamedRunSaveLimits.validateFocusInWorld(focus)
 
@@ -574,7 +585,8 @@ public struct StreamedRunCodec: Sendable {
                 guard !externallyModified else { throw StreamedRunSaveError.malformedChunk(position) }
                 residentEntries.append((position, false, nil))
             case 1:
-                residentEntries.append((position, externallyModified, try reader.content(at: position)))
+                let content = try reader.content(at: position, tileAmbients: generator.tileAmbients(of: position))
+                residentEntries.append((position, externallyModified, content))
             default:
                 throw StreamedRunSaveError.malformedChunk(position)
             }
@@ -597,7 +609,7 @@ public struct StreamedRunCodec: Sendable {
         stored.reserveCapacity(storedCount)
         for _ in 0..<storedCount {
             let position = ChunkPosition(x: try reader.i32(), y: try reader.i32())
-            stored.append(try reader.content(at: position))
+            stored.append(try reader.content(at: position, tileAmbients: generator.tileAmbients(of: position)))
         }
         try StreamedRunSaveLimits.validateStore(stored.map(\.position), bound: bound, resident: resident)
 

@@ -23,10 +23,11 @@ final class CoalBehavior: SolidFuelBehavior, @unchecked Sendable {
                           material: (CellPosition) -> Material, moved: MovedTracker,
                           secondary: [CellPosition],
                           thermal: (CellPosition) -> ThermalCellState,
+                          ambient: Int16,
                           rng: () -> Bool = { false }) -> MaterialAction {
         var reaction = super.resolve(source: source, current: current, destinations: secondary,
                                      direction: direction, maximumY: maximumY, canVisit: canVisit,
-                                     material: material, moved: moved, secondary: [], thermal: thermal, rng: rng)
+                                     material: material, moved: moved, secondary: [], thermal: thermal, ambient: ambient, rng: rng)
         // A water quench or burnout consumes this turn; otherwise the reaction precedes movement.
         if reaction.moved.contains(source) {
             return reaction
@@ -34,16 +35,9 @@ final class CoalBehavior: SolidFuelBehavior, @unchecked Sendable {
         let movement = Self.movement.resolve(
             source: source, current: current, destinations: destinations, direction: direction,
             maximumY: maximumY, canVisit: canVisit, material: material,
-            moved: moved, secondary: [], thermal: thermal, rng: rng
+            moved: moved, secondary: [], thermal: thermal, ambient: ambient, rng: rng
         )
-        if let destination = movement.thermalTransfers.first?.destination {
-            reaction.thermalWrites = reaction.thermalWrites.map {
-                ($0.0 == source ? destination : $0.0, $0.1)
-            }
-        }
-        reaction.writes.append(contentsOf: movement.writes)
-        reaction.moved.append(contentsOf: movement.moved)
-        reaction.thermalTransfers.append(contentsOf: movement.thermalTransfers)
+        reaction.append(movement: movement, of: source)
         return reaction
     }
 }

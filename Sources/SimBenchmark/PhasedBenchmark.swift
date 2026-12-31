@@ -1,6 +1,6 @@
-/// `SimBenchmark --phased`: five scenes (three dense plus idle_cave and
-/// cave_run_512x256) under the phased schedule on one, two and four workers,
-/// with unchanged seeds, geometry and tick counts.
+/// `SimBenchmark --phased`: seven scenes (three dense, idle_cave,
+/// cave_run_512x256, thermal_stress and lava_band) under the phased schedule on
+/// one, two and four workers, with unchanged seeds, geometry and tick counts.
 ///
 /// Each run prints one line with its tick timings, final acting-cell count,
 /// final digest, instructions retired and material counts; each scene then
@@ -19,6 +19,8 @@ struct PhasedBenchmarkRun {
     let sceneName: String
     let schedule: SimulationSchedule
     let tickCount: Int
+    /// Mean tick time in microseconds.
+    let averageTick: Double
     let tick: (p50: UInt64, p95: UInt64, max: UInt64)
     /// Acting cells in the scene's active region at its final tick.
     let actingCells: Int
@@ -32,7 +34,8 @@ struct PhasedBenchmarkRun {
     var line: String {
         let counts = materialCounts.map { "\($0.material):\($0.count)" }.joined(separator: ",")
         return "SCENE=\(sceneName) MODE=phased WORKERS=\(schedule.phasedWorkerCount) " +
-            "TICKS=\(tickCount) P50_TICK_US=\(tick.p50) P95_TICK_US=\(tick.p95) MAX_TICK_US=\(tick.max) " +
+            "TICKS=\(tickCount) AVG_TICK_US=\(String(format: "%.1f", averageTick)) " +
+            "P50_TICK_US=\(tick.p50) P95_TICK_US=\(tick.p95) MAX_TICK_US=\(tick.max) " +
             "ACTING_CELLS=\(actingCells) DIGEST=\(String(format: "%016llx", digest)) INSTRUCTIONS=\(instructions) COUNTS=\(counts)" +
             (audioEvents.map { " AUDIO_EVENTS=\($0)" } ?? "")
     }
@@ -135,6 +138,8 @@ func runPhasedMode(audioSink: Bool) throws {
         { try FireOilBurnScene(schedule: $0) },
         { try IdleCaveScene(schedule: $0) },
         { try CaveRun512x256Scene(schedule: $0) },
+        { ThermalScene.stress(schedule: $0) },
+        { ThermalScene.lavaBand(schedule: $0) },
     ]
     var mismatchedScenes: [String] = []
     for makeScene in scenes {
@@ -152,6 +157,7 @@ func runPhasedMode(audioSink: Bool) throws {
                 sceneName: scene.name,
                 schedule: schedule,
                 tickCount: result.tickSamples.count,
+                averageTick: Double(result.tickSamples.reduce(0, +)) / Double(result.tickSamples.count),
                 tick: Metrics.percentiles(result.tickSamples),
                 actingCells: result.actingCells,
                 digest: scene.finalDigest,

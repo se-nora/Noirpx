@@ -68,7 +68,7 @@ final class AudioContactDetectionTests: XCTestCase {
         }
     }
 
-    /// Lava holding exactly one quench of heat (`LavaBehavior.quenchHeatCost`) at (x, y)
+    /// Lava that can pay for exactly one boil before it hardens at (x, y)
     /// beside water at (x + 1, y), floored and walled in solid. It boils the water and
     /// hardens on its first turn, so the cup plays one lava + water contact, at the water
     /// cell. Multi-boil lava is covered by LavaQuenchTests.
@@ -76,13 +76,13 @@ final class AudioContactDetectionTests: XCTestCase {
         fill(&sim, .solid, x: (x - 1)...(x + 2), y: (y - 1)...(y - 1))
         sim.set(.solid, at: p(x - 1, y))
         sim.set(.solid, at: p(x + 2, y))
-        sim.set(.lava, at: p(x, y), thermal: ThermalCellState(heat: LavaBehavior.quenchHeatCost))
+        sim.set(.lava, at: p(x, y), thermal: .lava(energyAboveHardening: ThermalCellState.waterBoilPrice))
         sim.set(.water, at: p(x + 1, y))
     }
 
     /// An isolated burning pitch cell: stationary, burns out after 64 turns.
     private func burningPitch(_ sim: inout Simulation, at position: CellPosition) {
-        sim.set(.pitch, at: position, thermal: ThermalCellState(heat: 200, isBurning: true))
+        sim.set(.pitch, at: position, thermal: ThermalCellState(ignitionUnits: 200, isBurning: true))
     }
 
     private func bucketX(_ x: Int) -> Int { ContactBucket(containing: p(x, 0)).x }
@@ -177,7 +177,7 @@ final class AudioContactDetectionTests: XCTestCase {
         fill(&sim, .solid, x: 3...6, y: 3...3)
         sim.set(.solid, at: p(3, 4))
         sim.set(.solid, at: p(6, 4))
-        sim.set(.oil, at: p(4, 4), thermal: ThermalCellState(heat: 200, isBurning: true))
+        sim.set(.oil, at: p(4, 4), thermal: ThermalCellState(ignitionUnits: 200, isBurning: true))
         sim.set(.water, at: p(5, 4))
         let playback = sink(&sim)
         try advance(&sim, ticks: 5)
@@ -190,7 +190,7 @@ final class AudioContactDetectionTests: XCTestCase {
         fill(&sim, .solid, x: 3...6, y: 3...3)
         sim.set(.solid, at: p(3, 4))
         sim.set(.solid, at: p(6, 4))
-        sim.set(.corpse, at: p(4, 4), thermal: ThermalCellState(heat: 200, isBurning: true))
+        sim.set(.corpse, at: p(4, 4), thermal: ThermalCellState(ignitionUnits: 200, isBurning: true))
         sim.set(.water, at: p(5, 4))
         let playback = sink(&sim)
         try advance(&sim, ticks: 5)
@@ -203,7 +203,7 @@ final class AudioContactDetectionTests: XCTestCase {
         fill(&sim, .solid, x: 3...6, y: 3...3)
         sim.set(.solid, at: p(3, 4))
         sim.set(.solid, at: p(6, 4))
-        sim.set(.oil, at: p(4, 4), thermal: ThermalCellState(heat: 50))
+        sim.set(.oil, at: p(4, 4), thermal: ThermalCellState(ignitionUnits: 76))
         sim.set(.water, at: p(5, 4))
         let playback = sink(&sim)
         try advance(&sim, ticks: 5)
@@ -226,7 +226,7 @@ final class AudioContactDetectionTests: XCTestCase {
 
     func testBurningOilThatFlowsStillCountsAsBurning() throws {
         var sim = Simulation(seed: 1)
-        sim.set(.oil, at: p(4, 8), thermal: ThermalCellState(heat: 200, isBurning: true))
+        sim.set(.oil, at: p(4, 8), thermal: ThermalCellState(ignitionUnits: 200, isBurning: true))
         let playback = sink(&sim)
         try sim.advance()
 
@@ -289,7 +289,7 @@ final class AudioContactDetectionTests: XCTestCase {
         fill(&sim, .solid, x: 1...1, y: 3...8)
         fill(&sim, .solid, x: 9...9, y: 3...8)
         for x in 2...8 {
-            sim.set(.steam, at: p(x, 6), thermal: ThermalCellState(heat: 55))
+            sim.set(.steam, at: p(x, 6), thermal: ThermalCellState(temperature: 1280, latentHeat: -440))
         }
         let playback = sink(&sim)
         try advance(&sim, ticks: 60)
@@ -339,7 +339,7 @@ final class AudioContactDetectionTests: XCTestCase {
             sim.set(.solid, at: p(9, y))
         }
         if blockedAbove { sim.set(.solid, at: p(8, 9)) }
-        sim.set(.corpse, at: p(8, 8), thermal: ThermalCellState(heat: 200, isBurning: true, burnElapsed: burnElapsed))
+        sim.set(.corpse, at: p(8, 8), thermal: ThermalCellState(ignitionUnits: 200, isBurning: true, burnElapsed: burnElapsed))
     }
 
     func testCorpseBurnoutLeavesAshAndFireThenFallsSilent() throws {

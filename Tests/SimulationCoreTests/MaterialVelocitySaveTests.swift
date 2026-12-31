@@ -54,11 +54,11 @@ final class MaterialVelocitySaveTests: XCTestCase {
             for _ in 0..<cellCount {
                 let localIndex = Int(readU32(bytes, offset))
                 let materialOffset = offset + 4
-                let velocityOffset = materialOffset + 1 + 9
+                let velocityOffset = materialOffset + 1 + 12
                 if chunk == wanted.0 && localIndex == wanted.1 {
                     return velocityOffset
                 }
-                offset += 22
+                offset += 25
             }
         }
         throw NSError(domain: "MaterialVelocitySaveTests", code: 1)

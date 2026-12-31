@@ -52,8 +52,8 @@ final class EmissiveClassificationTests: XCTestCase {
         }
         // Physics disabled far from the test area so placed cells do not move.
         try simulation.advance(activeChunks: ChunkRegion(x: 1000...1000, y: 1000...1000))
-        try simulation.setThermalState(.init(heat: 100, isBurning: true), at: pitch)
-        try simulation.setThermalState(.init(heat: 100, isBurning: true), at: oil)
+        try simulation.setThermalState(.init(temperature: 4000, isBurning: true), at: pitch)
+        try simulation.setThermalState(.init(temperature: 4000, isBurning: true), at: oil)
         let snapshot = simulation.snapshot
         let lightMap = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport)
         let unfloored = unflooredLightMap(snapshot, viewport: viewport)
@@ -70,7 +70,7 @@ final class EmissiveClassificationTests: XCTestCase {
         }
 
         // Cold pitch no longer emits; empty cells emit nothing.
-        try simulation.setThermalState(.init(heat: 99, isBurning: false), at: pitch)
+        try simulation.setThermalState(.init(temperature: 3960, isBurning: false), at: pitch)
         let coldSnapshot = simulation.snapshot
         let coldMap = FixturePixels.lightMap(snapshot: coldSnapshot, viewport: viewport)
         let coldUnfloored = unflooredLightMap(coldSnapshot, viewport: viewport)

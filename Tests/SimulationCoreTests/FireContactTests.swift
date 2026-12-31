@@ -104,7 +104,7 @@ final class FireContactTests: XCTestCase {
         // Oil at (0,12) is extinguished but material remains
         let oilThermal = try run.simulation.snapshot.thermalState(at: .init(x: 0, y: 12))
         XCTAssertFalse(oilThermal.isBurning)
-        XCTAssertEqual(oilThermal.heat, 0)
+        XCTAssertLessThan(oilThermal.ignitionUnits, 80, "below its ignition point")
         // Oil falls to y=11 (now extinguished, so no damage)
         for _ in 0..<6 { try run.advance(horizontal: 0, jump: false) }
         // Oil is extinguished so no damage
@@ -120,7 +120,7 @@ final class FireContactTests: XCTestCase {
         try run.paint(.pitch, at: pitch)
         try run.paint(.fire, at: .init(x: 4, y: 2))
         for _ in 0..<3 { try run.advance(horizontal: 0, jump: false) }
-        XCTAssertGreaterThan(try run.simulation.snapshot.thermalState(at: pitch).heat, 0)
+        XCTAssertGreaterThan(try run.simulation.snapshot.thermalState(at: pitch).ignitionUnits, 0)
         XCTAssertFalse(try run.simulation.snapshot.thermalState(at: pitch).isBurning)
         XCTAssertEqual(run.health, 3)
         try run.advance(horizontal: 0, jump: false)
@@ -134,7 +134,7 @@ final class FireContactTests: XCTestCase {
         XCTAssertEqual(try run.simulation.snapshot.material(at: .init(x: 3, y: 3)), .steam)
         let pitchThermal = try run.simulation.snapshot.thermalState(at: pitch)
         XCTAssertFalse(pitchThermal.isBurning)
-        XCTAssertEqual(pitchThermal.heat, 0)
+        XCTAssertLessThan(pitchThermal.ignitionUnits, 100, "below its ignition point")
         // burnElapsed is preserved for reignition
         XCTAssertGreaterThanOrEqual(pitchThermal.burnElapsed, 0)
         for _ in 0..<30 { try run.advance(horizontal: 0, jump: false) }
@@ -150,14 +150,14 @@ final class FireContactTests: XCTestCase {
         try run.paint(.pitch, at: pitch)
         try run.paint(.fire, at: .init(x: 4, y: 2))
         for _ in 0..<3 { try run.advance(horizontal: 0, jump: false) }
-        XCTAssertGreaterThan(try run.simulation.snapshot.thermalState(at: pitch).heat, 0)
+        XCTAssertGreaterThan(try run.simulation.snapshot.thermalState(at: pitch).ignitionUnits, 0)
         try run.paint(.water, at: .init(x: 3, y: 3))
         try run.advance(horizontal: 0, jump: false)
         // Water becomes steam, pitch is quenched
         XCTAssertEqual(try run.simulation.snapshot.material(at: .init(x: 3, y: 3)), .steam)
         let pitchThermal = try run.simulation.snapshot.thermalState(at: pitch)
         XCTAssertFalse(pitchThermal.isBurning)
-        XCTAssertEqual(pitchThermal.heat, 0)
+        XCTAssertLessThan(pitchThermal.ignitionUnits, 100, "below its ignition point")
         // Pitch is quenched, no damage
         XCTAssertEqual(run.health, 3)
         XCTAssertNil(run.lastDamageSource)

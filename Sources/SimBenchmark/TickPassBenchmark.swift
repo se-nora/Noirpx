@@ -254,7 +254,7 @@ struct TickPassReport {
     }
 
     func passLine(_ pass: TickPass) -> String {
-        rowLine(name: "\(pass)", kind: pass == .materialWorkers ? "parallel" : "serial",
+        rowLine(name: "\(pass)", kind: Self.kind(of: pass),
                 times: hooked.samples.map { $0.perPass[pass.rawValue] })
     }
 
@@ -284,6 +284,16 @@ struct TickPassReport {
 
     private var prefix: String {
         "SCENE=\(sceneName) MODE=tick-passes"
+    }
+
+    /// The heat exchange pass scans and merges on the owner and runs its units on
+    /// the workers; its whole time counts as serial in the total line.
+    private static func kind(of pass: TickPass) -> String {
+        switch pass {
+        case .materialWorkers: "parallel"
+        case .thermalExchange: "mixed"
+        default: "serial"
+        }
     }
 
     private func rowLine(name: String, kind: String, times: [UInt64]) -> String {

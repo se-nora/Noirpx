@@ -145,11 +145,10 @@ final class MaterialThrowTests: XCTestCase {
 
     func testHotCellsStay() throws {
         let hotStates: [(material: Material, state: ThermalCellState)] = [
-            (.water, ThermalCellState(heat: 1)),
-            (.oil, ThermalCellState(heat: 1)),
-            (.oil, ThermalCellState(isBurning: true)),
-            (.oil, ThermalCellState(burnElapsed: 1)),
-            (.oil, ThermalCellState(fireElapsed: 1)),
+            (.water, ThermalCellState(temperature: 800)),
+            (.water, ThermalCellState(temperature: -470)),
+            (.oil, ThermalCellState(temperature: 800)),
+            (.oil, ThermalCellState(ignitionUnits: 85, isBurning: true)),
         ]
         for (material, state) in hotStates {
             var sim = tank(of: material, x: 0...2, y: 0...3)
@@ -159,6 +158,38 @@ final class MaterialThrowTests: XCTestCase {
             try sim.advance()
             XCTAssertEqual(launchColumns(in: sim), [0, 2], "\(material) \(state)")
             XCTAssertEqual(sim.debrisState.nextId, 3, "\(material) \(state)")
+        }
+    }
+
+    /// Up to 20 °C off its start state a cell can be thrown; it lands in the start state.
+    func testWarmCellsAreThrownAndLandInTheirStartState() throws {
+        for material in [Material.sand, .water, .oil] {
+            for state in [ThermalCellState(temperature: 300), ThermalCellState(temperature: -300),
+                          ThermalCellState(temperature: 160, latentHeat: material == .oil ? 0 : 1)] {
+                var sim = tank(of: material, x: 0...2, y: 0...3)
+                sim.exchangesWithAmbient = false
+                try sim.setThermalState(state, at: p(1, 3))
+                sim.queueMaterialThrow(MaterialThrow(cells: rect(x: 0...2, y: 3...3),
+                                                     impulse: FixedPoint(x: 0, y: 512), cellLimit: 8,
+                                                     matter: thrownMatter(of: material)))
+                try sim.advance()
+                XCTAssertEqual(launchColumns(in: sim), [0, 1, 2], "\(material) \(state)")
+                for _ in 0..<200 where !sim.debrisState.particles.isEmpty { try sim.advance() }
+                XCTAssertTrue(sim.debrisState.particles.isEmpty, "\(material) \(state)")
+                let warmth = gridCells(of: material, in: sim).reduce(0) { $0 + abs(Int(sim.thermalUnchecked(at: $1).temperature)) }
+                XCTAssertLessThan(warmth, 30, "\(material) \(state): only what the cell gave its neighbours is left")
+            }
+        }
+    }
+
+    func testBurnAgesDoNotHoldACell() throws {
+        for state in [ThermalCellState(burnElapsed: 1), ThermalCellState(fireElapsed: 1)] {
+            var sim = tank(of: .oil, x: 0...2, y: 0...3)
+            try sim.setThermalState(state, at: p(1, 3))
+            sim.queueMaterialThrow(MaterialThrow(cells: rect(x: 0...2, y: 3...3), impulse: FixedPoint(x: 0, y: 512),
+                                                 cellLimit: 8, matter: .liquid))
+            try sim.advance()
+            XCTAssertEqual(launchColumns(in: sim), [0, 1, 2], "\(state)")
         }
     }
 
@@ -310,7 +341,7 @@ final class MaterialThrowTests: XCTestCase {
                 $0 / 64 == 0 ? .sanctuaryWall : ($0 / 64 <= waterTop ? .water : .empty)
             }
             return ChunkSnapshot(position: position, cells: cells, thermalStates: cells.map {
-                MaterialBehavior.forMaterial($0).initialThermalState()
+                MaterialBehavior.forMaterial($0).initialThermalState(ambient: 0)
             })
         }
         enum Neighbor: CaseIterable { case notResident, frozen }

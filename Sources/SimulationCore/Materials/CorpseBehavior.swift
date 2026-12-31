@@ -24,19 +24,20 @@ final class CorpseBehavior: FlammableBehavior, @unchecked Sendable {
                           material: (CellPosition) -> Material, moved: MovedTracker,
                           secondary: [CellPosition],
                           thermal: (CellPosition) -> ThermalCellState,
+                          ambient: Int16,
                           rng: () -> Bool = { false }) -> MaterialAction {
         var moved = moved
         var reaction = super.resolve(source: source, current: current, destinations: secondary,
                                      direction: direction, maximumY: maximumY, canVisit: canVisit,
-                                     material: material, moved: moved, secondary: [], thermal: thermal, rng: rng)
+                                     material: material, moved: moved, secondary: [], thermal: thermal, ambient: ambient, rng: rng)
         // Burnout leaves cold ash in place and a fresh flame in the empty cell above.
         if let burnout = reaction.writes.firstIndex(where: { $0.0 == source && $0.1 == .empty }) {
             reaction.writes[burnout] = (source, .ash)
-            reaction.thermalWrites.append((source, .zero))
+            reaction.thermalWrites.append((source, nil))
             let above = CellPosition(x: source.x, y: source.y + 1)
             if canVisit(above), material(above) == .empty, !moved.contains(above) {
                 reaction.writes.append((above, .fire))
-                reaction.thermalWrites.append((above, ThermalCellState()))
+                reaction.thermalWrites.append((above, nil))
                 reaction.moved.append(above)
             }
             return reaction
@@ -53,16 +54,9 @@ final class CorpseBehavior: FlammableBehavior, @unchecked Sendable {
         let movement = Self.movement.resolve(
             source: source, current: current, destinations: destinations, direction: direction,
             maximumY: maximumY, canVisit: canVisit, material: material,
-            moved: moved, secondary: [], thermal: thermal, rng: rng
+            moved: moved, secondary: [], thermal: thermal, ambient: ambient, rng: rng
         )
-        if let destination = movement.thermalTransfers.first?.destination {
-            reaction.thermalWrites = reaction.thermalWrites.map {
-                ($0.0 == source ? destination : $0.0, $0.1)
-            }
-        }
-        reaction.writes.append(contentsOf: movement.writes)
-        reaction.moved.append(contentsOf: movement.moved)
-        reaction.thermalTransfers.append(contentsOf: movement.thermalTransfers)
+        reaction.append(movement: movement, of: source)
         return reaction
     }
 }

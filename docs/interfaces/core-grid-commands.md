@@ -16,17 +16,22 @@ the world. The change from 16 to 64 increases the memory and scanning cost of
 individual chunks; it has not been performance-tested on target devices. Chunk
 size, layout, allocation and snapshot costs need measurement before being permanent.
 The simulation also stores a row-major `ThermalCellState` value for every
-cell in each allocated chunk. Its `UInt16` heat, burn elapsed age and fire
-elapsed age, plus a burning flag, initially equal zero/false.
+cell in each allocated chunk: `Int16` temperature (1/16 °C relative to 20 °C)
+and latent heat, `UInt16` burn elapsed age, fire elapsed age and steam
+drag phase, a burning flag and a `UInt8` turn count, 12 bytes per cell. All of
+them initially equal zero/false.
 The eager sidecar increases allocated-chunk and snapshot memory; its cost has
 not been measured.
 Empty cells always have zero thermal state. Internal checked world accessors
 `thermalState(at:)` and `setThermalState(_:at:)` reject out-of-bounds positions;
-the setter returns false for empty cells and otherwise true. Thermal writes
+the setter returns false for empty cells and otherwise true. These writes
 wake the cell's chunk and allocated neighboring chunks as material changes do.
 
-Explicit material replacement resets thermal state even when replacing a
-material with itself. Moving material carries its thermal state, including
+Explicit material replacement resets thermal state to the material's start
+state in the tile it lies in
+(`MaterialBehavior.initialThermalState(ambient:)`) even when replacing a material
+with itself. A write that names a thermal state stores exactly that state,
+`.zero` included; naming none (nil) means the start state. Moving material carries its thermal state, including
 both participants in liquid displacement; removing material clears it.
 Deleting a chunk deletes its sidecar.
 An ungated `Simulation` has no chunk or command-queue budget and no
@@ -166,6 +171,21 @@ steps after entity commands follow the pass.
   it. `loadCaveRun(from:)` and `loadRunSaveState(_:)` keep the schedule of the
   simulation they load into; `CaveRun.restore(from:schedule:)` takes one
   (default `.singleWorker`).
+- **Phase-change counts.** `Simulation.phaseChangeCounts` (and
+  `StreamedWorld.phaseChangeCounts`) counts, since the simulation was made or
+  loaded, the applied actions that carried each `PhaseChangeKind`: `melted`
+  (ice or permafrost to water), `frozen` (water to ice), `boiled` (water to steam
+  by heat it took in through the heat exchange pass), `condensed` (steam to water), `hardened` (lava to
+  stone without water) and `quenched` (water to steam at contact with lava,
+  fire or a hot flammable cell). An action counts once: lava that boils water
+  and hardens on the same turn is one `quenched`. Explosions and spell
+  transmutation are not counted. The counts are a diagnostic, identical for
+  every worker count, and not part of snapshots, digests or saves.
+- **Heat exchange counts.** `Simulation.thermalExchangeCounts` (and
+  `StreamedWorld.thermalExchangeCounts`) is the work of the heat exchange pass:
+  tiles scanned and visited, exchanges between cells and with the surroundings,
+  phase changes, and tile visits that hit the exchange or phase-change cap. Like the phase-change counts
+  it is a diagnostic, identical for every worker count and stored nowhere.
 - **Pass boundaries.** `Simulation.tickPassHook: ((TickPass) -> Void)?` (nil by
   default; `CaveRun.setTickPassHook(_:)` sets it on a run) lets a host measure a
   tick without a clock in the core. A call means the named pass has just ended:
@@ -258,10 +278,11 @@ Immutable shared per-material behavior classes calculate movement and thermal
 actions; cell state is never stored in them. Pitch remains ID 5 and blocking,
 even while orange/burning. Oil is nonblocking and uses the same liquid movement
 and shared flammable reaction rules through immutable composition.
-Heat is an abstract UInt16 quantity. A heat transfer adds 40 with saturation
-at 65535; at 100 or above pitch ignites, with burn age zero. An unburning,
-heated pitch cell cools by 1 on each of its processed turns, to a minimum of
-zero. Oil ignites at 80, also cools by 1 when unburning, and burns away after
+Heat is energy, stored as temperature and latent heat (see
+[Heat](materials-reactions.md#heat)). A heat transfer adds 1,600 energy units,
+100 °C for a flammable cell; at 270 °C pitch ignites, with burn age zero. An unburning,
+heated pitch cell cools by 40 units on each of its processed turns, down to
+the ambient temperature. Oil ignites at 220 °C, also cools by 40 units when unburning, and burns away after
 48 processed burning turns. Fire and burning flammable cells increment their
 respective UInt16 ages saturating at 65535. Starting with age zero, they can
 transfer heat starting at age 2.
@@ -271,8 +292,10 @@ Ignition does not advance burn age that tick. Fire is thus able to
 ignite pitch from a single paint, and burning cells can independently spread.
 
 Each source checks down, left, right, up for water first. Fire consumes the
-first water and extinguishes; hot or burning pitch or oil consumes the first water and
-resets its thermal state to zero, retaining its material. Cold flammable material ignores water.
+first water and pays for the steam from its own heat until it is used up, after
+about four cells; burning pitch or oil boils the first water, goes out and keeps
+what heat is left, retaining its material. Unlit flammable material boils water
+only when its heat above the ambient temperature covers the price.
 Oil resolves its quench, burning/cooling and heat callbacks before its own
 movement. If hot oil acts while cardinal water is present, quenching consumes
 that water and the oil does not move that turn. A water or sand actor that
@@ -282,14 +305,14 @@ Water can have moved earlier in the tick. Without quenching, a source transfers
 to at most one eligible nonburning flammable cell among all eight neighbors per tick. Eligible
 targets are ordered down, left, right, up, down-left, down-right, up-left,
 up-right, then rotated by source age modulo
-eligible count; the warmest target is selected, using the first rotated target
-for equal heat. Completing warmer targets avoids endlessly diluting heat, while
+eligible count; the warmest target in whole units of 40 is selected, using the first rotated target
+for equal warmth. Completing warmer targets avoids endlessly diluting heat, while
 excluding burning targets permits branches to be served. This is bounded
 fairness for stable neighborhoods with sufficient source lifetime, not a
 promise under moving water, competing sources, deferral, or changing terrain.
 Before applying heat to the selected flammable cell, that cell checks its own currently
 edge-adjacent accessible water in down/left/right/up order. If present, it consumes
-the first water and resets to zero instead of receiving heat, even if it was
+the first water and keeps its own heat instead of receiving any, even if it was
 cold before this attempt. This still spends the source's one target for the
 tick; the source does not try another target and does not extinguish. That
 water may already have moved. A source's own adjacent water still takes
@@ -310,7 +333,7 @@ between solid corners; diagonal water never quenches either source or target.
 Thermal choices are not random. This expanded neighborhood intentionally changes
 old seeded replays when diagonal candidates are present. Beacon Run separately samples the completed
 material state for character damage as described in [Beacon Run](beacon-run.md). Frozen chunks neither
-cool nor age, and cannot exchange heat across the active boundary.
+cool nor age, and exchange no heat across the active boundary.
 
 ## Velocity-driven material travel
 
@@ -329,5 +352,5 @@ replacement, clearing, transformation, and newly created cells reset motion.
 A command that repaints a cell with the material it already holds (a held brush or
 pour) keeps its motion. Motion-only changes touch and dirty their chunk. Active-region restrictions
 apply to every intermediate cell, so a sweep cannot enter a frozen chunk.
-Steam cooling and condensation precede movement; Steam movement does not wait
+Steam cools and condenses in the heat exchange pass, after all movement; Steam movement does not wait
 on `steamDragPhase`, which it leaves unchanged.

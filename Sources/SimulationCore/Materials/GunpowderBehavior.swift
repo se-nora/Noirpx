@@ -14,6 +14,7 @@ final class GunpowderBehavior: MovingBehavior, @unchecked Sendable {
                           moved: MovedTracker,
                           secondary: [CellPosition],
                           thermal: (CellPosition) -> ThermalCellState,
+                          ambient: Int16,
                           rng: () -> Bool = { false }) -> MaterialAction {
         let neighbors8 = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
         var explodes = false
@@ -34,12 +35,12 @@ final class GunpowderBehavior: MovingBehavior, @unchecked Sendable {
             // The gunpowder cell itself is consumed by the explosion logic.
             action.writes.append((source, .empty))
             action.moved.append(source)
-            action.thermalWrites.append((source, .zero))
+            action.thermalWrites.append((source, nil))
             return action
         }
         return super.resolve(source: source, current: .gunpowder, destinations: destinations,
                              direction: direction, maximumY: maximumY, canVisit: canVisit,
                              material: material, moved: moved, secondary: secondary,
-                             thermal: thermal, rng: rng)
+                             thermal: thermal, ambient: ambient, rng: rng)
     }
 }

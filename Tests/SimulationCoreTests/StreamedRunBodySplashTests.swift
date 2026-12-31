@@ -23,7 +23,7 @@ final class StreamedRunBodySplashTests: DebrisSaveTestCase {
                 room.material(x: chunkX * 64 + index % 64, y: chunkY * 64 + index / 64)
             }
             return ChunkSnapshot(position: ChunkPosition(x: origin.x + chunkX, y: origin.y + chunkY), cells: cells,
-                                 thermalStates: cells.map { MaterialBehavior.forMaterial($0).initialThermalState() })
+                                 thermalStates: cells.map { MaterialBehavior.forMaterial($0).initialThermalState(ambient: 0) })
         }
         let character = FixtureCharacter(position: CellPosition(x: x, y: Self.surfaceY + feet))
         var run = try streamedRun(character: character, contents: contents)

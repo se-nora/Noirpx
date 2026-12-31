@@ -77,7 +77,7 @@ public struct SandboxRunner {
 
         var run = try CaveRun.authored(seed: scenario.seed, width: width, height: height,
                                        cells: cells, playerPosition: cave.layout.player,
-                                       biomeName: cave.biomeName)
+                                       biomeName: cave.biomeName, ambientCelsius: cave.ambientCelsius)
         run.wands = [try cave.layout.startingWand(seed: scenario.seed)]
         if let arena = cave.layout.boss {
             try run.attachBoss(arena: arena)

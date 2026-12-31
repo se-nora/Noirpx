@@ -102,8 +102,10 @@ the queue. Throws apply in queue order; each visits its cells by ascending y,
 then ascending x. A cell is thrown when all of these hold:
 
 1. It is open to debris (see [Cells](#cells)) and holds a material of `matter`.
-2. Its thermal state is exactly zero: hot, burning or otherwise changed matter
-   stays, because a particle carries no heat.
+2. It does not burn and is within 20 °C of its material's start temperature there
+   (`maximumThrowTemperatureOffset`): hot or burning matter stays, because a
+   particle carries no heat. The cell it lands in starts in the material's start
+   state.
 3. The cell above it is flyable by debris, so only surface cells are thrown.
 4. This throw has lifted fewer than `cellLimit` cells.
 5. Fewer than `maxLiveThrownDebris` (64) thrown particles are alive, waiting and

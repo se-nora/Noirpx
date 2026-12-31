@@ -147,7 +147,7 @@ final class MaterialVelocityMotionTests: XCTestCase {
         var leftRemainder = [Int32](repeating: 0, count: SimulationGrid.cellCount)
         leftCells[4095] = .sand
         leftThermals[4095] = ThermalCellState(
-            heat: 0x1234, isBurning: true, burnElapsed: 0x5678, fireElapsed: 0x9abc
+            temperature: 0x1234, latentHeat: 0x5bcd, isBurning: true, burnElapsed: 0x5678, fireElapsed: 0x9abc
         )
         leftVelocity[4095] = -128
         leftRemainder[4095] = -64
@@ -161,7 +161,7 @@ final class MaterialVelocityMotionTests: XCTestCase {
         var rightRemainder = [Int32](repeating: 0, count: SimulationGrid.cellCount)
         rightCells[0] = .water
         rightThermals[0] = ThermalCellState(
-            heat: 0x4321, isBurning: false, burnElapsed: 0x1111, fireElapsed: 0x2222
+            temperature: 0x4321, latentHeat: -0x5bcd, isBurning: false, burnElapsed: 0x1111, fireElapsed: 0x2222
         )
         rightVelocity[0] = -256
         rightRemainder[0] = -128
@@ -174,10 +174,11 @@ final class MaterialVelocityMotionTests: XCTestCase {
             chunks: [right, left], blastFlash: .init(cells: [], tick: 0),
             projectiles: [], debris: [], rigidBodies: []
         )
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 23)
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 24)
         // The canonical bytes end with the flow block: a count word of zero here.
-        // Re-pinned for digest version 23: only the version word differs (was 0x0c80d1bc314726b6).
-        XCTAssertEqual(snapshot.digest, 0xd74282c47b3c866f)
+        // Re-pinned for digest version 24: the version word and a thermal record of
+        // 10 bytes per cell (was 0xd74282c47b3c866f).
+        XCTAssertEqual(snapshot.digest, 0xabdcadaee466ca13)
 
         // Two flows: count word 2, then per entry the x and y words and dx, dy as
         // two little-endian bytes each (negative components as two's complement).
@@ -190,8 +191,8 @@ final class MaterialVelocityMotionTests: XCTestCase {
                 ChunkFlowVelocity(position: .init(x: -3, y: 2), velocity: FlowVelocity(dx: 300, dy: -1))
             ]
         )
-        // Re-pinned for digest version 23 (was 0xd1306891012ec338).
-        XCTAssertEqual(flowing.digest, 0xda8d638153517f15)
+        // Re-pinned for digest version 24 (was 0xda8d638153517f15).
+        XCTAssertEqual(flowing.digest, 0x81d153514e136229)
     }
 
     func testSameSeedReplayComparesMotionStateEachTick() throws {
@@ -254,7 +255,7 @@ final class MaterialVelocityMotionTests: XCTestCase {
         XCTAssertFalse(updated.chunks.dirty.isEmpty)
     }
 
-    func testActiveBoundaryStopsVerticalSweepAndSteamCoolingPrecedesMotion() throws {
+    func testActiveBoundaryStopsVerticalSweepAndRisingSteamKeepsItsDragPhase() throws {
         var frozenBoundary = Simulation(seed: 8)
         let edgeSand = CellPosition(x: 0, y: 65)
         try frozenBoundary.enqueue(SimulationCommand(tick: 1, position: edgeSand, material: .sand))
@@ -268,7 +269,7 @@ final class MaterialVelocityMotionTests: XCTestCase {
 
         var steam = Simulation(seed: 8)
         let steamStart = CellPosition(x: 5, y: 10)
-        steam.set(.steam, at: steamStart, thermal: ThermalCellState(heat: 100, steamDragPhase: 7))
+        steam.set(.steam, at: steamStart, thermal: ThermalCellState(temperature: 1_600, steamDragPhase: 7))
         try steam.advance()
         try steam.advance()
         let risen = CellPosition(x: 5, y: 11)
@@ -277,9 +278,15 @@ final class MaterialVelocityMotionTests: XCTestCase {
 
         var condensing = Simulation(seed: 8)
         let condenseAt = CellPosition(x: 8, y: 8)
-        condensing.set(.steam, at: condenseAt, thermal: ThermalCellState(heat: 50, steamDragPhase: 3))
-        try condensing.advance()
-        XCTAssertEqual(try condensing.snapshot.material(at: condenseAt), .water)
-        XCTAssertEqual(try condensing.snapshot.thermalState(at: condenseAt), .zero)
+        condensing.set(.steam, at: condenseAt,
+                       thermal: ThermalCellState(temperature: 1_280, latentHeat: -449, steamDragPhase: 3))
+        // Every tile takes its heat turn within four ticks.
+        for _ in 0..<4 { try condensing.advance() }
+        let column = (0...16).map { CellPosition(x: condenseAt.x, y: $0) }
+        XCTAssertTrue(column.allSatisfy { condensing.material(at: $0) != .steam })
+        let water = try XCTUnwrap(column.first { condensing.material(at: $0) == .water })
+        let state = try condensing.thermalState(at: water)
+        XCTAssertEqual(state.steamDragPhase, 0)
+        XCTAssertEqual(state.temperatureCelsius, 100, accuracy: 1)
     }
 }

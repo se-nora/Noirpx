@@ -49,23 +49,34 @@ public struct Simulation {
         /// The last tick whose phased pass held this chunk's arrays writable;
         /// 0 when none did.
         var phasedWritableTick: UInt64 = 0
+        /// The last tick whose heat exchange pass held this chunk's arrays
+        /// writable; 0 when none did.
+        var heatExchangeWritableTick: UInt64 = 0
+        /// Tile rows the heat exchange pass has to look at. Every thermal write
+        /// sets its row; only a scan of the whole row clears it.
+        var warmTileRows = WarmTileRows()
+        /// The ambient temperatures of the chunk's tiles, from the simulation's
+        /// `ambientField`: what every write and the heat exchange pass read.
+        var tileAmbients: TileAmbients
 
         /// An empty chunk.
-        convenience init() {
+        convenience init(tileAmbients: TileAmbients) {
             self.init(cells: COWArray([Material](repeating: .empty, count: SimulationGrid.cellCount)),
                       thermalStates: COWArray([ThermalCellState](repeating: .zero, count: SimulationGrid.cellCount)),
                       velocityYQ8: COWArray([Int32](repeating: 0, count: SimulationGrid.cellCount)),
-                      travelRemainderQ8: COWArray([Int32](repeating: 0, count: SimulationGrid.cellCount)))
+                      travelRemainderQ8: COWArray([Int32](repeating: 0, count: SimulationGrid.cellCount)),
+                      tileAmbients: tileAmbients)
         }
 
         /// A chunk over existing buffers (shared until written); the caller
         /// sets the counts, acting rows and dirty rect.
         init(cells: COWArray<Material>, thermalStates: COWArray<ThermalCellState>,
-             velocityYQ8: COWArray<Int32>, travelRemainderQ8: COWArray<Int32>) {
+             velocityYQ8: COWArray<Int32>, travelRemainderQ8: COWArray<Int32>, tileAmbients: TileAmbients) {
             self.cells = cells
             self.thermalStates = thermalStates
             self.velocityYQ8 = velocityYQ8
             self.travelRemainderQ8 = travelRemainderQ8
+            self.tileAmbients = tileAmbients
         }
 
         /// A chunk with this chunk's state that shares its cell buffers until
@@ -74,7 +85,8 @@ public struct Simulation {
             let copy = SimulationChunk(cells: COWArray(sharing: cells.readOnly),
                                        thermalStates: COWArray(sharing: thermalStates.readOnly),
                                        velocityYQ8: COWArray(sharing: velocityYQ8.readOnly),
-                                       travelRemainderQ8: COWArray(sharing: travelRemainderQ8.readOnly))
+                                       travelRemainderQ8: COWArray(sharing: travelRemainderQ8.readOnly),
+                                       tileAmbients: tileAmbients)
             copy.occupiedCount = occupiedCount
             copy.actingRows = actingRows
             copy.actingCellCount = actingCellCount
@@ -83,15 +95,20 @@ public struct Simulation {
             copy.movedStamp = movedStamp
             copy.dirtyGeneration = dirtyGeneration
             copy.phasedWritableTick = phasedWritableTick
+            copy.heatExchangeWritableTick = heatExchangeWritableTick
+            copy.warmTileRows = warmTileRows
             return copy
         }
 
         /// Frees the spare buffers of a chunk that sleeps at the end of
         /// `tick`. A chunk the phased pass of that tick held writable keeps
         /// them: asleep beside an awake neighbour, it is still copied every
-        /// tick, and without spares each copy would allocate.
+        /// tick, and without spares each copy would allocate. A chunk that
+        /// exchanges heat keeps them until its tiles have all had another turn.
         func releaseArraySpares(unlessWritableAt tick: UInt64) {
             guard phasedWritableTick != tick else { return }
+            guard heatExchangeWritableTick == 0
+                || tick >= heatExchangeWritableTick + UInt64(ThermalExchangeRules.ticksPerTurn) else { return }
             cells.releaseSpares()
             thermalStates.releaseSpares()
             velocityYQ8.releaseSpares()
@@ -187,6 +204,13 @@ public struct Simulation {
     private var sortedChunkFlows: [ChunkFlowVelocity] = []
     /// The running material pass's liquid moves; empty between ticks.
     private var flowRecorder: ChunkFlowRecorder
+    /// Phase changes the material and heat exchange passes applied since this value was built; a
+    /// loaded save starts at zero. The same at every worker count. A diagnostic:
+    /// no rule reads it, and it is in no digest, snapshot or save.
+    public private(set) var phaseChangeCounts = PhaseChangeCounts()
+    /// Work of the heat exchange pass since this value was built; a loaded save
+    /// starts at zero. A diagnostic like `phaseChangeCounts`.
+    public private(set) var thermalExchangeCounts = ThermalExchangeCounts()
     private var commands: [UInt64: [SimulationCommand]] = [:]
     /// True only during `advance()`. When true, `set()` stamps `lastTouchedTick = tick &+ 1`
     /// so the end-of-tick sleep check can test `lastTouchedTick == tick`.
@@ -305,6 +329,18 @@ public struct Simulation {
         }
     }
     private var phasedScratch: PhasedScratch?
+    /// Reused buffers of the heat exchange pass; replaced when a copy of this
+    /// simulation shares them.
+    private var thermalExchangeTable: ThermalExchangeTable?
+    /// Where the world takes its ambient temperature from. Not saved and not in
+    /// the digest: the owner sets it from the level or the generator, and loading
+    /// a save keeps it. Setting it takes the new values into every chunk.
+    var ambientField = AmbientField.uniform(0) {
+        didSet { refreshTileAmbients() }
+    }
+    /// Test-only: false closes the world off, so no cell gives heat to its
+    /// surroundings or takes any from them.
+    var exchangesWithAmbient = true
     /// Test-only: records the largest reach of every phased cell access in
     /// `phasedDiagnostics.maxObservedReach`.
     var auditsPhasedReach = false
@@ -512,14 +548,14 @@ public struct Simulation {
         if let slot = slot(for: position) {
             if let existing = chunks[slot] { return existing }
             guard create, admitsAllocation(at: position) else { return nil }
-            let newChunk = SimulationChunk()
+            let newChunk = SimulationChunk(tileAmbients: ambientField.tileAmbients(of: position))
             chunks[slot] = newChunk
             allocatedSlots.insert(slot)
             return newChunk
         } else {
             if let existing = overflowChunks[position] { return existing }
             guard create, admitsAllocation(at: position) else { return nil }
-            let newChunk = SimulationChunk()
+            let newChunk = SimulationChunk(tileAmbients: ambientField.tileAmbients(of: position))
             overflowChunks[position] = newChunk
             return newChunk
         }
@@ -586,12 +622,13 @@ public struct Simulation {
         for (position, (cells, thermalStates, velocityYQ8, travelRemainderQ8)) in chunksWithMotion {
             // Decoder guarantees cells/thermalStates are exactly SimulationGrid.cellCount
             // by validating cellCount <= 4096 per chunk and materializing fixed-size arrays.
-            let chunk = SimulationChunk()
+            let chunk = SimulationChunk(tileAmbients: ambientField.tileAmbients(of: position))
             var occupied = 0
             var acting = 0
             for (index, material) in cells.enumerated() where material != .empty {
                 chunk.cells.write { $0[index] = material }
                 chunk.thermalStates.write { $0[index] = thermalStates[index] }
+                chunk.warmTileRows.note(thermalStates[index], atIndex: index, ambients: chunk.tileAmbients)
                 chunk.velocityYQ8.write { $0[index] = velocityYQ8[index] }
                 chunk.travelRemainderQ8.write { $0[index] = travelRemainderQ8[index] }
                 occupied += 1
@@ -916,7 +953,7 @@ public struct Simulation {
         // Build the restored value first, verify its digest against the
         // stored digest, and only then assign `self`. A corrupt save
         // must not leave partial state behind.
-        let restored = Simulation(
+        var restored = Simulation(
             seed: decoded.seed,
             tick: decoded.tick,
             randomState: decoded.randomState,
@@ -926,6 +963,7 @@ public struct Simulation {
             schedule: schedule,
             chunkFlows: Dictionary(uniqueKeysWithValues: decoded.chunkFlows.map { ($0.position, $0.velocity) })
         )
+        restored.ambientField = ambientField
         let recomputedDigest = restored.snapshot.digest
         guard recomputedDigest == decoded.storedDigest else {
             throw SaveError.digestMismatch(stored: decoded.storedDigest, recomputed: recomputedDigest)
@@ -962,6 +1000,7 @@ public struct Simulation {
             chunkFlows: try SaveCodec.restorableChunkFlows(state.chunkFlows)
         )
         restored.restoreDebris(state.debris)
+        restored.ambientField = ambientField
         self = restored
     }
 
@@ -1173,6 +1212,12 @@ public struct Simulation {
         }
         tickPassHook?(.flowAndContacts)
 
+        // HEAT EXCHANGE PASS: after the material pass, so it sees where the
+        // cells are now; before the explosions, so a blast's heat waits a tick.
+        runThermalExchangePass(tick: nextTick, workerCount: schedule.phasedWorkerCount, activeChunks: activeChunks,
+                               exchangesWithAmbient: exchangesWithAmbient)
+        tickPassHook?(.thermalExchange)
+
         // Process pending explosions FIFO after material pass, before tick publish.
         // Bounded by maxChainDepth: requests beyond the depth cap are dropped,
         // not carried over — the queue is not part of saved state and must not
@@ -1242,8 +1287,11 @@ public struct Simulation {
                     let chunkX = worldRect.x.lowerBound + slot % worldRect.width
                     let chunkY = worldRect.y.lowerBound + slot / worldRect.width
                     let chunkPos = ChunkPosition(x: chunkX, y: chunkY)
-                    dirtyChunks.remove(chunkPos)
-                    contents.dirtyGeneration = 0
+                    // A chunk that only exchanged heat sleeps but is still published.
+                    if contents.heatExchangeWritableTick != tick {
+                        dirtyChunks.remove(chunkPos)
+                        contents.dirtyGeneration = 0
+                    }
                 } else if contents.dirtyRect == nil {
                     // Acting chunk was asleep — wake it with a full rect so all
                     // its occupied cells are visited and take their keyed draws.
@@ -1259,8 +1307,10 @@ public struct Simulation {
                 if contents.actingCellCount == 0 {
                     contents.dirtyRect = nil
                     contents.releaseArraySpares(unlessWritableAt: tick)
-                    dirtyChunks.remove(chunk)
-                    contents.dirtyGeneration = 0
+                    if contents.heatExchangeWritableTick != tick {
+                        dirtyChunks.remove(chunk)
+                        contents.dirtyGeneration = 0
+                    }
                 } else if contents.dirtyRect == nil {
                     contents.dirtyRect = ChunkRect(minX: 0, maxX: Self.chunkWidth - 1,
                                                      minY: 0, maxY: Self.chunkWidth - 1)
@@ -1379,6 +1429,7 @@ public struct Simulation {
         guard let c = chunkMutating(at: chunkPos, create: true) else { return false }
         let previous = storedCell(of: c, at: index)
         c.thermalStates.write { $0[index] = state }
+        c.warmTileRows.note(state, atIndex: index, ambients: c.tileAmbients)
         publishIfChanged(chunk: c, at: chunkPos, index: index, previous: previous)
         // Wake: expand dirty rect and flag external write for streamed residency
         wakeChunk(at: position)
@@ -1390,8 +1441,40 @@ public struct Simulation {
         return chunk(at: chunkPos)?.thermalStates.storage[index] ?? .zero
     }
 
+    /// The ambient temperature of the tile that holds `position`.
+    func ambientTemperature(at position: CellPosition) -> Int16 {
+        let (chunkPosition, index) = SimulationGrid.locate(position)
+        return (chunk(at: chunkPosition)?.tileAmbients ?? ambientField.tileAmbients(of: chunkPosition))[cellIndex: index]
+    }
+
+    /// Takes the ambient field into every chunk: the values of its tiles and the
+    /// row bits, which mark the cells off those values. No cell changes.
+    private mutating func refreshTileAmbients() {
+        makeChunkStorageUnique()
+        func refresh(_ chunk: SimulationChunk, at position: ChunkPosition) {
+            let ambients = ambientField.tileAmbients(of: position)
+            guard ambients != chunk.tileAmbients else { return }
+            chunk.tileAmbients = ambients
+            chunk.warmTileRows = WarmTileRows()
+            let cells = chunk.cells.storage
+            let thermalStates = chunk.thermalStates.storage
+            for index in cells.indices where cells[index] != .empty {
+                chunk.warmTileRows.note(thermalStates[index], atIndex: index, ambients: ambients)
+            }
+        }
+        for slot in allocatedSlots {
+            if let chunk = chunks[slot] { refresh(chunk, at: position(ofSlot: slot)) }
+        }
+        for (position, chunk) in overflowChunks {
+            refresh(chunk, at: position)
+        }
+    }
+
+    /// Writes one cell. `thermal` nil gives it the material's start state in the
+    /// tile it lies in; a value, `.zero` included, is stored exactly. An empty
+    /// cell carries none.
     mutating func set(_ material: Material, at position: CellPosition,
-                      thermal: ThermalCellState = .zero) {
+                      thermal: ThermalCellState? = nil) {
         let (chunkPos, index) = SimulationGrid.locate(position)
         guard let c = chunkMutating(at: chunkPos, create: material != .empty) else { return }
         let previous = storedCell(of: c, at: index)
@@ -1408,11 +1491,10 @@ public struct Simulation {
             c.lastTouchedTick = tick &+ 1
         }
 
-        var newThermal = material == .empty ? .zero : thermal
-        if thermal == .zero {
-            newThermal = MaterialBehavior.forMaterial(material).initialThermalState()
-        }
+        let newThermal = PhasedWorker.storedThermalState(thermal, of: material,
+                                                         ambient: c.tileAmbients[cellIndex: index])
         c.thermalStates.write { $0[index] = newThermal }
+        if material != .empty { c.warmTileRows.note(newThermal, atIndex: index, ambients: c.tileAmbients) }
         c.velocityYQ8.write { $0[index] = 0 }
         c.travelRemainderQ8.write { $0[index] = 0 }
         guard previousMaterial != material else {
@@ -1893,7 +1975,7 @@ public struct Simulation {
                     let cell = CellPosition(x: x, y: y)
                     guard isOpenToDebris(cell, activeChunks: activeChunks) else { continue }
                     let cellMaterial = material(at: cell)
-                    guard materialThrow.matter.contains(cellMaterial), thermalUnchecked(at: cell) == .zero,
+                    guard materialThrow.matter.contains(cellMaterial), isCoolEnoughToThrow(cell),
                           isFlyableByDebris(CellPosition(x: x, y: y + 1), activeChunks: activeChunks) else { continue }
 
                     let roll = blastRoll(at: cell, tick: tick, salt: materialThrowSalt)
@@ -1910,6 +1992,15 @@ public struct Simulation {
                 }
             }
         }
+    }
+
+    /// Whether a throw may take the cell: it is not burning and within 20 °C of
+    /// the state its material starts in there.
+    private func isCoolEnoughToThrow(_ position: CellPosition) -> Bool {
+        let state = thermalUnchecked(at: position)
+        let start = MaterialBehavior.forMaterial(material(at: position))
+            .initialThermalState(ambient: ambientTemperature(at: position))
+        return !state.isBurning && abs(Int(state.temperature) - Int(start.temperature)) <= maximumThrowTemperatureOffset
     }
 
     /// Advances all debris particles for the current tick, in ascending id
@@ -2532,7 +2623,7 @@ extension Simulation {
                 case .unreached, .spared:
                     continue
                 case .crumbled:
-                    set(.sand, at: pos, thermal: .zero)
+                    set(.sand, at: pos)
                     continue
                 case .destroyed:
                     break
@@ -2557,13 +2648,13 @@ extension Simulation {
                 }
 
                 // Destroy the cell (or convert).
-                let newThermal: ThermalCellState
+                let newThermal: ThermalCellState?
                 if newMaterial == .fire {
                     newThermal = FireBehavior.explosionFireThermalState
                 } else if newMaterial == .steam {
                     newThermal = SteamBehavior.explosionSteamThermalState
                 } else {
-                    newThermal = .zero
+                    newThermal = nil
                 }
                 set(newMaterial, at: pos, thermal: newThermal)
                 destroyed.append(pos)
@@ -2613,9 +2704,9 @@ extension Simulation {
                         // Heating amount scales with power and distance (falloff with Chebyshev distance from blast origin)
                         let distFromOrigin = max(abs(npos.x - origin.x), abs(npos.y - origin.y))
                         let falloff = max(1, radius + 1 - distFromOrigin)
-                        let heatAmount = UInt16(min(Int(UInt16.max), max(0, (power / 2) * falloff)))
+                        let heatAmount = min(Int(UInt16.max), max(0, (power / 2) * falloff))
                         let currentThermal = thermalUnchecked(at: npos)
-                        let heatedThermal = behavior.heated(currentThermal, amount: heatAmount)
+                        let heatedThermal = behavior.heated(currentThermal, energy: heatAmount * ContactHeat.unit)
                         if heatedThermal != currentThermal {
                             set(nmat, at: npos, thermal: heatedThermal)
                         }
@@ -2943,7 +3034,7 @@ extension Simulation {
         if let existing = chunk(at: position) {
             table.addExisting(existing, at: position, writable: isActive)
         } else if isActive && Self.chunkIntersectsCoordinateBounds(position) {
-            table.addProvisional(at: position)
+            table.addProvisional(at: position, tileAmbients: ambientField.tileAmbients(of: position))
         }
     }
 
@@ -2976,10 +3067,10 @@ extension Simulation {
                             units: units.baseAddress!,
                             unitCount: units.count,
                             neighbourhoods: neighbourhoods.baseAddress!,
-                            initialThermalStates: UnsafePointer(table.initialThermalStates),
                             tick: tick,
                             randomState: randomState,
                             activeChunks: activeChunks,
+                            exchangesWithAmbient: exchangesWithAmbient,
                             auditsReach: auditsReach,
                             phase: phase,
                             collectsContacts: collectsContacts,
@@ -3007,8 +3098,8 @@ extension Simulation {
     /// explosions in (unit, sequence) order, then every worker's contact
     /// candidates folded into the tick buffer and its splash buffers appended to
     /// the tick's, then every worker's liquid-flow sums added to the tick's
-    /// recorder. Provisional chunks join the dirty set only when they are
-    /// committed.
+    /// recorder and its phase changes to the running counts. Provisional chunks
+    /// join the dirty set only when they are committed.
     private mutating func mergePhasedWorkers(_ scratch: PhasedScratch, nextTick: UInt64) {
         let table = scratch.table
         let workers = scratch.workers
@@ -3024,6 +3115,7 @@ extension Simulation {
             previous = entryIndex
             var occupiedDelta = 0
             var rows: UInt64 = 0
+            var warmTileRows = WarmTileRows()
             var delta = ChunkRect(minX: width, maxX: -1, minY: width, maxY: -1)
             var anyCellChanged = false
             for worker in workers {
@@ -3031,6 +3123,7 @@ extension Simulation {
                 guard accumulator.touched else { continue }
                 occupiedDelta += accumulator.occupiedDelta
                 rows |= accumulator.touchedRows
+                warmTileRows.formUnion(accumulator.warmTileRows)
                 delta.minX = min(delta.minX, accumulator.minX)
                 delta.maxX = max(delta.maxX, accumulator.maxX)
                 delta.minY = min(delta.minY, accumulator.minY)
@@ -3040,6 +3133,7 @@ extension Simulation {
             let chunk = table.chunks[entryIndex]
             let entry = table.entries[entryIndex]
             chunk.occupiedCount += occupiedDelta
+            chunk.warmTileRows.formUnion(warmTileRows)
             while rows != 0 {
                 let row = rows.trailingZeroBitCount
                 rows &= rows &- 1
@@ -3079,6 +3173,7 @@ extension Simulation {
             }
         }
         for worker in workers {
+            phaseChangeCounts.add(worker.phaseChangeCounts)
             worker.reset()
         }
     }
@@ -3265,7 +3360,8 @@ extension Simulation {
         guard !streamedResidency!.resident.contains(position) else {
             throw StreamedWorldError.chunkAlreadyResident(position)
         }
-        let chunk = try StreamedResidency.validatedChunk(from: content)
+        let chunk = try StreamedResidency.validatedChunk(from: content,
+                                                         tileAmbients: ambientField.tileAmbients(of: position))
         streamedResidency!.markResident(position, externallyModified: externallyModified)
         guard let chunk, let slot = slot(for: position) else { return }
         chunks[slot] = chunk
@@ -3331,6 +3427,15 @@ extension Simulation {
     /// allocated.
     func currentDirtyRect(at position: ChunkPosition) -> ChunkRect? { chunk(at: position)?.dirtyRect }
 
+    /// The warm-row bits of the chunk at `position`; nil when it is not allocated.
+    func warmTileRows(at position: ChunkPosition) -> WarmTileRows? { chunk(at: position)?.warmTileRows }
+
+    /// Test-only: replaces the warm-row bits, which no rule does outside a write
+    /// or a scan.
+    mutating func setWarmTileRowsForTesting(_ rows: WarmTileRows, at position: ChunkPosition) {
+        chunkMutating(at: position, create: false)?.warmTileRows = rows
+    }
+
     /// Rebuilds the allocated-slot index from the chunk table and compares;
     /// true when equal.
     func verifyAllocatedIndex() -> Bool {
@@ -3352,6 +3457,127 @@ extension Simulation {
             for x in activeChunks.x where !residency.resident.contains(ChunkPosition(x: x, y: y)) {
                 throw StreamedWorldError.activeRegionNotResident(ChunkPosition(x: x, y: y))
             }
+        }
+    }
+}
+
+// MARK: - Heat exchange pass
+
+extension Simulation {
+    /// One tick of the heat exchange pass: every tile of the tick's colour with a
+    /// warm row exchanges heat between its cells, with the cells to its right and
+    /// above, and with its surroundings. A tile's turn comes every fourth tick.
+    ///
+    /// Chunks that are missing or outside `activeChunks` insulate and are never
+    /// created. `exchangesWithAmbient` false closes the world off, so its total
+    /// energy stays the same.
+    mutating func runThermalExchangePass(tick: UInt64, workerCount: Int, activeChunks: ChunkRegion? = nil,
+                                         exchangesWithAmbient: Bool = true) {
+        precondition(workerCount > 0, "the heat exchange pass needs a worker")
+        makeChunkStorageUnique()
+        if !isKnownUniquelyReferenced(&thermalExchangeTable) { thermalExchangeTable = ThermalExchangeTable() }
+        let table = thermalExchangeTable!
+        defer { table.clear() }
+        collectThermalCandidates(colour: Int(tick % UInt64(ThermalExchangeRules.ticksPerTurn)),
+                                 activeChunks: activeChunks, into: table)
+        guard !table.candidates.isEmpty else { return }
+
+        let rows = ThermalPropertyTable.rows
+        thermalExchangeCounts.tilesScanned += table.scan(
+            exchangesWithAmbient: exchangesWithAmbient, rows: rows,
+            chunk: { position in activeChunks?.contains(position) ?? true ? chunk(at: position) : nil })
+        guard !table.work.isEmpty else { return }
+        for item in table.work {
+            table.makeWritable(entry: item.entry, tick: tick)
+            if let rightEntry = item.rightEntry { table.makeWritable(entry: rightEntry, tick: tick) }
+            if let upperEntry = item.upperEntry { table.makeWritable(entry: upperEntry, tick: tick) }
+        }
+        table.run(turn: tick / UInt64(ThermalExchangeRules.ticksPerTurn), workerCount: workerCount,
+                  exchangesWithAmbient: exchangesWithAmbient, rows: rows)
+
+        let wasRunningMaterialPass = isRunningMaterialPass
+        isRunningMaterialPass = true
+        defer { isRunningMaterialPass = wasRunningMaterialPass }
+        for index in table.work.indices {
+            mergeThermalWork(at: index, table: table)
+        }
+    }
+
+    /// Collects the tiles of `colour` that own a pair with a warm row: a warm
+    /// tile itself, the one to its left and the one below it.
+    private func collectThermalCandidates(colour: Int, activeChunks: ChunkRegion?, into table: ThermalExchangeTable) {
+        func collect(_ chunk: SimulationChunk, at position: ChunkPosition) {
+            guard !chunk.warmTileRows.isEmpty, activeChunks?.contains(position) ?? true else { return }
+            let tilesPerSide = PhasedChunkTable.tilesPerChunkSide
+            for row in 0..<tilesPerSide {
+                for column in 0..<tilesPerSide where chunk.warmTileRows[column, row] != 0 {
+                    let x = position.x * tilesPerSide + column
+                    let y = position.y * tilesPerSide + row
+                    if PhasedChunkTable.colour(tileX: x, tileY: y) == colour {
+                        table.candidates.append(ThermalExchangeTable.Tile(x: x, y: y))
+                    } else if PhasedChunkTable.colour(tileX: x - 1, tileY: y) == colour {
+                        table.candidates.append(ThermalExchangeTable.Tile(x: x - 1, y: y))
+                    } else if chunk.warmTileRows[column, row] & 1 != 0,
+                              PhasedChunkTable.colour(tileX: x, tileY: y - 1) == colour {
+                        table.candidates.append(ThermalExchangeTable.Tile(x: x, y: y - 1))
+                    }
+                }
+            }
+        }
+        for slot in allocatedSlots {
+            if let chunk = chunks[slot] { collect(chunk, at: position(ofSlot: slot)) }
+        }
+        for (position, chunk) in overflowChunks {
+            collect(chunk, at: position)
+        }
+    }
+
+    /// Applies one unit's result to its chunks: row bits, publication, and for
+    /// each phase change the acting rows, the cleared motion and the wake. A
+    /// change of temperature alone publishes but wakes nothing.
+    private mutating func mergeThermalWork(at index: Int, table: ThermalExchangeTable) {
+        let item = table.work[index]
+        let result = table.results[index]
+        thermalExchangeCounts.tilesVisited += 1
+        thermalExchangeCounts.add(result.counts)
+        phaseChangeCounts.add(result.phaseChanges)
+        let rightTile = ThermalExchangeTable.Tile(x: item.tile.x + 1, y: item.tile.y)
+        let upperTile = ThermalExchangeTable.Tile(x: item.tile.x, y: item.tile.y + 1)
+
+        func apply(_ tile: ThermalExchangeTable.Tile, rows: UInt32, isChanged: Bool) {
+            guard isChanged, let chunk = chunk(at: tile.chunk) else { return }
+            chunk.warmTileRows[tile.column, tile.row] |= rows
+            insertDirty(chunk, at: tile.chunk)
+        }
+        apply(item.tile, rows: result.ownRows, isChanged: result.changedOwn)
+        apply(rightTile, rows: result.rightRows, isChanged: result.changedRight)
+        apply(upperTile, rows: result.upperRows, isChanged: result.changedUpper)
+
+        for change in table.materialChanges(ofWork: index) {
+            let tile = switch change.side {
+            case .own: item.tile
+            case .right: rightTile
+            case .upper: upperTile
+            }
+            guard let chunk = chunk(at: tile.chunk) else { continue }
+            let x = tile.column * PhasedChunkTable.tileSize + Int(change.column)
+            let y = tile.row * PhasedChunkTable.tileSize + Int(change.row)
+            let cellIndex = y * Self.chunkWidth + x
+            if chunk.velocityYQ8.storage[cellIndex] != 0 { chunk.velocityYQ8.write { $0[cellIndex] = 0 } }
+            if chunk.travelRemainderQ8.storage[cellIndex] != 0 {
+                chunk.travelRemainderQ8.write { $0[cellIndex] = 0 }
+            }
+            let bit = UInt64(1) << UInt64(x)
+            if MaterialBehavior.acts(for: change.previous) {
+                chunk.actingCellCount -= 1
+                chunk.actingRows[y] &= ~bit
+            }
+            if MaterialBehavior.acts(for: change.material) {
+                chunk.actingCellCount += 1
+                chunk.actingRows[y] |= bit
+            }
+            if isAdvancing { chunk.lastTouchedTick = self.tick &+ 1 }
+            wakeChunk(at: CellPosition(x: tile.chunk.x * Self.chunkWidth + x, y: tile.chunk.y * Self.chunkWidth + y))
         }
     }
 }

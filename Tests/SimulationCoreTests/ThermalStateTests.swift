@@ -3,8 +3,11 @@ import XCTest
 
 final class ThermalStateTests: XCTestCase {
     private let frozen = ChunkRegion(x: 100...100, y: 100...100)
-    private let hot = ThermalCellState(heat: 500, isBurning: true, burnElapsed: 19, fireElapsed: 7)
-    private let warm = ThermalCellState(heat: 12, burnElapsed: 3, fireElapsed: 11)
+    /// Two states with every carried field set, too close in temperature for a
+    /// pair of cells to exchange energy: the heat pass leaves them as they are
+    /// in a world closed off from the ambient.
+    private let hot = ThermalCellState(temperature: 3, isBurning: true, burnElapsed: 19, fireElapsed: 7)
+    private let warm = ThermalCellState(temperature: 1, burnElapsed: 3, fireElapsed: 11)
 
     private func place(_ material: Material, _ position: CellPosition, tick: UInt64,
                        in simulation: inout Simulation) throws {
@@ -13,6 +16,7 @@ final class ThermalStateTests: XCTestCase {
 
     private func prepare(_ entries: [(Material, CellPosition)]) throws -> Simulation {
         var simulation = Simulation(seed: 8)
+        simulation.exchangesWithAmbient = false
         for (material, position) in entries {
             try place(material, position, tick: 1, in: &simulation)
         }
@@ -104,8 +108,9 @@ final class ThermalStateTests: XCTestCase {
         let fire = CellPosition(x: 0, y: 0)
         let pitch = CellPosition(x: 1, y: 0)
         var simulation = try prepare([(.fire, fire), (.pitch, pitch)])
-        try simulation.setThermalState(hot, at: pitch)
-        try simulation.setThermalState(warm, at: fire)
+        try simulation.setThermalState(
+            ThermalCellState(ignitionUnits: 500, isBurning: true, burnElapsed: 19, fireElapsed: 7), at: pitch)
+        try simulation.setThermalState(.flame(fireElapsed: 11), at: fire)
         try simulation.advance()
         XCTAssertEqual(try simulation.snapshot.thermalState(at: pitch).burnElapsed, 20)
         XCTAssertEqual(try simulation.snapshot.thermalState(at: fire).fireElapsed, 12)
@@ -134,7 +139,8 @@ final class ThermalStateTests: XCTestCase {
         var baseline = try prepare([(.pitch, position)])
         let before = baseline.snapshot
         let values = [
-            ThermalCellState(heat: 256), ThermalCellState(isBurning: true),
+            ThermalCellState(temperature: 256), ThermalCellState(latentHeat: 256),
+            ThermalCellState(isBurning: true), ThermalCellState(turnCount: 1),
             ThermalCellState(burnElapsed: 256), ThermalCellState(fireElapsed: 256)
         ]
         for value in values {

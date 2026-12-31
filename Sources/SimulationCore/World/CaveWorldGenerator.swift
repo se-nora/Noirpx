@@ -2147,7 +2147,7 @@ public struct CaveWorldGenerator: Sendable {
     /// Static rock or built material that neither burns nor melts.
     private func holdsLava(_ material: Material) -> Bool {
         let properties = material.properties
-        return properties.phase == .static && !properties.isFlammable && properties.meltPoint == nil
+        return properties.phase == .static && !properties.isFlammable && properties.thermal.warming == nil
     }
 
     /// Clears dangerous material from the spawn and goal safety margin.

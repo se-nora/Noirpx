@@ -14,9 +14,9 @@ public struct SaveCodec: Sendable {
     /// Canonical run format: the debris block follows the liquid flow field; the
     /// file ends with the live pickups and the next pickup id, the optional
     /// blocks, then the whole-file checksum (`SaveChecksum`).
-    public static let runFormatVersion: UInt16 = 10
+    public static let runFormatVersion: UInt16 = 11
     /// Rules version for the canonical save format.
-    public static let rulesVersion: UInt16 = 38
+    public static let rulesVersion: UInt16 = 39
     /// Rules version used by v3 format saves.
     public static let v3RulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)
@@ -73,6 +73,64 @@ public struct SaveCodec: Sendable {
         guard MaterialMotionState.travelRemainderRangeQ8.contains(remainder) else { return false }
         guard let profile = material.properties.motion else { return velocity == 0 && remainder == 0 }
         return profile.velocityRangeQ8.contains(velocity)
+    }
+
+    /// Whether a cell of `material` can hold this thermal state: the turn count
+    /// lies below the material's limit, and its energy gives back the same
+    /// material, temperature and latent heat, beside ice or away from it. An
+    /// empty cell stores no energy. The burn fields and the steam drag phase use
+    /// their full range.
+    static func isValidThermalState(_ state: ThermalCellState, of material: Material) -> Bool {
+        guard state.turnCount == 0
+                || state.turnCount < MaterialBehavior.forMaterial(material).turnCountLimit else { return false }
+        if material == .empty { return state.temperature == 0 && state.latentHeat == 0 }
+        return holdsEnergy(of: state, material, nucleated: false) || holdsEnergy(of: state, material, nucleated: true)
+    }
+
+    private static func holdsEnergy(of state: ThermalCellState, _ material: Material, nucleated: Bool) -> Bool {
+        guard let held = ThermalPhase.outcome(adding: 0, to: material, state: state, nucleated: nucleated,
+                                              rows: ThermalPropertyTable.rows) else { return false }
+        return held.material == material && held.state == state
+    }
+
+    /// Writes the thermal fields of one cell entry; refuses a state that
+    /// `readThermalState` would reject.
+    private static func writeThermalState(_ state: ThermalCellState, of material: Material,
+                                          includesSteamDragPhase: Bool = true,
+                                          chunk: ChunkPosition, localIndex: UInt32,
+                                          to encoder: Encoder) throws {
+        guard isValidThermalState(state, of: material) else {
+            throw SaveError.invalidCellEntry(chunk: chunk, localIndex: localIndex)
+        }
+        encoder.writeU8(state.isBurning ? 1 : 0)
+        encoder.writeU16(state.burnElapsed)
+        encoder.writeU16(state.fireElapsed)
+        if includesSteamDragPhase { encoder.writeU16(state.steamDragPhase) }
+        encoder.writeU16(UInt16(bitPattern: state.temperature))
+        encoder.writeU16(UInt16(bitPattern: state.latentHeat))
+        encoder.writeU8(state.turnCount)
+    }
+
+    /// Reads and checks the thermal fields that `writeThermalState` writes.
+    private static func readThermalState(of material: Material, includesSteamDragPhase: Bool = true,
+                                         chunk: ChunkPosition, localIndex: UInt32,
+                                         u8: () throws -> UInt8, u16: () throws -> UInt16) throws -> ThermalCellState {
+        var state = ThermalCellState()
+        let burningRaw = try u8()
+        guard burningRaw == 0 || burningRaw == 1 else {
+            throw SaveError.invalidCellEntry(chunk: chunk, localIndex: localIndex)
+        }
+        state.isBurning = burningRaw == 1
+        state.burnElapsed = try u16()
+        state.fireElapsed = try u16()
+        if includesSteamDragPhase { state.steamDragPhase = try u16() }
+        state.temperature = Int16(bitPattern: try u16())
+        state.latentHeat = Int16(bitPattern: try u16())
+        state.turnCount = try u8()
+        guard isValidThermalState(state, of: material) else {
+            throw SaveError.invalidCellEntry(chunk: chunk, localIndex: localIndex)
+        }
+        return state
     }
 
     // MARK: - Save Decode Validation Helpers
@@ -375,10 +433,8 @@ public struct SaveCodec: Sendable {
             for (localIndex, material, thermal, velocity, remainder) in entries {
                 encoder.writeU32(localIndex)
                 encoder.writeU8(material.rawValue)
-                encoder.writeU16(thermal.heat)
-                encoder.writeU8(thermal.isBurning ? 1 : 0)
-                encoder.writeU16(thermal.burnElapsed)
-                encoder.writeU16(thermal.fireElapsed)
+                try Self.writeThermalState(thermal, of: material, includesSteamDragPhase: false,
+                                           chunk: chunkPos, localIndex: localIndex, to: encoder)
                 encoder.writeI32(velocity)
                 encoder.writeI32(remainder)
             }
@@ -638,14 +694,9 @@ public struct SaveCodec: Sendable {
                 previousLocalIndex = localIndex
 
                 let material = try payloadMaterial()
-                let heat = try payloadU16()
-                let burningRaw = try payloadU8()
-                guard burningRaw == 0 || burningRaw == 1 else {
-                    throw SaveError.invalidCellEntry(chunk: chunkPos, localIndex: localIndex)
-                }
-                let isBurning = burningRaw == 1
-                let burnElapsed = try payloadU16()
-                let fireElapsed = try payloadU16()
+                let thermal = try Self.readThermalState(of: material, includesSteamDragPhase: false,
+                                                        chunk: chunkPos, localIndex: localIndex,
+                                                        u8: payloadU8, u16: payloadU16)
 
                 let velocityYQ8 = try payloadI32()
                 let travelRemainderQ8 = try payloadI32()
@@ -653,7 +704,6 @@ public struct SaveCodec: Sendable {
                     throw SaveError.invalidMotionState(chunk: chunkPos, localIndex: localIndex)
                 }
 
-                let thermal = ThermalCellState(heat: heat, isBurning: isBurning, burnElapsed: burnElapsed, fireElapsed: fireElapsed)
                 cells[Int(localIndex)] = material
                 thermals[Int(localIndex)] = thermal
                 velocities[Int(localIndex)] = velocityYQ8
@@ -1039,11 +1089,7 @@ public struct SaveCodec: Sendable {
             for (localIndex, material, thermal) in entries {
                 encoder.writeU32(localIndex)
                 encoder.writeU8(material.rawValue)
-                encoder.writeU16(thermal.heat)
-                encoder.writeU8(thermal.isBurning ? 1 : 0)
-                encoder.writeU16(thermal.burnElapsed)
-                encoder.writeU16(thermal.fireElapsed)
-                encoder.writeU16(thermal.steamDragPhase)
+                try Self.writeThermalState(thermal, of: material, chunk: chunkPos, localIndex: localIndex, to: encoder)
             }
         }
         guard totalCellEntries <= SaveCodec.maximumCellEntryCount else {
@@ -1274,22 +1320,9 @@ public struct SaveCodec: Sendable {
                 guard material != .empty else {
                     throw SaveError.invalidCellEntry(chunk: chunkPos, localIndex: localIndex)
                 }
-                let heat = try payloadU16()
-                let burningRaw = try payloadU8()
-                guard burningRaw == 0 || burningRaw == 1 else {
-                    throw SaveError.invalidCellEntry(chunk: chunkPos, localIndex: localIndex)
-                }
-                let burnElapsed = try payloadU16()
-                let fireElapsed = try payloadU16()
-                let steamDragPhase = try payloadU16()
+                let thermal = try Self.readThermalState(of: material, chunk: chunkPos, localIndex: localIndex,
+                                                        u8: payloadU8, u16: payloadU16)
 
-                let thermal = ThermalCellState(
-                    heat: heat,
-                    isBurning: burningRaw == 1,
-                    burnElapsed: burnElapsed,
-                    fireElapsed: fireElapsed,
-                    steamDragPhase: steamDragPhase
-                )
                 cells[Int(localIndex)] = material
                 thermals[Int(localIndex)] = thermal
 
@@ -1419,13 +1452,7 @@ public struct SaveCodec: Sendable {
             }
             for (index, _) in chunk.cells.enumerated() {
                 let state = chunk.thermalStates[index]
-                appendByte(UInt8(truncatingIfNeeded: state.heat))
-                appendByte(UInt8(truncatingIfNeeded: state.heat >> 8))
-                appendByte(state.isBurning ? 1 : 0)
-                appendByte(UInt8(truncatingIfNeeded: state.burnElapsed))
-                appendByte(UInt8(truncatingIfNeeded: state.burnElapsed >> 8))
-                appendByte(UInt8(truncatingIfNeeded: state.fireElapsed))
-                appendByte(UInt8(truncatingIfNeeded: state.fireElapsed >> 8))
+                state.forEachDigestedByte(appendByte)
             }
             for index in chunk.cells.indices {
                 for value in [chunk.velocityYQ8[index], chunk.travelRemainderQ8[index]] {
@@ -1742,11 +1769,8 @@ public struct SaveCodec: Sendable {
             for (localIndex, material, thermal, velocity, remainder) in entries {
                 encoder.writeU32(localIndex)
                 encoder.writeU8(material.rawValue)
-                encoder.writeU16(thermal.heat)
-                encoder.writeU8(thermal.isBurning ? 1 : 0)
-                encoder.writeU16(thermal.burnElapsed)
-                encoder.writeU16(thermal.fireElapsed)
-                encoder.writeU16(thermal.steamDragPhase)
+                try Self.writeThermalState(thermal, of: material, chunk: chunk.position, localIndex: localIndex,
+                                           to: encoder)
                 encoder.writeI32(velocity)
                 encoder.writeI32(remainder)
             }
@@ -2368,27 +2392,14 @@ public struct SaveCodec: Sendable {
                 guard material != .empty else {
                     throw SaveError.invalidCellEntry(chunk: chunkPos, localIndex: localIndex)
                 }
-                let heat = try payloadU16()
-                let burningRaw = try payloadU8()
-                guard burningRaw == 0 || burningRaw == 1 else {
-                    throw SaveError.invalidCellEntry(chunk: chunkPos, localIndex: localIndex)
-                }
-                let burnElapsed = try payloadU16()
-                let fireElapsed = try payloadU16()
-                let steamDragPhase = try payloadU16()
+                let thermal = try Self.readThermalState(of: material, chunk: chunkPos, localIndex: localIndex,
+                                                        u8: payloadU8, u16: payloadU16)
                 let velocityYQ8 = try payloadI32()
                 let travelRemainderQ8 = try payloadI32()
                 guard Self.isValidMotion(material, velocity: velocityYQ8, remainder: travelRemainderQ8) else {
                     throw SaveError.invalidMotionState(chunk: chunkPos, localIndex: localIndex)
                 }
 
-                let thermal = ThermalCellState(
-                    heat: heat,
-                    isBurning: burningRaw == 1,
-                    burnElapsed: burnElapsed,
-                    fireElapsed: fireElapsed,
-                    steamDragPhase: steamDragPhase
-                )
                 cells[Int(localIndex)] = material
                 thermals[Int(localIndex)] = thermal
                 velocities[Int(localIndex)] = velocityYQ8
@@ -2506,13 +2517,7 @@ public struct SaveCodec: Sendable {
             }
             for (index, _) in entry.cells.enumerated() {
                 let state = entry.thermalStates[index]
-                appendByte(UInt8(truncatingIfNeeded: state.heat))
-                appendByte(UInt8(truncatingIfNeeded: state.heat >> 8))
-                appendByte(state.isBurning ? 1 : 0)
-                appendByte(UInt8(truncatingIfNeeded: state.burnElapsed))
-                appendByte(UInt8(truncatingIfNeeded: state.burnElapsed >> 8))
-                appendByte(UInt8(truncatingIfNeeded: state.fireElapsed))
-                appendByte(UInt8(truncatingIfNeeded: state.fireElapsed >> 8))
+                state.forEachDigestedByte(appendByte)
             }
             for index in entry.cells.indices {
                 for value in [entry.velocityYQ8[index], entry.travelRemainderQ8[index]] {

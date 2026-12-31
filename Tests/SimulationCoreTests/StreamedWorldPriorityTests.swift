@@ -662,7 +662,7 @@ final class StreamedWorldPriorityTests: XCTestCase {
         // - A modified chunk holds heat: commands apply at the start of the
         //   tick and pending explosions after the material pass, so the blast
         //   meets the patch. Sand (hardness 30) mostly breaks, and a broken
-        //   sand cell becomes burning fire (heat 300) on 30% of rolls, which
+        //   sand cell becomes fire on 30% of rolls, which
         //   lives 32 ticks, so it still burns after 3 ticks.
         // - The blast stays in the flagged chunks: it spans y -3,002...-2,990,
         //   inside chunk row -47, and x stays within the patch's columns. The

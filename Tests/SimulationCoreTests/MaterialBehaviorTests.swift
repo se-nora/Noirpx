@@ -54,10 +54,11 @@ final class MaterialBehaviorTests: XCTestCase {
         XCTAssertEqual(targets, [left, right])
         let action = fire.resolve(source: origin, current: .fire, destinations: targets, direction: 0,
                                   maximumY: 10, canVisit: { _ in true },
-                                  material: { committedWorld[$0] ?? .empty }, moved: .empty)
+                                  material: { committedWorld[$0] ?? .empty }, moved: .empty, secondary: [],
+                                  thermal: { $0 == self.origin ? .flame(fireElapsed: 0) : .zero })
         XCTAssertTrue(action.writes.isEmpty)
         XCTAssertEqual(action.thermalWrites.map(\.0), [origin])
-        XCTAssertEqual(action.thermalWrites[0].1.fireElapsed, 1)
+        XCTAssertEqual(action.thermalWrites[0].1?.fireElapsed, 1)
     }
 
     func testBloodSlimeMixingConsumesBoth() {
@@ -72,7 +73,7 @@ final class MaterialBehaviorTests: XCTestCase {
                                    secondary: [], thermal: { _ in .zero })
         XCTAssertEqual(action.writes.map(\.1), [.empty, .empty])
         XCTAssertEqual(action.moved, [source, slime])
-        XCTAssertEqual(action.thermalWrites.map(\.1), [.zero, .zero])
+        XCTAssertEqual(action.thermalWrites.map(\.1), [nil, nil])
     }
 
     func testBloodSlimeNoSlimeNeighborNoReaction() {
@@ -165,7 +166,8 @@ final class MaterialBehaviorTests: XCTestCase {
         let world: [CellPosition: Material] = [pitch: .pitch, water: .water]
         let action = fire.resolve(source: origin, current: .fire, destinations: [pitch, water],
                                   direction: 0, maximumY: 10, canVisit: { _ in true },
-                                  material: { world[$0] ?? .empty }, moved: .empty)
+                                  material: { world[$0] ?? .empty }, moved: .empty, secondary: [],
+                                  thermal: { $0 == self.origin ? .flame(fireElapsed: 0) : .zero })
         // Fire creates steam at water position (in writes), fire ages but does not extinguish
         // (thermal state in thermalWrites).
         XCTAssertEqual(action.writes.map(\.1), [Material.steam])

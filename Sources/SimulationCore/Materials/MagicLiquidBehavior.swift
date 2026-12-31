@@ -1,6 +1,10 @@
 final class MagicLiquidBehavior: MaterialBehavior, @unchecked Sendable {
     override var acts: Bool { true }
     override var usesDirection: Bool { true }
+    /// The turn on which it has used itself up; only turns that transform a
+    /// neighbor count.
+    private static let lastTurn: UInt8 = 8
+    override var turnCountLimit: UInt8 { Self.lastTurn }
     private static let cycle: [Material: Material] = [
         .solid: .sand, .sand: .water, .water: .oil, .oil: .pitch,
         .pitch: .fire, .fire: .steam, .steam: .empty
@@ -12,6 +16,7 @@ final class MagicLiquidBehavior: MaterialBehavior, @unchecked Sendable {
                           moved: MovedTracker,
                           secondary: [CellPosition],
                           thermal: (CellPosition) -> ThermalCellState,
+                          ambient: Int16,
                           rng: () -> Bool = { false }) -> MaterialAction {
         let adjOffsets = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0),
                           (-1, 1), (0, 1), (1, 1)]
@@ -31,15 +36,15 @@ final class MagicLiquidBehavior: MaterialBehavior, @unchecked Sendable {
         let currentMat = material(target)
         let newMat = Self.cycle[currentMat] ?? currentMat
         var state = thermal(source)
-        state.heat = state.heat == .max ? .max : state.heat + 1
+        state.turnCount = min(state.turnCount, Self.lastTurn - 1) + 1
         var action = MaterialAction()
         action.writes.append((target, newMat))
         action.moved.append(target)
-        action.thermalWrites.append((target, .zero))
-        if state.heat >= 8 {
+        action.thermalWrites.append((target, nil))
+        if state.turnCount >= Self.lastTurn {
             action.writes.append((source, .empty))
             action.moved.append(source)
-            action.thermalWrites.append((source, .zero))
+            action.thermalWrites.append((source, nil))
         } else {
             action.thermalWrites.append((source, state))
         }

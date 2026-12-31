@@ -74,8 +74,8 @@ public struct StreamedWorld {
     public static let priorityKeepGap = 5
     /// Install cap of priority-driven steps (visibility inequality, §6).
     public static let maxPriorityInstallsPerTick = 8
-    /// Most chunks pre-generated ahead (cached plus in flight): 64 × 77,824
-    /// bytes of chunk content (4,096 cells × 19 bytes) = 4.75 MiB, outside
+    /// Most chunks pre-generated ahead (cached plus in flight): 64 × 86,016
+    /// bytes of chunk content (4,096 cells × 21 bytes) = 5.25 MiB, outside
     /// the residency ceilings.
     public static let maxPregeneratedChunks = 64
     /// Background workers that pre-generate chunks.
@@ -225,6 +225,7 @@ public struct StreamedWorld {
         precondition(pregenerationCapacity >= 1, "pre-generation capacity must be at least 1")
         simulation = try Simulation(seed: seed, streamingWorldRect: Self.worldChunks, workers: workers)
         generator = StreamedWorldGenerator(seed: seed)
+        simulation.ambientField = .streamedBands(generator)
         self.installBudgetPerTick = installBudgetPerTick
         self.ceilings = ceilings
         store = ModifiedChunkStore(bound: ceilings.storedChunks)
@@ -256,6 +257,7 @@ public struct StreamedWorld {
         simulation = try Simulation(restoringStreamedSeed: seed, worldRect: Self.worldChunks, workers: workers,
                                     tick: tick, randomState: randomState)
         generator = StreamedWorldGenerator(seed: seed)
+        simulation.ambientField = .streamedBands(generator)
         installBudgetPerTick = Self.maxInstallsPerTick
         ceilings = .shipped
         pregenerator = ChunkPregenerator(generator: generator, capacity: Self.maxPregeneratedChunks,
@@ -369,6 +371,11 @@ public struct StreamedWorld {
 
     /// Chunks holding a kept creature spawn plan.
     var creatureSpawnPlanChunks: Set<ChunkPosition> { Set(creatureSpawnPlans.keys) }
+
+    /// `Simulation.phaseChangeCounts` of this world's simulation.
+    public var phaseChangeCounts: PhaseChangeCounts { simulation.phaseChangeCounts }
+    /// `Simulation.thermalExchangeCounts` of this world's simulation.
+    public var thermalExchangeCounts: ThermalExchangeCounts { simulation.thermalExchangeCounts }
 
     public var stats: Stats {
         let resident = simulation.residentChunks

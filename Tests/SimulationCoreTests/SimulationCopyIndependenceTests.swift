@@ -332,11 +332,11 @@ final class SimulationCopyIndependenceTests: XCTestCase {
                 var simulation = try scene(schedule, ticks: 10)
                 XCTAssertFalse(simulation.worldRect.contains(SimulationGrid.locate(outside).0))
                 simulation.set(.solid, at: outside)
-                XCTAssertTrue(try simulation.setThermalState(.init(heat: 40), at: outside))
+                XCTAssertTrue(try simulation.setThermalState(.init(temperature: 40), at: outside))
                 return simulation
             }) { simulation in
                 simulation.set(.sand, at: outside)
-                XCTAssertTrue(try simulation.setThermalState(.init(heat: 90), at: outside))
+                XCTAssertTrue(try simulation.setThermalState(.init(temperature: 90), at: outside))
             }
         }
     }

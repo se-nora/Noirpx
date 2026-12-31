@@ -15,6 +15,8 @@ public struct SandboxCaveWorld: Equatable, Sendable {
     public let camera: SandboxCamera
     /// Biome whose background fills empty cells (`"surface"` = legacy colour).
     public let biomeName: String
+    /// Temperature of the surroundings in °C, everywhere in the world.
+    public let ambientCelsius: Int
 }
 
 /// A streamed-run scenario's world: the generated streamed world from `start`,
@@ -79,6 +81,7 @@ public struct SandboxScenario: Equatable, Sendable {
                 worldWidth: Int, worldHeight: Int, seed: UInt64,
                 layout: SandboxLayout, inputs: [SandboxInput], camera: SandboxCamera,
                 biomeName: String = CaveBiomeRoster.biomeName(forLevel: 1),
+                ambientCelsius: Int = 20,
                 showsPlayerHealth: Bool = false, videoAmbient: SandboxVideoAmbient = .bright,
                 sourceFile: String = #fileID) {
         self.id = id
@@ -89,7 +92,7 @@ public struct SandboxScenario: Equatable, Sendable {
         self.seed = seed
         world = .cave(SandboxCaveWorld(worldWidth: worldWidth, worldHeight: worldHeight,
                                        layout: layout, camera: camera,
-                                       biomeName: biomeName))
+                                       biomeName: biomeName, ambientCelsius: ambientCelsius))
         self.inputs = inputs
         self.showsPlayerHealth = showsPlayerHealth
         self.videoAmbient = videoAmbient

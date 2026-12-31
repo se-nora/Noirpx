@@ -198,6 +198,23 @@ final class SimBenchmarkCommandLineModeTests: XCTestCase {
         }
     }
 
+    func testThermalIdleAloneParses() {
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--thermal-idle"]), .success(.thermalIdle))
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--thermal-idle", "--thermal-idle"]), .success(.thermalIdle))
+    }
+
+    func testThermalIdleCombinedWithAnyOtherFlagIsRejected() {
+        let others = [["--digest"], ["--motion-10k"], ["--incremental"], ["--phased"], ["--streaming"],
+                      ["--streaming-priority"], ["--allocations"], ["--audio-sink"], ["--snapshot-churn"],
+                      ["--snapshot-attribution"], ["--tick-passes"], ["--screenshots", "d"]]
+        for other in others {
+            for arguments in [["--thermal-idle"] + other, other + ["--thermal-idle"]] {
+                XCTAssertEqual(CommandLineMode.parse(arguments: arguments),
+                               .failure(.thermalIdleNotExclusive), "arguments \(arguments)")
+            }
+        }
+    }
+
     func testTickPassesAloneParses() {
         XCTAssertEqual(CommandLineMode.parse(arguments: ["--tick-passes"]), .success(.tickPasses))
         XCTAssertEqual(CommandLineMode.parse(arguments: ["--tick-passes", "--tick-passes"]), .success(.tickPasses))

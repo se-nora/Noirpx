@@ -446,7 +446,7 @@ private final class ChunkArraySink {
         cellsCopy = cells
         cellsCopy[0] = .solid
         thermalStatesCopy = thermalStates
-        thermalStatesCopy[0].heat = 1
+        thermalStatesCopy[0].temperature = 1
         velocitiesCopy = velocities
         velocitiesCopy[0] = 1
     }

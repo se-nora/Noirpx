@@ -52,9 +52,9 @@ final class FireOverlayTests: XCTestCase {
             try simulation.enqueue(.init(tick: 1, position: position, material: material))
         }
         try simulation.advance(activeChunks: frozen)
-        try simulation.setThermalState(.init(heat: 80, isBurning: true), at: oil)
-        try simulation.setThermalState(.init(heat: 79), at: cold)
-        try simulation.setThermalState(.init(heat: 99), at: warmPitch)
+        try simulation.setThermalState(.init(temperature: 3200, isBurning: true), at: oil)
+        try simulation.setThermalState(.init(temperature: 3160), at: cold)
+        try simulation.setThermalState(.init(temperature: 3960), at: warmPitch)
         let background: [UInt8] = [15, 20, 31, 255]
         let robe: [UInt8] = [56, 42, 80, 255]
         func frame() -> [UInt8] {
@@ -95,7 +95,11 @@ final class FireOverlayTests: XCTestCase {
         try simulation.enqueue(.init(tick: 3, position: .init(x: 1, y: 12), material: .water))
         try simulation.enqueue(.init(tick: 3, position: fire, material: .empty))
         try simulation.advance()
-        XCTAssertEqual(try simulation.snapshot.thermalState(at: movedOil), ThermalCellState(heat: 0, isBurning: false, burnElapsed: 1, fireElapsed: 0))
+        // Oil lights at 80 units of 40 temperature steps. Out, it is colder than that.
+        let quenched = try simulation.snapshot.thermalState(at: movedOil)
+        XCTAssertFalse(quenched.isBurning)
+        XCTAssertEqual(quenched.fireElapsed, 0)
+        XCTAssertLessThan(quenched.temperature, 80 * 40)
         for cell in [movedOil, fire] {
             XCTAssertEqual(pixel(frame(), viewport: viewport, at: cell), scene(at: cell))
         }
@@ -120,9 +124,9 @@ final class FireOverlayTests: XCTestCase {
         }
         try simulation.advance(activeChunks: frozen)
         for cell in edges + [corner] {
-            try simulation.setThermalState(.init(heat: 100, isBurning: true), at: cell)
+            try simulation.setThermalState(.init(temperature: 4000, isBurning: true), at: cell)
         }
-        try simulation.setThermalState(.init(heat: 99), at: cold)
+        try simulation.setThermalState(.init(temperature: 3960), at: cold)
         let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 1000, drawableHeight: 600,
                                                      center: .init(x: 0, y: 10), longEdgeCells: 200))
         let snapshot = simulation.snapshot
@@ -162,7 +166,7 @@ final class FireOverlayTests: XCTestCase {
         for cell in body { try simulation.enqueue(.init(tick: 1, position: cell, material: .fire)) }
         for cell in pitch { try simulation.enqueue(.init(tick: 1, position: cell, material: .pitch)) }
         try simulation.advance(activeChunks: frozen)
-        for cell in pitch { try simulation.setThermalState(.init(heat: 100, isBurning: true), at: cell) }
+        for cell in pitch { try simulation.setThermalState(.init(temperature: 4000, isBurning: true), at: cell) }
         let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 1000, drawableHeight: 600,
                                                      center: .init(x: 0, y: 10), longEdgeCells: 200))
         let frame = FixturePixels.rasterize(snapshot: simulation.snapshot, viewport: viewport,
@@ -201,7 +205,7 @@ final class FireOverlayTests: XCTestCase {
         var simulation = Simulation(seed: 0)
         for cell in pitch { try simulation.enqueue(.init(tick: 1, position: cell, material: .pitch)) }
         try simulation.advance(activeChunks: frozen)
-        for cell in pitch { try simulation.setThermalState(.init(heat: 100, isBurning: true), at: cell) }
+        for cell in pitch { try simulation.setThermalState(.init(temperature: 4000, isBurning: true), at: cell) }
         let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 1000, drawableHeight: 600,
                                                      center: .init(x: 0, y: 3), longEdgeCells: 200))
         let frame = FixturePixels.rasterize(snapshot: simulation.snapshot, viewport: viewport,

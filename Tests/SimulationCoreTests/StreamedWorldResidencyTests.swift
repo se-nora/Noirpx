@@ -626,10 +626,10 @@ final class StreamedWorldResidencyTests: XCTestCase {
         var thermal = [ThermalCellState](repeating: .zero, count: 4_096)
         var velocity = [Int32](repeating: 0, count: 4_096)
         var remainder = [Int32](repeating: 0, count: 4_096)
-        thermal[7] = ThermalCellState(heat: 90)
+        thermal[7] = ThermalCellState(temperature: 90)
         velocity[7] = -300
         remainder[7] = 12
-        thermal[8] = ThermalCellState(heat: 40)
+        thermal[8] = ThermalCellState(temperature: 40)
         let position = ChunkPosition(x: 12, y: -30)
         let raw = ChunkSnapshot(position: position, cells: cells, thermalStates: thermal, velocityYQ8: velocity,
                                 travelRemainderQ8: remainder)
@@ -637,7 +637,7 @@ final class StreamedWorldResidencyTests: XCTestCase {
         XCTAssertEqual(normalized.thermalStates[7], .zero)
         XCTAssertEqual(normalized.velocityYQ8[7], 0)
         XCTAssertEqual(normalized.travelRemainderQ8[7], 0)
-        XCTAssertEqual(normalized.thermalStates[8], ThermalCellState(heat: 40), "occupied cells keep their state")
+        XCTAssertEqual(normalized.thermalStates[8], ThermalCellState(temperature: 40), "occupied cells keep their state")
         XCTAssertEqual(normalized.cells, raw.cells)
 
         var simulation = try Simulation(seed: 1, streamingWorldRect: StreamedWorld.worldChunks, workers: 1)

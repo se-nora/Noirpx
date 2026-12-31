@@ -43,6 +43,7 @@ public struct BiomeRegistry: Equatable, Sendable {
         displayName: "Default",
         ambientColor: SIMD3<Float>(0.5, 0.5, 0.5),
         ambientLight: 0.5,
+        ambientCelsius: 20,
         hazards: [],
         motifs: [],
         palette: [.lava, .gold, .slime, .pitch, .ice]

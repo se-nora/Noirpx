@@ -6,8 +6,8 @@ import XCTest
 /// bumped and the fingerprints are pinned again in the same change.
 final class StreamedWorldGeneratorFingerprintTests: XCTestCase {
     private let seeds: [UInt64] = [0x5717_EA3D_0000_0003, 0x0D1C_E5EE_D000_0042]
-    /// Pinned per seed, for terrain version 5.
-    private let expectedFingerprints: [UInt64] = [0xAD9C_AB69_C1B9_3362, 0xF0A4_11FB_C792_8955]
+    /// Pinned per seed, for terrain version 6.
+    private let expectedFingerprints: [UInt64] = [0x9A07_CD7A_62FF_F38D, 0x9469_F69F_140A_A0F5]
 
     /// World corners, spawn chunk, a band-boundary row, the chunk holding
     /// boundary 2 itself at x 4,000 (the middle of its blend zone), a
@@ -52,7 +52,8 @@ final class StreamedWorldGeneratorFingerprintTests: XCTestCase {
                 mix(material.rawValue)
             }
             for state in content.thermalStates {
-                mix(state.heat)
+                mix(UInt16(bitPattern: state.temperature))
+                mix(UInt16(bitPattern: state.latentHeat))
                 mix(UInt8(state.isBurning ? 1 : 0))
                 mix(state.burnElapsed)
                 mix(state.fireElapsed)
@@ -70,7 +71,7 @@ final class StreamedWorldGeneratorFingerprintTests: XCTestCase {
 
     func testGeneratorFingerprintPinnedToTerrainVersion() {
         let fingerprints = seeds.map { fingerprint(StreamedWorldGenerator(seed: $0)) }
-        XCTAssertEqual(StreamedWorldGenerator.terrainVersion, 5)
+        XCTAssertEqual(StreamedWorldGenerator.terrainVersion, 6)
         XCTAssertEqual(fingerprints, expectedFingerprints,
                        "generator output changed: bump terrainVersion and pin the new fingerprints "
                            + fingerprints.map { String(format: "0x%016llX", $0) }.joined(separator: ", "))

@@ -34,8 +34,8 @@ final class MaterialExpansionTests: XCTestCase {
         try sim.advance()
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 4)), .lava)
         let thermal = try sim.snapshot.thermalState(at: p(0, 4))
-        XCTAssertEqual(thermal.heat, 30000)
-        XCTAssertEqual(thermal.burnElapsed, 1)
+        XCTAssertEqual(thermal.temperature, 17_280, accuracy: 8)
+        XCTAssertEqual(thermal.burnElapsed, 0)
     }
 
     func testLavaNextToWaterBoilsItAndStaysLavaWithReducedHeat() throws {
@@ -44,8 +44,8 @@ final class MaterialExpansionTests: XCTestCase {
         try sim.enqueue(.init(tick: 1, position: p(1, 0), material: .water))
         try sim.advance()
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .lava)
-        XCTAssertEqual(try sim.snapshot.thermalState(at: p(0, 0)),
-                       ThermalCellState(heat: 27000))
+        XCTAssertEqual(try sim.snapshot.thermalState(at: p(0, 0)).lavaEnergyAboveHardening,
+                       ThermalCellState.freshLavaEnergy - ThermalCellState.waterBoilPrice, accuracy: 16)
         XCTAssertEqual(try sim.snapshot.material(at: p(1, 0)), .steam)
     }
 
@@ -56,10 +56,9 @@ final class MaterialExpansionTests: XCTestCase {
             try sim.enqueue(.init(tick: 1, position: p(x, y), material: .solid))
         }
         try sim.advance()
-        try sim.setThermalState(ThermalCellState(heat: 1), at: p(0, 0))
-        for _ in 0..<(LavaBehavior.coolingInterval - 1) { try sim.advance() }
-        XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .lava)
-        try sim.advance()
+        try sim.setThermalState(.lava(energyAboveHardening: 1), at: p(0, 0))
+        // One exchange turn, every fourth tick, takes the last unit.
+        for _ in 0..<4 { try sim.advance() }
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .solid)
     }
 
@@ -82,17 +81,27 @@ final class MaterialExpansionTests: XCTestCase {
         try sim.enqueue(.init(tick: 1, position: p(0, 4), material: .solid))
         try sim.advance()
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 5)), .slime)
-        XCTAssertEqual(try sim.snapshot.thermalState(at: p(0, 5)).heat, 1)
+        XCTAssertEqual(try sim.snapshot.thermalState(at: p(0, 5)), ThermalCellState(turnCount: 1))
     }
 
     func testIceMeltsNearFire() throws {
         var sim = Simulation(seed: 6)
-        try sim.enqueue(.init(tick: 1, position: p(1, 0), material: .solid))
-        try sim.advance()
-        try sim.setThermalState(ThermalCellState(heat: 100), at: p(1, 0))
-        try sim.enqueue(.init(tick: 2, position: p(0, 0), material: .ice))
+        // Diagonal, so that the fire does not boil the new water in the same tick.
+        try sim.enqueue(.init(tick: 1, position: p(1, 1), material: .fire))
+        try sim.enqueue(.init(tick: 1, position: p(0, 0), material: .ice))
+        try sim.enqueue(.init(tick: 1, position: p(0, -1), material: .solid))
         try sim.advance()
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .water)
+    }
+
+    /// Only fire and lava melt ice at once; warm rock has to conduct the heat.
+    func testWarmRockDoesNotMeltIceByTouch() throws {
+        var sim = Simulation(seed: 6)
+        sim.set(.solid, at: p(1, 0), thermal: ThermalCellState(temperature: 4_000))
+        sim.set(.ice, at: p(0, 0))
+        for x in -1...1 { sim.set(.solid, at: p(x, -1)) }
+        try sim.advance()
+        XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .ice)
     }
 
     func testAcidDissolvesSandRockSolids() throws {
@@ -118,49 +127,19 @@ final class MaterialExpansionTests: XCTestCase {
         XCTAssertEqual(action2.moved, [source, target])
     }
 
-    func testIceFreezesWater() throws {
-        // Ice at heat 0 with direction gate passes freezes adjacent water
+    /// Ice freezes water by drawing its heat in the exchange pass, never on its own turn.
+    func testIceTurnDoesNotWriteAdjacentWater() throws {
         let source = CellPosition(x: 0, y: 0)
         let target = CellPosition(x: 1, y: 0)
-        let world: [CellPosition: Material] = [target: .water]
         let ice = MaterialBehavior.forMaterial(.ice)
-        let action = ice.resolve(source: source, current: .ice, destinations: [],
-                                 direction: 1, maximumY: 10, canVisit: { _ in true },
-                                 material: { world[$0] ?? .empty }, moved: .empty,
-                                 secondary: [], thermal: { _ in ThermalCellState(heat: 0) })
-        XCTAssertEqual(action.writes.map(\.1), [.ice])
-        XCTAssertEqual(action.moved, [target])
-        // thermalWrites contains both source (ice thermal state preserved) and target (frozen water at zero)
-        XCTAssertTrue(action.thermalWrites.contains { $0.0 == target && $0.1.heat == 0 })
-    }
-
-    func testIceFreezesWaterConservation() throws {
-        // Ice → water conversion preserves cell count (water becomes ice, 1→1)
-        let source = CellPosition(x: 0, y: 0)
-        let target = CellPosition(x: 1, y: 0)
-        let world: [CellPosition: Material] = [target: .water]
-        let ice = MaterialBehavior.forMaterial(.ice)
-        let action = ice.resolve(source: source, current: .ice, destinations: [],
-                                 direction: 1, maximumY: 10, canVisit: { _ in true },
-                                 material: { world[$0] ?? .empty }, moved: .empty,
-                                 secondary: [], thermal: { _ in ThermalCellState(heat: 0) })
-        // 1 water cell → 1 ice cell, conservation preserved
-        XCTAssertEqual(action.writes.map(\.1), [.ice])
-        XCTAssertEqual(action.writes.count, 1)
-    }
-
-    func testIceDoesNotFreezeWaterWithHeat() throws {
-        // Ice with heat > 0 cannot freeze water
-        let source = CellPosition(x: 0, y: 0)
-        let target = CellPosition(x: 1, y: 0)
-        let world: [CellPosition: Material] = [target: .water]
-        let ice = MaterialBehavior.forMaterial(.ice)
-        let action = ice.resolve(source: source, current: .ice, destinations: [],
-                                 direction: 1, maximumY: 10, canVisit: { _ in true },
-                                 material: { world[$0] ?? .empty }, moved: .empty,
-                                 secondary: [], thermal: { _ in ThermalCellState(heat: 10) })
-        // heat > 0 blocks freezing: no write at target
-        XCTAssertFalse(action.writes.contains { $0.0 == target && $0.1 == .ice })
+        for water in [ThermalCellState.zero, ThermalCellState(temperature: -330)] {
+            let action = ice.resolve(source: source, current: .ice, destinations: [],
+                                     direction: 1, maximumY: 10, canVisit: { _ in true },
+                                     material: { $0 == target ? .water : .empty }, moved: .empty,
+                                     secondary: [], thermal: { $0 == target ? water : ice.initialThermalState(ambient: 0) })
+            XCTAssertTrue(action.writes.isEmpty)
+            XCTAssertNil(action.phaseChange)
+        }
     }
 
     func testLavaWaterQuenchConservesCells() throws {
@@ -254,7 +233,7 @@ final class MaterialExpansionTests: XCTestCase {
         var cells = [Material](repeating: .empty, count: 4096)
         cells[0] = .lava
         var thermals = [ThermalCellState](repeating: .zero, count: 4096)
-        let lavaThermal = ThermalCellState(heat: 30000, burnElapsed: 3)
+        let lavaThermal = ThermalCellState(temperature: 17_280, burnElapsed: 3)
         thermals[0] = lavaThermal
         let sim = Simulation(seed: DailyWorld.seed, tick: 0, randomState: DailyWorld.seed,
                              worldRect: ChunkRegion(x: -8...7, y: -8...7),
@@ -278,7 +257,7 @@ final class MaterialExpansionTests: XCTestCase {
 
     // MARK: - New Material-Terrain Tiers Tests
 
-    /// Slime counts its turns in the heat field, far past the melt point here.
+    /// Slime counts its turns apart from heat, so its age never melts permafrost.
     func testPermafrostBesideSlimeStaysFrozen() throws {
         var sim = Simulation(seed: 100)
         for x in -1...2 { try sim.enqueue(.init(tick: 1, position: p(x, -1), material: .solid)) }
@@ -286,8 +265,9 @@ final class MaterialExpansionTests: XCTestCase {
         try sim.enqueue(.init(tick: 1, position: p(0, 0), material: .slime))
         try sim.enqueue(.init(tick: 1, position: p(1, 0), material: .permafrost))
         try sim.enqueue(.init(tick: 1, position: p(2, 0), material: .solid))
-        for _ in 0..<(3 * Int(PermafrostBehavior.meltThreshold)) { try sim.advance() }
-        XCTAssertGreaterThan(try sim.snapshot.thermalState(at: p(0, 0)).heat, PermafrostBehavior.meltThreshold)
+        for _ in 0..<90 { try sim.advance() }
+        XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .slime)
+        XCTAssertEqual(try sim.snapshot.thermalState(at: p(0, 0)).temperature, 0)
         XCTAssertEqual(try sim.snapshot.material(at: p(1, 0)), .permafrost)
     }
 
@@ -332,7 +312,7 @@ final class MaterialExpansionTests: XCTestCase {
 
     func testPermafrostMeltsNearHeat() throws {
         var sim = Simulation(seed: 104)
-        // Permafrost with fire neighbor (heat > 30). Fire is diagonal so it doesn't
+        // Permafrost with a fire neighbor. Fire is diagonal so it doesn't
         // quench the resulting water to steam in the same tick (fire only quenches
         // cardinal water neighbors). Permafrost melts to water and stays water.
         try sim.enqueue(.init(tick: 1, position: p(0, 0), material: .permafrost))
@@ -359,7 +339,7 @@ final class MaterialExpansionTests: XCTestCase {
 
     func testCoalIgnitesAndBurnsOut() throws {
         var sim = Simulation(seed: 106)
-        // Coal with heat >= 80 (ignition threshold), on solid so it doesn't fall
+        // Coal at its ignition point, 80 heat units, on solid so it doesn't fall
         // Block diagonals too so coal stays in place
         try sim.enqueue(.init(tick: 1, position: p(0, 0), material: .coal))
         try sim.enqueue(.init(tick: 1, position: p(0, -1), material: .solid))
@@ -368,8 +348,8 @@ final class MaterialExpansionTests: XCTestCase {
         // First advance: places coal (with zero thermal state)
         try sim.advance()
         // Set thermal state after coal is placed
-        try sim.setThermalState(ThermalCellState(heat: 80), at: p(0, 0))
-        // Second advance: coal sees heat >= 80 and ignites
+        try sim.setThermalState(ThermalCellState(ignitionUnits: 80), at: p(0, 0))
+        // Second advance: coal is at its ignition point and ignites
         try sim.advance()
         // Should be burning
         let thermal1 = try sim.snapshot.thermalState(at: p(0, 0))
@@ -384,15 +364,15 @@ final class MaterialExpansionTests: XCTestCase {
 
     func testWoodIgnitesAndBurnsOut() throws {
         var sim = Simulation(seed: 107)
-        // Wood with heat >= 120 (ignition threshold), on solid so it doesn't fall
+        // Wood at its ignition point, 120 heat units, on solid so it doesn't fall
         // Wood is static (doesn't fall), but block below anyway
         try sim.enqueue(.init(tick: 1, position: p(0, 0), material: .wood))
         try sim.enqueue(.init(tick: 1, position: p(0, -1), material: .solid))
         // First advance: places wood (with zero thermal state)
         try sim.advance()
         // Set thermal state after wood is placed
-        try sim.setThermalState(ThermalCellState(heat: 120), at: p(0, 0))
-        // Second advance: wood sees heat >= 120 and ignites
+        try sim.setThermalState(ThermalCellState(ignitionUnits: 120), at: p(0, 0))
+        // Second advance: wood is at its ignition point and ignites
         try sim.advance()
         // Should be burning
         let thermal1 = try sim.snapshot.thermalState(at: p(0, 0))
@@ -405,12 +385,12 @@ final class MaterialExpansionTests: XCTestCase {
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .empty)
     }
 
-    /// Burning coal falling into water: coal survives, one water cell becomes steam, heat cleared.
+    /// Burning coal falling into water: coal survives and pays, one water cell becomes steam.
     func testBurningCoalFallsIntoWaterQuenched() throws {
         var sim = Simulation(seed: 200)
         // Set up world directly with thermal state - coal at (0,1) with burning state,
         // water at (0,0) below, blocked on sides so coal falls straight down
-        sim.set(.coal, at: p(0, 1), thermal: ThermalCellState(heat: 80, isBurning: true, burnElapsed: 5))
+        sim.set(.coal, at: p(0, 1), thermal: ThermalCellState(ignitionUnits: 80, isBurning: true, burnElapsed: 5))
         sim.set(.water, at: p(0, 0))
         sim.set(.solid, at: p(-1, 0))
         sim.set(.solid, at: p(1, 0))
@@ -420,21 +400,21 @@ final class MaterialExpansionTests: XCTestCase {
         try sim.advance()
         // Water cell (0,0) should become steam
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .steam)
-        // Coal should be at (0,1) extinguished (heat=0, not burning)
+        // Coal should be at (0,1), out, with what the boil left of its 3200 e
         let coalThermal = try sim.snapshot.thermalState(at: p(0, 1))
-        XCTAssertEqual(coalThermal.heat, 0)
+        XCTAssertEqual(coalThermal.temperature, 190, accuracy: 8)
         XCTAssertFalse(coalThermal.isBurning)
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 1)), .coal)
-        // Steam should have heat 200
+        // The steam starts at 100 °C
         let steamThermal = try sim.snapshot.thermalState(at: p(0, 0))
-        XCTAssertEqual(steamThermal.heat, 200)
+        XCTAssertTrue(steamThermal.isFreshlyBoiledSteam)
     }
 
-    /// Hot but unlit coal falling into water: coal survives, one water cell becomes steam, heat cleared.
+    /// Unlit coal hot enough to pay for the steam boils one water cell as it falls in.
     func testHotCoalFallsIntoWaterQuenched() throws {
         var sim = Simulation(seed: 201)
         // Set up world directly with thermal state
-        sim.set(.coal, at: p(0, 1), thermal: ThermalCellState(heat: 50))
+        sim.set(.coal, at: p(0, 1), thermal: ThermalCellState(ignitionUnits: 79))
         sim.set(.water, at: p(0, 0))
         sim.set(.solid, at: p(-1, 0))
         sim.set(.solid, at: p(1, 0))
@@ -443,14 +423,14 @@ final class MaterialExpansionTests: XCTestCase {
         try sim.advance()
         // Water cell (0,0) should become steam
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .steam)
-        // Coal should be at (0,1) with heat cleared
+        // Coal should be at (0,1) with what the boil left of its 3160 e
         let coalThermal = try sim.snapshot.thermalState(at: p(0, 1))
-        XCTAssertEqual(coalThermal.heat, 0)
+        XCTAssertEqual(coalThermal.temperature, 150, accuracy: 8)
         XCTAssertFalse(coalThermal.isBurning)
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 1)), .coal)
-        // Steam should have heat 200
+        // The steam starts at 100 °C
         let steamThermal = try sim.snapshot.thermalState(at: p(0, 0))
-        XCTAssertEqual(steamThermal.heat, 200)
+        XCTAssertTrue(steamThermal.isFreshlyBoiledSteam)
     }
 
     /// Burning wood beside water (resolve path): wood extinguishes, water becomes steam.
@@ -461,12 +441,12 @@ final class MaterialExpansionTests: XCTestCase {
         try sim.enqueue(.init(tick: 1, position: p(1, 0), material: .water))
         try sim.advance()
         // Set wood to burning
-        try sim.setThermalState(ThermalCellState(heat: 120, isBurning: true, burnElapsed: 5), at: p(0, 0))
+        try sim.setThermalState(ThermalCellState(ignitionUnits: 120, isBurning: true, burnElapsed: 5), at: p(0, 0))
         try sim.advance()
         // Wood should be extinguished, water becomes steam
         XCTAssertEqual(try sim.snapshot.material(at: p(1, 0)), .steam)
         let woodThermal = try sim.snapshot.thermalState(at: p(0, 0))
-        XCTAssertEqual(woodThermal.heat, 0)
+        XCTAssertEqual(woodThermal.temperature, 1_790, accuracy: 8)
         XCTAssertFalse(woodThermal.isBurning)
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .wood)
     }
@@ -480,30 +460,31 @@ final class MaterialExpansionTests: XCTestCase {
         try sim.advance()
         // Use receiveHeat to apply heat adjacent to water
         let woodBehavior = MaterialBehavior.forMaterial(.wood)
-        let action = woodBehavior.receiveHeat(at: p(0, 0), state: ThermalCellState(heat: 120, isBurning: true, burnElapsed: 5), amount: 0,
+        let action = woodBehavior.receiveHeat(at: p(0, 0), state: ThermalCellState(ignitionUnits: 120, isBurning: true, burnElapsed: 5), energy: 0,
                                               canVisit: { _ in true },
-                                              material: { pos in pos == p(1, 0) ? .water : .empty })
+                                              material: { pos in pos == p(1, 0) ? .water : .empty },
+                                              thermal: { _ in .zero }).action
         // Apply the action
         for write in action.writes {
             try sim.enqueue(.init(tick: 2, position: write.0, material: write.1))
         }
         for thermalWrite in action.thermalWrites {
-            try sim.setThermalState(thermalWrite.1, at: thermalWrite.0)
+            try sim.setThermalState(thermalWrite.1 ?? .zero, at: thermalWrite.0)
         }
         try sim.advance()
         // Water should become steam, wood extinguished
         XCTAssertEqual(try sim.snapshot.material(at: p(1, 0)), .steam)
         let woodThermal = try sim.snapshot.thermalState(at: p(0, 0))
-        XCTAssertEqual(woodThermal.heat, 0)
+        XCTAssertEqual(woodThermal.temperature, 4_760, accuracy: 8, "one unit below its ignition point")
         XCTAssertFalse(woodThermal.isBurning)
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .wood)
     }
 
     /// Dense rock does NOT melt beside the same heat source that melts permafrost.
-    /// Permafrost melts at heat > 30; dense rock has no melt behavior.
+    /// Dense rock has no phase change.
     func testDenseRockDoesNotMeltNearHeat() throws {
         var sim = Simulation(seed: 200)
-        // Dense rock with fire neighbor (heat > 30) — same setup as permafrost melt test
+        // Dense rock with a fire neighbor, the setup of the permafrost melt test
         try sim.enqueue(.init(tick: 1, position: p(0, 0), material: .denseRock))
         try sim.enqueue(.init(tick: 1, position: p(1, 1), material: .fire))
         try sim.advance()

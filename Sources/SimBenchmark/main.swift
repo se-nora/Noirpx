@@ -8,9 +8,9 @@
 /// to its SCENE line.
 /// Pass --incremental alone to run sand_avalanche and cave_run for 1000 ticks
 /// each and print one JSON line per scene with incremental-snapshot metrics.
-/// Pass --phased, optionally with --audio-sink, to run the five phased-benchmark
-/// scenes (three dense plus idle_cave and cave_run_512x256) under the phased
-/// schedule on one, two and four workers; each run line
+/// Pass --phased, optionally with --audio-sink, to run the seven phased-benchmark
+/// scenes (three dense, idle_cave, cave_run_512x256, thermal_stress and
+/// lava_band) under the phased schedule on one, two and four workers; each run line
 /// carries the run's final acting-cell count and INSTRUCTIONS=<n>, the
 /// instructions the whole process retired over the run (prepare, warm-up,
 /// measured ticks, all threads); a failed or zero counter read exits 1
@@ -29,6 +29,9 @@
 /// Pass --snapshot-attribution alone to print the heap bytes per tick of each
 /// window of the same publish path, for information
 /// (SnapshotAttributionBenchmark.swift).
+/// Pass --thermal-idle alone to print the phase changes, acting-cell peak and
+/// save size of an idle streamed run at two spots; exits 1 when a peak is over
+/// the acting-cell budget (ThermalIdleBenchmark.swift).
 /// Pass --tick-passes alone to time the --phased scenes on four workers pass by
 /// pass, always with a counting audio sink; exits 1 when the pass hook changes
 /// a digest (TickPassBenchmark.swift).
@@ -39,7 +42,7 @@
 ///
 /// Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | --phased [--audio-sink]
 ///        | --streaming [--screenshots <dir>] | --streaming-priority | --allocations [--audio-sink]
-///        | --snapshot-churn | --snapshot-attribution | --tick-passes | --held-brush
+///        | --snapshot-churn | --snapshot-attribution | --thermal-idle | --tick-passes | --held-brush
 //
 // The simulation core stays independent of clocks; this harness owns the
 // wall-clock timing used only for benchmark reporting.
@@ -162,18 +165,19 @@ func printUsage() {
     let msg = """
 Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | --phased [--audio-sink]
                     | --streaming [--screenshots <dir>] | --streaming-priority | --allocations [--audio-sink]
-                    | --snapshot-churn | --snapshot-attribution | --tick-passes | --held-brush
+                    | --snapshot-churn | --snapshot-attribution | --thermal-idle | --tick-passes | --held-brush
   --digest  Also print each scene's final snapshot digest (16 hex chars)
   --motion-10k   Run only the warmed 10,000-cell material-motion workload
   --audio-sink   Count each scene's audio events and append AUDIO_EVENTS=<n> to its SCENE line (scene, --phased and --allocations modes)
   --incremental   Print incremental-snapshot JSON lines for sand_avalanche and cave_run (exclusive)
-  --phased   Time the three dense scenes, idle_cave and cave_run_512x256 under phased on 1, 2 and 4 workers; each run line carries its final ACTING_CELLS=<n> and INSTRUCTIONS=<n>, the instructions the whole process retired over the run (prepare, warm-up, measured ticks, all threads); a failed or zero counter read exits 1 (combines only with --audio-sink)
+  --phased   Time the three dense scenes, idle_cave, cave_run_512x256, thermal_stress and lava_band under phased on 1, 2 and 4 workers; each run line carries its final ACTING_CELLS=<n> and INSTRUCTIONS=<n>, the instructions the whole process retired over the run (prepare, warm-up, measured ticks, all threads); a failed or zero counter read exits 1 (combines only with --audio-sink)
   --streaming   Drive the streamed world's descent and traverse against its budget (exclusive)
   --screenshots <dir>   With --streaming, also write PNG views of the live snapshot into <dir>
   --streaming-priority   Drive the streamed world's descent with priority-driven residency (exclusive)
   --allocations   Count heap allocations per tick for the regular scenes under phased on 1 and 4 workers (combines only with --audio-sink)
   --snapshot-churn   Check chunk-array allocations per tick on the publish path of a cave and a streamed scene against the budget (exclusive)
   --snapshot-attribution   Print heap allocations and bytes per tick of each window of that publish path, with the size sequences of the last tick (exclusive, informational)
+  --thermal-idle   Print the phase changes, acting-cell peak and save size of a streamed run idling 600 ticks on the spawn pad and in the Frozen Vault corridor; a peak over the acting-cell budget exits 1 (exclusive)
   --tick-passes   Time the --phased scenes on 4 workers pass by pass; the counting audio sink is always on; exits 1 when the pass hook changes a digest (exclusive)
   --held-brush   Measure cave_run_512x256 on 4 phased workers with no brush, held sand of radius 1 and 16 and held water of radius 16, in instructions per tick; exits 1 when an arm cannot be measured, paints nothing or the pass hook changes a digest (exclusive)
 """
@@ -230,6 +234,9 @@ func main() throws {
         return
     case .success(.snapshotChurn):
         try runSnapshotChurnMode()
+        return
+    case .success(.thermalIdle):
+        try runThermalIdleMode()
         return
     case .success(.snapshotAttribution):
         let status = runSnapshotAttributionMode()

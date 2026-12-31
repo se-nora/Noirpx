@@ -62,6 +62,12 @@ public enum SandboxCatalog {
         .witchDeathCollapse,
         .wandLightDarkCave,
         .generatedShaftDescent,
+        .thermalLavaCrust,
+        .thermalIceOnLava,
+        .thermalIceInWater,
+        .thermalFireAndWater,
+        .thermalFrozenVault,
+        .thermalEmberShafts,
     ]
 
     /// The scenarios the app's sandbox screen plays, in catalog order: its

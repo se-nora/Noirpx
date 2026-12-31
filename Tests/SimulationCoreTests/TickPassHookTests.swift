@@ -11,7 +11,8 @@ import XCTest
 final class TickPassHookTests: XCTestCase {
     /// The passes after the material pass, in order.
     private static let passesAfterMaterial: [TickPass] = [
-        .flowAndContacts, .explosions, .projectiles, .debris, .rigidBodies, .flashRetention, .chunkSleep,
+        .flowAndContacts, .thermalExchange, .explosions, .projectiles, .debris, .rigidBodies, .flashRetention,
+        .chunkSleep,
     ]
 
     /// What one `Simulation.advance` reports when `phases` phases have units.
@@ -332,6 +333,7 @@ final class TickPassHookTests: XCTestCase {
             "\(row)materialMerge KIND=serial P50_US=0.00 P95_US=0.00 SHARE_P50=0.0%",
             "\(row)tableCommit KIND=serial P50_US=0.00 P95_US=0.00 SHARE_P50=0.0%",
             "\(row)flowAndContacts KIND=serial P50_US=0.00 P95_US=0.00 SHARE_P50=0.0%",
+            "\(row)thermalExchange KIND=mixed P50_US=0.00 P95_US=0.00 SHARE_P50=0.0%",
             "\(row)explosions KIND=serial P50_US=0.00 P95_US=0.00 SHARE_P50=0.0%",
             "\(row)projectiles KIND=serial P50_US=0.00 P95_US=0.00 SHARE_P50=0.0%",
             "\(row)debris KIND=serial P50_US=0.00 P95_US=0.00 SHARE_P50=0.0%",

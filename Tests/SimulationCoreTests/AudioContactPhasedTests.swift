@@ -66,7 +66,7 @@ final class AudioContactPhasedTests: XCTestCase {
         }
     }
 
-    /// Lava holding exactly one quench of heat (`LavaBehavior.quenchHeatCost`) at (x, y)
+    /// Lava that can pay for exactly one boil before it hardens at (x, y)
     /// beside water at (x + 1, y), floored and walled in solid. It boils the water and
     /// hardens on its first turn, so the cup plays one lava + water contact, at the water
     /// cell. Multi-boil lava is covered by LavaQuenchTests.
@@ -74,13 +74,13 @@ final class AudioContactPhasedTests: XCTestCase {
         fill(&sim, .solid, x: (x - 1)...(x + 2), y: (y - 1)...(y - 1))
         sim.set(.solid, at: p(x - 1, y))
         sim.set(.solid, at: p(x + 2, y))
-        sim.set(.lava, at: p(x, y), thermal: ThermalCellState(heat: LavaBehavior.quenchHeatCost))
+        sim.set(.lava, at: p(x, y), thermal: .lava(energyAboveHardening: ThermalCellState.waterBoilPrice))
         sim.set(.water, at: p(x + 1, y))
     }
 
     /// An isolated burning pitch cell: stationary, burns out after 64 turns.
     private func burningPitch(_ sim: inout Simulation, at position: CellPosition) {
-        sim.set(.pitch, at: position, thermal: ThermalCellState(heat: 200, isBurning: true))
+        sim.set(.pitch, at: position, thermal: ThermalCellState(ignitionUnits: 200, isBurning: true))
     }
 
     private func bucketX(_ x: Int) -> Int { ContactBucket(containing: p(x, 0)).x }

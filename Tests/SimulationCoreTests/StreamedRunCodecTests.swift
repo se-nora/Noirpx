@@ -75,23 +75,23 @@ final class StreamedRunCodecTests: XCTestCase {
     }
 
     func testMaximumEncodedByteCountValue() {
-        XCTAssertEqual(StreamedRunCodec.maximumChunkContentBytes, 90_116)
-        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 278_729_693)
+        XCTAssertEqual(StreamedRunCodec.maximumChunkContentBytes, 102_404)
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 316_478_429)
         let goldBound = 20 + CaveRun.maxLivePickups * 22
         XCTAssertEqual(goldBound, 548)
         let debrisVersionBound = StreamedRunCodec.maximumEncodedByteCount - goldBound
         let debrisBound = 12 + (maxLiveDebris + maxLiveThrownDebris) * 32 + 1 + maxQueuedMaterialThrows * 26
         XCTAssertEqual(debrisBound, 18_549)
-        XCTAssertEqual(debrisVersionBound - 278_710_596, debrisBound,
-                       "the debris section adds its largest size to the version 5 bound")
+        XCTAssertEqual(debrisVersionBound - 316_459_332, debrisBound,
+                       "the debris section adds its largest size to the bound without it")
         let flowBound = 4 + StreamedWorld.maxResidentSimulationChunks * StreamedRunCodec.flowEntryByteCount
         XCTAssertEqual(flowBound, 12_292)
         XCTAssertEqual(debrisVersionBound - debrisBound
-                       - StreamedRunCodec.maximumWandSectionByteCount - 278_698_110, flowBound,
-                       "the flows section adds one entry per resident chunk to the version 3 bound")
-        XCTAssertEqual(debrisVersionBound - debrisBound - 278_710_402,
+                       - StreamedRunCodec.maximumWandSectionByteCount - 316_446_846, flowBound,
+                       "the flows section adds one entry per resident chunk to the bound without it")
+        XCTAssertEqual(debrisVersionBound - debrisBound - 316_459_138,
                        StreamedRunCodec.maximumWandSectionByteCount,
-                       "the wand section adds its largest size to the version 4 bound")
+                       "the wand section adds its largest size to the bound without it")
     }
 
     /// A run saved on a tick with liquid moves keeps its flow field and its
@@ -186,12 +186,13 @@ final class StreamedRunCodecTests: XCTestCase {
     /// sanctuary byte) and version 3 saves (no flows section), none of them
     /// with a wand section, version 5 saves (no debris section, like all
     /// before them), version 6 saves (no gold section), version 7 saves (no
-    /// material throws) and version 8 saves (residency of a wider view) are
-    /// rejected, not migrated.
+    /// material throws), version 8 saves (residency of a wider view) and
+    /// version 9 saves (shorter thermal entries) are rejected, not migrated.
     func testRejectsUnknownFormatVersion() throws {
         let encoded = try baseEncoding()
-        XCTAssertEqual(Array(encoded.bytes[4..<6]), u16(9))
+        XCTAssertEqual(Array(encoded.bytes[4..<6]), u16(10))
         assertDecodeThrows(patched(encoded, .header, at: 4, u16(8)), .unknownFormatVersion(8))
+        assertDecodeThrows(patched(encoded, .header, at: 4, u16(9)), .unknownFormatVersion(9))
         assertDecodeThrows(patched(encoded, .header, at: 4, u16(1)), .unknownFormatVersion(1))
         var versionOne = replacing(encoded, [.vitals: [], .wand: [], .debris: [], .gold: []])
         versionOne.replaceSubrange(4..<6, with: u16(1))
@@ -211,7 +212,7 @@ final class StreamedRunCodecTests: XCTestCase {
         versionSix.replaceSubrange(4..<6, with: u16(6))
         assertDecodeThrows(versionSix, .unknownFormatVersion(6), "a version 6 layout")
         assertDecodeThrows(patched(encoded, .header, at: 4, u16(7)), .unknownFormatVersion(7))
-        assertDecodeThrows(patched(encoded, .header, at: 4, u16(10)), .unknownFormatVersion(10))
+        assertDecodeThrows(patched(encoded, .header, at: 4, u16(11)), .unknownFormatVersion(11))
     }
 
     func testRejectsOtherTerrainVersion() throws {
@@ -224,6 +225,8 @@ final class StreamedRunCodecTests: XCTestCase {
                            "a terrain version 3 save, with other pocket thresholds")
         assertDecodeThrows(patched(encoded, .header, at: 6, u16(4)), .terrainVersionMismatch(4),
                            "a terrain version 4 save, with a lower undercroft")
+        assertDecodeThrows(patched(encoded, .header, at: 6, u16(5)), .terrainVersionMismatch(5),
+                           "a terrain version 5 save, whose generated cells had no temperature")
     }
 
     func testRejectsCaveRunBytes() throws {
@@ -395,13 +398,51 @@ final class StreamedRunCodecTests: XCTestCase {
             replacing(encoded, .resident,
                       with: residentSection(window, content: [chunk: contentBytes(cells: cells, thermal: thermal)]))
         }
-        XCTAssertNoThrow(try decodeRun(decodeWith([thermalEntry(10, heat: 40)])))
-        assertDecodeThrows(decodeWith([thermalEntry(11, heat: 40)]), .invalidThermalState(chunk), "on an empty cell")
-        assertDecodeThrows(decodeWith([thermalEntry(10, heat: 0)]), .invalidThermalState(chunk), "an all-zero entry")
-        assertDecodeThrows(decodeWith([thermalEntry(10, heat: 40, burning: 2)]), .invalidThermalState(chunk))
-        assertDecodeThrows(decodeWith([thermalEntry(10, heat: 40), thermalEntry(10, heat: 41)]),
+        XCTAssertNoThrow(try decodeRun(decodeWith([thermalEntry(10, temperature: 40)])))
+        assertDecodeThrows(decodeWith([thermalEntry(11, temperature: 40)]), .invalidThermalState(chunk), "on an empty cell")
+        assertDecodeThrows(decodeWith([thermalEntry(10, temperature: 0)]), .invalidThermalState(chunk), "an all-zero entry")
+        assertDecodeThrows(decodeWith([thermalEntry(10, temperature: 40, burning: 2)]), .invalidThermalState(chunk))
+        assertDecodeThrows(decodeWith([thermalEntry(10, temperature: 40), thermalEntry(10, temperature: 41)]),
                            .malformedChunk(chunk), "indices strictly increase")
-        assertDecodeThrows(decodeWith([thermalEntry(SimulationGrid.cellCount, heat: 1)]), .malformedChunk(chunk))
+        assertDecodeThrows(decodeWith([thermalEntry(SimulationGrid.cellCount, temperature: 1)]), .malformedChunk(chunk))
+        assertDecodeThrows(decodeWith([thermalEntry(10, temperature: 40, turnCount: 1)]), .invalidThermalState(chunk),
+                           "sand counts no turns")
+        XCTAssertNoThrow(try decodeRun(decodeWith([thermalEntry(10, temperature: 40, latentHeat: 1)])))
+        assertDecodeThrows(decodeWith([thermalEntry(10, temperature: 40, latentHeat: 2)]), .invalidThermalState(chunk),
+                           "two energy units are one more temperature step of sand")
+        cells[10] = Material.slime.rawValue
+        XCTAssertNoThrow(try decodeRun(decodeWith([thermalEntry(10, temperature: 0, turnCount: 2)])))
+        assertDecodeThrows(decodeWith([thermalEntry(10, temperature: 0, turnCount: 3)]), .invalidThermalState(chunk),
+                           "slime starts over at its viscosity")
+    }
+
+    /// A cell in its start state in its tile is left out whatever the material,
+    /// and an entry that says so is not canonical. In the Frozen Vault that is
+    /// -5 °C for rock and ice, so there a cell at 20 °C is written.
+    func testACellInItsStartStateHasNoThermalEntry() throws {
+        let position = ChunkPosition(x: 200, y: -288)
+        let cold = ThermalCellState.temperature(celsius: -5)
+        XCTAssertEqual(StreamedWorldGenerator(seed: Self.seed).tileAmbients(of: position), TileAmbients(uniform: cold))
+        var cells = [UInt8](repeating: 0, count: SimulationGrid.cellCount)
+        for (index, material) in [Material.sand, .ice, .lava, .sand].enumerated() {
+            cells[index] = material.rawValue
+        }
+        let lava = MaterialBehavior.forMaterial(.lava).initialThermalState(ambient: cold)
+        let stored = content(at: position, cells: [
+            0: (.sand, ThermalCellState(temperature: cold), 0, 0), 1: (.ice, ThermalCellState(temperature: cold), 0, 0),
+            2: (.lava, lava, 0, 0), 3: (.sand, .zero, 0, 0),
+        ])
+        let encoded = try encodeWithSectionOffsets(restoredRun(overriding: [:], stored: [stored]))
+        let canonicalContent = contentBytes(cells: cells, thermal: [thermalEntry(3, temperature: 0)])
+        XCTAssertEqual(Array(encoded.bytes[sectionRange(.store, in: encoded)]), storeSection([(position, canonicalContent)]))
+        XCTAssertEqual(try decodeRun(encoded.bytes).world.store.chunk(at: position)?.thermalStates, stored.thermalStates)
+
+        for (index, temperature) in [(0, cold), (1, cold), (2, lava.temperature)] {
+            let entry = thermalEntry(index, temperature: UInt16(bitPattern: temperature))
+            assertDecodeThrows(replacing(encoded, .store,
+                                         with: storeSection([(position, contentBytes(cells: cells, thermal: [entry]))])),
+                               .invalidThermalState(position), "cell \(index) in its start state")
+        }
     }
 
     func testRejectsInvalidMotionState() throws {
@@ -823,16 +864,16 @@ final class StreamedRunCodecTests: XCTestCase {
         let storedPosition = ChunkPosition(x: 200, y: -400)
         let last = SimulationGrid.cellCount - 1
         let residentContent = content(at: residentPosition, cells: [
-            0: (.sand, ThermalCellState(heat: 101, isBurning: true, burnElapsed: 102, fireElapsed: 103,
-                                        steamDragPhase: 104), -301, 105),
-            last: (.water, ThermalCellState(heat: 111, isBurning: true, burnElapsed: 112, fireElapsed: 113,
-                                            steamDragPhase: 114), -701, -115),
+            0: (.sand, ThermalCellState(temperature: 101, latentHeat: 1, isBurning: true, burnElapsed: 102,
+                                        fireElapsed: 103, steamDragPhase: 104), -301, 105),
+            last: (.water, ThermalCellState(temperature: 111, latentHeat: 1, isBurning: true, burnElapsed: 112,
+                                            fireElapsed: 113, steamDragPhase: 114), -701, -115),
         ])
         let storedContent = content(at: storedPosition, cells: [
-            0: (.steam, ThermalCellState(heat: 201, isBurning: true, burnElapsed: 202, fireElapsed: 203,
-                                         steamDragPhase: 204), 901, -205),
-            last: (.sand, ThermalCellState(heat: 60_001, isBurning: true, burnElapsed: 60_002, fireElapsed: 60_003,
-                                           steamDragPhase: 60_004), -512, 255),
+            0: (.steam, ThermalCellState(temperature: 1280, latentHeat: -201, isBurning: true, burnElapsed: 202,
+                                         fireElapsed: 203, steamDragPhase: 204), 901, -205),
+            last: (.sand, ThermalCellState(temperature: 30_001, latentHeat: 1, isBurning: true, burnElapsed: 60_002,
+                                           fireElapsed: 60_003, steamDragPhase: 60_004), -512, 255),
         ])
         let run = try restoredRun(overriding: [residentPosition: (true, residentContent)], stored: [storedContent])
 
@@ -845,6 +886,36 @@ final class StreamedRunCodecTests: XCTestCase {
             XCTAssertEqual(actual.thermalStates, expected.thermalStates, "\(expected.position)")
             XCTAssertEqual(actual.velocityYQ8, expected.velocityYQ8, "\(expected.position)")
             XCTAssertEqual(actual.travelRemainderQ8, expected.travelRemainderQ8, "\(expected.position)")
+        }
+    }
+
+    func testThermalFieldsSurviveRoundTripAtTheirLimits() throws {
+        let residentPosition = try baseResidents()[3]
+        let storedPosition = ChunkPosition(x: 200, y: -400)
+        let cells: [Int: Cell] = [
+            0: (.sand, ThermalCellState(temperature: .min, latentHeat: .min), 0, 0),
+            1: (.water, ThermalCellState(temperature: -320, latentHeat: -1279), 0, 0),
+            2: (.solid, ThermalCellState(latentHeat: -1), 0, 0),
+            3: (.slime, ThermalCellState(turnCount: 2), 0, 0),
+            4: (.magicLiquid, ThermalCellState(turnCount: 7), 0, 0),
+            5: (.lava, ThermalCellState(temperature: .max, latentHeat: .max), 0, 0),
+        ]
+        let resident = content(at: residentPosition, cells: cells)
+        let stored = content(at: storedPosition, cells: cells)
+
+        let decoded = try decodeRun(try encode(restoredRun(overriding: [residentPosition: (true, resident)],
+                                                           stored: [stored])))
+
+        XCTAssertEqual(decoded.world.simulation.residentChunkContent(at: residentPosition)?.thermalStates,
+                       resident.thermalStates)
+        XCTAssertEqual(decoded.world.store.chunk(at: storedPosition)?.thermalStates, stored.thermalStates)
+    }
+
+    func testEncodeRejectsTurnCountOutOfRange() throws {
+        let position = ChunkPosition(x: 200, y: -400)
+        for (material, turnCount) in [(Material.slime, 3), (.magicLiquid, 8), (.sand, 1)] as [(Material, UInt8)] {
+            let invalid = content(at: position, cells: [0: (material, ThermalCellState(turnCount: turnCount), 0, 0)])
+            assertEncodeThrows(try restoredRun(overriding: [:], stored: [invalid]), .invalidThermalState(position))
         }
     }
 
@@ -1149,8 +1220,9 @@ final class StreamedRunCodecTests: XCTestCase {
         cells + u16(thermal.count) + thermal.flatMap { $0 } + u16(motion.count) + motion.flatMap { $0 }
     }
 
-    private func thermalEntry(_ index: Int, heat: UInt16, burning: UInt8 = 0) -> [UInt8] {
-        u16(index) + u16(heat) + [burning] + u16(0) + u16(0) + u16(0)
+    private func thermalEntry(_ index: Int, temperature: UInt16, latentHeat: UInt16 = 0, burning: UInt8 = 0,
+                              turnCount: UInt8 = 0) -> [UInt8] {
+        u16(index) + [burning] + u16(0) + u16(0) + u16(0) + u16(temperature) + u16(latentHeat) + [turnCount]
     }
 
     private func motionEntry(_ index: Int, velocity: Int, remainder: Int) -> [UInt8] {

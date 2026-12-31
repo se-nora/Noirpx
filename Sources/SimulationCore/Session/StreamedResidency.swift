@@ -30,9 +30,10 @@ struct StreamedResidency {
 
     /// Fail-closed validation of content to install. Returns nil when every
     /// cell is empty (nothing to allocate); otherwise a chunk sharing the
-    /// content's buffers, with its occupancy, acting cells and a full dirty
-    /// rect computed in one scan.
-    static func validatedChunk(from content: ChunkSnapshot) throws -> Simulation.SimulationChunk? {
+    /// content's buffers in tiles of `tileAmbients`, with its occupancy, acting
+    /// cells, warm tile rows and a full dirty rect computed in one scan.
+    static func validatedChunk(from content: ChunkSnapshot,
+                               tileAmbients: TileAmbients) throws -> Simulation.SimulationChunk? {
         let cells = content.cells
         guard cells.count == SimulationGrid.cellCount else {
             throw StreamedWorldError.malformedChunkContent(content.position)
@@ -44,6 +45,7 @@ struct StreamedResidency {
         var occupied = 0
         var acting = 0
         var actingRows = [UInt64](repeating: 0, count: width)
+        var warmTileRows = WarmTileRows()
         for index in 0..<cells.count {
             let material = cells[index]
             guard material != .empty else {
@@ -53,6 +55,7 @@ struct StreamedResidency {
                 continue
             }
             occupied += 1
+            warmTileRows.note(thermalStates[index], atIndex: index, ambients: tileAmbients)
             if MaterialBehavior.acts(for: material) {
                 acting += 1
                 actingRows[index / width] |= UInt64(1) << UInt64(index % width)
@@ -62,10 +65,12 @@ struct StreamedResidency {
         let chunk = Simulation.SimulationChunk(cells: content.cellsBuffer,
                                                thermalStates: content.thermalBuffer,
                                                velocityYQ8: content.velocityBuffer,
-                                               travelRemainderQ8: content.travelRemainderBuffer)
+                                               travelRemainderQ8: content.travelRemainderBuffer,
+                                               tileAmbients: tileAmbients)
         chunk.occupiedCount = occupied
         chunk.actingCellCount = acting
         chunk.actingRows = actingRows
+        chunk.warmTileRows = warmTileRows
         chunk.dirtyRect = Simulation.ChunkRect(minX: 0, maxX: width - 1, minY: 0, maxY: width - 1)
         return chunk
     }

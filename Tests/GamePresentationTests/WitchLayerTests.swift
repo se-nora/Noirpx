@@ -85,7 +85,7 @@ final class WitchLayerTests: XCTestCase {
     func testBuilderPublishesTheCharacterPosition() {
         var animationTracking = CreatureAnimationTracking()
         let frame = RenderFrameBuilder.make(
-            snapshot: snapshot([]), previousSnapshot: nil, character: FixtureCharacter(position: player), witch: nil,
+            snapshot: snapshot([]), character: FixtureCharacter(position: player), witch: nil,
             creatures: [], blastFlash: nil, projectileSnapshots: [], debrisSnapshots: [], rigidBodySnapshots: [],
             animationTracking: &animationTracking)
         XCTAssertEqual(frame.playerPosition, player)
@@ -299,7 +299,7 @@ final class WitchLayerTests: XCTestCase {
         func frame(creatures: [RenderCreature] = [], projectiles: [ProjectileSnapshot] = [],
                    debris: [DebrisParticleSnapshot] = [], pickups: [RenderPickup] = [], boss: RenderBoss? = nil,
                    exitBoundaryRow: Int? = nil) -> RenderFrame {
-            RenderFrame(materialDirtyRects: [], creatures: creatures, particleEmitters: [], lightSources: [],
+            RenderFrame(creatures: creatures, particleEmitters: [], lightSources: [],
                         camera: CameraData(targetCenter: target), tick: 4, projectiles: projectiles, debris: debris,
                         pickups: pickups, boss: boss, exitBoundaryRow: exitBoundaryRow, playerPosition: player)
         }
@@ -737,7 +737,7 @@ final class WitchLayerTests: XCTestCase {
 
     private func frame(_ witch: RenderWitch?, tick: UInt64, target: SIMD2<Float> = .zero,
                        playerPosition: CellPosition? = nil) -> RenderFrame {
-        RenderFrame(materialDirtyRects: [], creatures: [], particleEmitters: [], lightSources: [],
+        RenderFrame(creatures: [], particleEmitters: [], lightSources: [],
                     camera: CameraData(targetCenter: target), tick: tick, witch: witch,
                     playerPosition: playerPosition)
     }

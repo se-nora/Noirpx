@@ -185,7 +185,7 @@ final class PlayerOverlayTests: XCTestCase {
         XCTAssertEqual(viewport.rows, side)
         let camera = RenderCamera(position: target, columns: side, rows: side, longEdgeCells: side)
         // Without an offset the frame places the player by its camera target.
-        let frame = RenderFrame(materialDirtyRects: [], creatures: [], particleEmitters: [], lightSources: [],
+        let frame = RenderFrame(creatures: [], particleEmitters: [], lightSources: [],
                                 camera: CameraData(targetCenter: target, zoom: 1), tick: snapshot.tick,
                                 playerPosition: cameraOffset == 0 ? nil : player)
 

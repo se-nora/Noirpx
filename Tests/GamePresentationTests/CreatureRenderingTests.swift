@@ -51,7 +51,6 @@ final class CreatureRenderingTests: XCTestCase {
         renderCreatures.sort { $0.id < $1.id }
 
         return RenderFrame(
-            materialDirtyRects: [],
             creatures: renderCreatures,
             particleEmitters: [],
             lightSources: [],
@@ -419,7 +418,7 @@ final class CreatureRenderingTests: XCTestCase {
             animationState: animationState, animationEntryTick: 0, facing: 1, hitFlashTicks: hitFlashTicks
         )
         let frame = RenderFrame(
-            materialDirtyRects: [], creatures: [creature], particleEmitters: [], lightSources: [],
+            creatures: [creature], particleEmitters: [], lightSources: [],
             camera: CameraData(targetCenter: SIMD2<Float>(0, 0)), tick: 0, projectiles: [], debris: [],
             blastFlash: BlastFlash(cells: [], tick: 0)
         )
@@ -472,7 +471,7 @@ final class CreatureRenderingTests: XCTestCase {
         var animationTracking = CreatureAnimationTracking()
         let snapshot = run.simulation.snapshot
         let frame = RenderFrameBuilder.make(
-            snapshot: snapshot, previousSnapshot: nil, character: run.character, witch: nil, creatures: run.creatures,
+            snapshot: snapshot, character: run.character, witch: nil, creatures: run.creatures,
             blastFlash: snapshot.blastFlash, projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris, rigidBodySnapshots: snapshot.rigidBodies,
             animationTracking: &animationTracking

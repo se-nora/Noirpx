@@ -18,8 +18,9 @@ refinement-costs-po: 0.26
 
 ## Why
 A streamed run pays gold for a kill but does not count it, so its death summary
-always reads `Kills 0` (`SnapshotBundle.from(streamed:)` hardcodes it). Serves
-PLAN.md pillar 3 (Hostile caves).
+always reads `Kills 0` (the streamed builder in
+`AppleHost/SnapshotPublisher.swift` hardcodes it). Serves PLAN.md pillar 3
+(Hostile caves).
 
 ## Scope
 - Add `StreamedRun.runKills`, increased in `StreamedRun.advance` beside
@@ -37,8 +38,8 @@ PLAN.md pillar 3 (Hostile caves).
   encoded size in the codec, `SaveStore` and the tests that pin it.
   `StreamedRun.init(restoring:...)` takes the count.
 - The count stays out of `stateDigest`, as gold does; tests compare it directly.
-- `SnapshotBundle.from(streamed:)` passes the count. The panel layout does not
-  change.
+- The streamed builder in `AppleHost/SnapshotPublisher.swift` passes the count.
+  The panel layout does not change.
 - Docs: `docs/interfaces/save-format.md`, `docs/interfaces/world-streaming.md`,
   `docs/game-states.md` ("Level 1 and Kills 0") and the kill count in `PLAN.md`.
 - Non-goals: a kill counter during play, kills per species, the level line

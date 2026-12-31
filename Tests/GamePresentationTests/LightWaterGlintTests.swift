@@ -324,7 +324,7 @@ final class LightWaterGlintTests: XCTestCase {
         XCTAssertLessThan(withoutAir.count, inView.count)
         let character = FixtureCharacter(position: CellPosition(x: -32, y: -49))
         let frame = RenderFrame(
-            materialDirtyRects: [], creatures: [], particleEmitters: [],
+            creatures: [], particleEmitters: [],
             lightSources: [Self.light(1, -30, -45, radius: 60, intensity: 0.6, softness: 2)],
             camera: CameraData(targetCenter: SIMD2<Float>(-30, -70)), tick: 0
         )

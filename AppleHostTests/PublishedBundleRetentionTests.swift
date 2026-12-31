@@ -40,7 +40,7 @@ final class PublishedBundleRetentionTests: XCTestCase {
                                events: [CameraEvent]) -> SnapshotBundle {
         let base = SnapshotBundle.empty
         let frame = RenderFrame(
-            materialDirtyRects: [], creatures: [], particleEmitters: [], lightSources: [],
+            creatures: [], particleEmitters: [], lightSources: [],
             camera: CameraData(targetCenter: center, zoom: 2, events: events), tick: tick
         )
         return SnapshotBundle(

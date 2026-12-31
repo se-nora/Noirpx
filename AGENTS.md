@@ -6,6 +6,7 @@
   from [Goals/](Goals/) (one file per goal; the folder is the status;
   [GOALS.md](GOALS.md) is only a pointer). Never claim unimplemented features
   or commands exist.
+- Use the terms in [docs/GLOSSARY.md](docs/GLOSSARY.md) as it defines them.
 - Claim a goal first:
   `python3 ~/.config/opencode/skills/noirpx-loop-v2/scripts/goalq.py claim <id>`.
   Never start a goal another pass has claimed, or one that shares an `areas`

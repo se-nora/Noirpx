@@ -22,7 +22,7 @@ final class CreatureAnimationPhaseTests: XCTestCase {
                                           blastFlash: BlastFlash(cells: [], tick: 0), projectiles: [],
                                           debris: [], rigidBodies: [])
         return RenderFrameBuilder.make(
-            snapshot: snapshot, previousSnapshot: nil, character: FixtureCharacter(position: Self.position),
+            snapshot: snapshot, character: FixtureCharacter(position: Self.position),
             witch: nil, creatures: creatures, blastFlash: snapshot.blastFlash,
             projectileSnapshots: snapshot.projectiles, debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies, animationTracking: &tracking

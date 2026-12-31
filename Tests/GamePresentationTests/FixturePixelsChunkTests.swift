@@ -343,7 +343,6 @@ final class FixturePixelsChunkTests: XCTestCase {
                         // CameraData only has targetCenter, zoom, events — no columns/rows/longEdgeCells.
                         let offscreen = SIMD2<Float>(-1000, -1000)
                         let frame = RenderFrame(
-                            materialDirtyRects: [],
                             creatures: [],
                             particleEmitters: [],
                             lightSources: [],

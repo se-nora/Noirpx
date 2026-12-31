@@ -348,7 +348,6 @@ final class LightingTests: XCTestCase {
         var animationTracking = CreatureAnimationTracking()
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: FixtureCharacter(position: CellPosition(x: 0, y: 0)),
             witch: nil,
             creatures: [Creature(id: 5, kind: .emberwing, position: CellPosition(x: 8, y: 0))],
@@ -496,7 +495,6 @@ final class LightingTests: XCTestCase {
         var animationTracking = CreatureAnimationTracking()
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: character,
             witch: nil,
             creatures: [emberwing],
@@ -812,7 +810,6 @@ struct LightingCaveScene {
         var animationTracking = CreatureAnimationTracking()
         frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: run.character,
             witch: nil,
             creatures: run.creatures,

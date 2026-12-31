@@ -49,7 +49,7 @@ One goal; the parts below only make sense together.
   `RenderFrame`, `RenderFrameBuilder`, `FixturePixels`, `WitchLayer`,
   `RenderGraph`, `LightingShaderSource`, both ambient sites and the shader in
   `AppleHost/MetalRenderer.swift`, the streamed site of
-  `AppleHost/SnapshotBundle.swift`, and `Sources/CaptureComparison`
+  `AppleHost/SnapshotPublisher.swift`, and `Sources/CaptureComparison`
   (`ScenarioRender`, `LitScene`, `main`), where streamed scenarios with game
   ambient read the frame's value. HUD, title and loading keep neutral ambient.
 - **Docs.** PLAN.md "Lighting model" (including the "at least 65 %" self-light

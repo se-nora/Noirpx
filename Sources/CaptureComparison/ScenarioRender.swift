@@ -288,7 +288,7 @@ enum ScenarioRender {
                             creatures: [Creature], boss: BossEncounter? = nil,
                             background: BackgroundBiomeSource = .none) -> RenderFrame {
         var animationTracking = CreatureAnimationTracking()
-        return RenderFrameBuilder.make(snapshot: snapshot, previousSnapshot: nil, character: character,
+        return RenderFrameBuilder.make(snapshot: snapshot, character: character,
                                        witch: witch, creatures: creatures, blastFlash: snapshot.blastFlash,
                                        projectileSnapshots: snapshot.projectiles, debrisSnapshots: snapshot.debris,
                                        rigidBodySnapshots: snapshot.rigidBodies,

@@ -17,9 +17,9 @@ The guard fight needs its health bar in the streamed run, and the arena belongs
 on the streamed map. PLAN.md pillar 4.
 
 ## Scope
-- `SnapshotBundle.from(streamed:)` publishes the guard's health for the existing
-  bar, using the marking `boss-as-creature` gives such creatures. The bar shows
-  only during the fight.
+- The streamed builder in `AppleHost/SnapshotPublisher.swift` publishes the
+  guard's health for the existing bar, using the marking `boss-as-creature`
+  gives such creatures. The bar shows only during the fight.
 - The streamed map draws the arena as it draws other rooms, once explored.
 - Add a `UICatalog.swift` entry if the bar looks different from Cave Run's.
 - Docs: `docs/interfaces/hud.md`.

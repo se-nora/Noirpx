@@ -113,7 +113,7 @@ final class DetachedPieceAllocationTests: XCTestCase {
 
         var tracking = CreatureAnimationTracking()
         let frame = RenderFrameBuilder.make(
-            snapshot: Simulation(seed: 7).snapshot, previousSnapshot: nil,
+            snapshot: Simulation(seed: 7).snapshot,
             character: FixtureCharacter(position: Self.position), witch: body,
             creatures: [], blastFlash: nil, projectileSnapshots: [], debrisSnapshots: [], rigidBodySnapshots: [],
             animationTracking: &tracking)

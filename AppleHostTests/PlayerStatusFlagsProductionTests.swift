@@ -4,28 +4,21 @@ import GamePresentation
 @testable import Noirpx
 
 /// Production data flow tests for player status visual flags.
-/// Verifies that SnapshotBundle factories and GameModel.displayState
+/// Verifies that SnapshotPublisher's bundles and GameModel.displayState
 /// correctly propagate player status flags through the rendering pipeline.
 final class PlayerStatusFlagsProductionTests: XCTestCase {
 
-    // MARK: - SnapshotBundle.from tests
+    // MARK: - Published bundle tests
 
-    /// Verifies that SnapshotBundle.from propagates playerStatuses from CaveRun.
-    func testSnapshotBundleFromPropagatesPlayerStatuses() throws {
+    /// Verifies that a published Cave Run bundle carries the run's playerStatuses.
+    func testPublishedCaveBundleCarriesPlayerStatuses() throws {
         var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let burningEffect = StatusEffect(status: .burning, remainingTicks: 10, source: .spell, potency: 5)
         XCTAssertTrue(run.applyPlayerStatus(burningEffect))
 
-        let wandController = WandController()
-        var animationTracking = CreatureAnimationTracking()
-        let bundle = SnapshotBundle.from(
-            &run,
-            wandController: wandController,
+        let bundle = SnapshotPublisher.publishedBundle(
+            of: .cave(run, wandController: WandController(), worldBounds: nil),
             totalSteps: run.currentTick,
-            simulatedToWallRatio: 1.0,
-            worldBounds: nil,
-            previousSnapshot: nil,
-            animationTracking: &animationTracking,
             runGeneration: 1
         )
 
@@ -36,24 +29,16 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
         XCTAssertFalse(bundle.playerStatuses[.stunned] != nil)
     }
 
-    /// Verifies that SnapshotBundle.fromIncremental propagates playerStatuses from CaveRun.
-    func testSnapshotBundleFromIncrementalPropagatesPlayerStatuses() throws {
+    /// Verifies that the bundle carries whichever status the run has, not only burning.
+    func testPublishedCaveBundleCarriesPoisonedStatus() throws {
         var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         let poisonedEffect = StatusEffect(status: .poisoned, remainingTicks: 10, source: .contact, potency: 3)
         XCTAssertTrue(run.applyPlayerStatus(poisonedEffect))
 
-        let wandController = WandController()
-        var animationTracking = CreatureAnimationTracking()
-        let bundle = SnapshotBundle.fromIncremental(
-            run,
-            wandController: wandController,
-            snapshot: run.simulation.snapshot,
-            incrementalSnapshot: run.incrementalSnapshot,
+        let bundle = SnapshotPublisher.publishedBundle(
+            of: .cave(run, wandController: WandController(), worldBounds: nil),
             totalSteps: run.currentTick,
-            simulatedToWallRatio: 1.0,
-            worldBounds: nil,
-            previousSnapshot: nil,
-            animationTracking: &animationTracking
+            runGeneration: 1
         )
 
         // Verify playerStatuses was copied from run
@@ -74,19 +59,13 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
         XCTAssertFalse(bundle.playerStatuses[.stunned] != nil)
     }
 
-    /// Verifies that SnapshotBundle.from(streamed:) has empty playerStatuses.
-    func testSnapshotBundleFromStreamedHasNoPlayerStatuses() throws {
+    /// Verifies that a published streamed-run bundle has empty playerStatuses.
+    func testPublishedStreamedBundleHasNoPlayerStatuses() throws {
         var camera = StreamedRunCamera()
         let run = try StreamedRun(seed: DailyWorld.seed, start: .spawnPad, workers: 1, residency: { camera.residency(focus: $0) })
-        let wandController = WandController()
-
-        var animationTracking = CreatureAnimationTracking()
-        let bundle = SnapshotBundle.from(
-            streamed: run,
-            wandController: wandController,
+        let bundle = SnapshotPublisher.publishedBundle(
+            of: .streamed(run, wandController: WandController(), grantedPerks: []),
             totalSteps: 0,
-            simulatedToWallRatio: 1.0,
-            animationTracking: &animationTracking,
             runGeneration: 1
         )
 
@@ -146,15 +125,9 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
             return
         }
         
-        var animationTracking = CreatureAnimationTracking()
-        let bundle = SnapshotBundle.from(
-            &run,
-            wandController: wandController,
+        let bundle = SnapshotPublisher.publishedBundle(
+            of: .cave(run, wandController: wandController, worldBounds: nil),
             totalSteps: run.currentTick,
-            simulatedToWallRatio: 1.0,
-            worldBounds: nil,
-            previousSnapshot: nil,
-            animationTracking: &animationTracking,
             runGeneration: 1
         )
         
@@ -207,15 +180,9 @@ final class PlayerStatusFlagsProductionTests: XCTestCase {
         }
         
         // Publish a bundle with the expired status removed
-        var animationTracking = CreatureAnimationTracking()
-        let bundle = SnapshotBundle.from(
-            &run,
-            wandController: wandController,
+        let bundle = SnapshotPublisher.publishedBundle(
+            of: .cave(run, wandController: wandController, worldBounds: nil),
             totalSteps: run.currentTick,
-            simulatedToWallRatio: 1.0,
-            worldBounds: nil,
-            previousSnapshot: nil,
-            animationTracking: &animationTracking,
             runGeneration: 1
         )
         

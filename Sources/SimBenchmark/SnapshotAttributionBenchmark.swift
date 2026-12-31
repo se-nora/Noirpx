@@ -5,7 +5,8 @@
 /// warm-up, counted ticks and run checks as `--snapshot-churn`, but opens one
 /// `AllocationMeter` window per phase of each counted tick instead of one per
 /// tick:
-/// - cave: advance, snapshot, incrementalSnapshot, drain, retention;
+/// - cave: advance, snapshot, incrementalSnapshot, drain (the benchmark's own;
+///   the app does not drain), retention;
 /// - streamed: advance (which holds the run's own `world.snapshot` build),
 ///   incrementalSnapshot, retention.
 ///

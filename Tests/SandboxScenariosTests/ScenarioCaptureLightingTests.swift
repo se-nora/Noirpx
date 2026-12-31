@@ -227,7 +227,6 @@ final class ScenarioCaptureLightingTests: XCTestCase {
             var animationTracking = CreatureAnimationTracking()
             let renderFrame = RenderFrameBuilder.make(
                 snapshot: snapshot,
-                previousSnapshot: nil,
                 character: run.character,
                 witch: run.witchBody,
                 creatures: run.creatures,

@@ -87,7 +87,6 @@ final class OverlayColorTests: XCTestCase {
             var animationTracking = CreatureAnimationTracking()
             return RenderFrameBuilder.make(
                 snapshot: snapshot,
-                previousSnapshot: nil,
                 character: character,
                 witch: nil,
                 creatures: [],
@@ -182,7 +181,6 @@ final class OverlayColorTests: XCTestCase {
         var animationTracking = CreatureAnimationTracking()
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: character,
             witch: nil,
             creatures: [],
@@ -229,7 +227,6 @@ final class OverlayColorTests: XCTestCase {
         let layers = [layer([0, 0, 0, 255]), transparent, transparent, transparent, transparent]
         func composite(frameTick: UInt64, flashCells: [CellPosition]) -> [UInt8] {
             let frame = RenderFrame(
-                materialDirtyRects: [],
                 creatures: [],
                 particleEmitters: [],
                 lightSources: [],
@@ -295,7 +292,6 @@ final class OverlayColorTests: XCTestCase {
             var animationTracking = CreatureAnimationTracking()
             let frame = RenderFrameBuilder.make(
                 snapshot: snapshot,
-                previousSnapshot: nil,
                 character: character,
                 witch: nil,
                 creatures: [],
@@ -376,7 +372,6 @@ final class OverlayColorTests: XCTestCase {
             var animationTracking = CreatureAnimationTracking()
             let frame = RenderFrameBuilder.make(
                 snapshot: snapshot,
-                previousSnapshot: nil,
                 character: character,
                 witch: nil,
                 creatures: [],

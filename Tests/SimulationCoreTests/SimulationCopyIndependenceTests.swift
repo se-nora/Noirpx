@@ -49,7 +49,7 @@ final class SimulationCopyIndependenceTests: XCTestCase {
         }
     }
 
-    /// Reads what `simulation` publishes this tick, then drains it as hosts do.
+    /// Reads what `simulation` publishes this tick, then drains it.
     private func publish(_ simulation: inout Simulation) -> Frame {
         let frame = Frame(simulation)
         drain(&simulation)

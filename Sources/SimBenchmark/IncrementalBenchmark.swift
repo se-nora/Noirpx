@@ -12,13 +12,13 @@ import SimulationCore
 /// Measured ticks per scene in `--incremental` mode and the dirty-precision gates.
 let incrementalMeasuredTicks = 1000
 
-/// A benchmark scene that publishes incremental snapshots the way the host
-/// worker does. Exactly two conformers (SandAvalancheScene, CaveRunScene); no
+/// A benchmark scene that publishes incremental snapshots and drains them, which
+/// the app host does not. Exactly two conformers (SandAvalancheScene, CaveRunScene); no
 /// default implementations.
 protocol IncrementalPublishingScene: BenchmarkScene {
     /// The incremental payload of the completed tick; read after `snapshot`.
     var incrementalSnapshot: IncrementalSnapshot { get }
-    /// `takeDirtyChunks()` + `takeRemovedChunks()`, mirroring `SnapshotBundle.swift:266-267`.
+    /// `takeDirtyChunks()` + `takeRemovedChunks()`; read both snapshots first.
     func drainIncrementalChanges()
 }
 
@@ -156,7 +156,7 @@ func nowNanoseconds() -> UInt64 {
 }
 
 /// Runs `scene` for `ticks` measured ticks, publishing and draining the
-/// incremental payload every tick the way the host worker does.
+/// incremental payload every tick. The app host publishes without draining.
 ///
 /// Warm-up matches `runScene`. Each measured tick: advance, then time
 /// `snapshot` + `incrementalSnapshot` and the drain (publish proxy). The

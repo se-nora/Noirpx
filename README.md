@@ -747,8 +747,8 @@ message and the usage and exits 1.
 
 `--incremental` is an exclusive mode: combined with another flag it prints
 usage and exits 1. It runs `sand_avalanche` and `cave_run` for 1000 measured
-ticks each, publishing and draining the incremental snapshot every tick the
-way the app's simulation worker does, and prints one single-line JSON object
+ticks each, publishing and draining the incremental snapshot every tick (the
+app publishes without draining), and prints one single-line JSON object
 per scene with sorted keys. Ratios are fractions in [0, 1] over three
 denominators:
 
@@ -1038,7 +1038,8 @@ snapshot churn guard:
 `--snapshot-attribution` is exclusive and informational: it runs the same two
 scenes under app retention and prints, for each window of the publish path
 (cave: advance, snapshot, incrementalSnapshot, drain, retention; streamed:
-advance, incrementalSnapshot, retention), the heap allocations and bytes per
+advance, incrementalSnapshot, retention; the drain is the benchmark's own, the
+app does not drain), the heap allocations and bytes per
 tick, the allocations made on other threads, and the window's share of the
 total bytes (`snapshot-attribution <scene> phase=<p> ...`), the scene total, one
 extra probe build (allocations, bytes, chunk count, dirty count), and the

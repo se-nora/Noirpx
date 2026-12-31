@@ -993,7 +993,7 @@ final class MetalRendererTests: XCTestCase {
     private static func withCamera(_ bundle: SnapshotBundle, tick: UInt64, targetCenter: SIMD2<Float>,
                                    events: [CameraEvent] = [], runGeneration: UInt64? = nil) -> SnapshotBundle {
         let frame = RenderFrame(
-            materialDirtyRects: [], creatures: [], particleEmitters: [], lightSources: [],
+            creatures: [], particleEmitters: [], lightSources: [],
             camera: CameraData(targetCenter: targetCenter, events: events), tick: tick
         )
         return SnapshotBundle(
@@ -1519,7 +1519,7 @@ final class MetalRendererTests: XCTestCase {
                                         color: SIMD3<Float>(1, 1, 1), radius: 1, castsOcclusion: false,
                                         intensity: level, shadowSoftness: 0)
         let frame = RenderFrame(
-            materialDirtyRects: old.materialDirtyRects, creatures: old.creatures,
+            creatures: old.creatures,
             particleEmitters: old.particleEmitters, lightSources: [ambient],
             camera: CameraData(targetCenter: old.camera.targetCenter, zoom: old.camera.zoom), tick: tick,
             projectiles: old.projectiles, debris: old.debris, blastFlash: old.blastFlash, pickups: old.pickups,
@@ -1583,7 +1583,7 @@ final class MetalRendererTests: XCTestCase {
 
         func compositeWithoutFlash() -> [UInt8] {
             composite(frame: RenderFrame(
-                materialDirtyRects: frame.materialDirtyRects, creatures: frame.creatures,
+                creatures: frame.creatures,
                 particleEmitters: frame.particleEmitters, lightSources: frame.lightSources,
                 camera: frame.camera, tick: frame.tick, projectiles: frame.projectiles, debris: frame.debris,
                 blastFlash: BlastFlash(cells: [], tick: frame.tick), pickups: frame.pickups, boss: frame.boss,

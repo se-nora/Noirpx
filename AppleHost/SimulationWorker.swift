@@ -21,8 +21,10 @@ private let simulationActiveLongEdgeCells = 300
 final class SimulationWorker {
     // Thread and synchronization
     private let condition = NSCondition()
+    /// Builds, publishes and times every bundle this worker shows.
+    private let publisher: SnapshotPublisher
     /// Read directly only by `TestWatch`; everything else uses `readFront`.
-    let doubleBuffer: DoubleBuffer<SnapshotBundle>
+    var doubleBuffer: DoubleBuffer<SnapshotBundle> { publisher.doubleBuffer }
     private let inputSlot: InputSlot
     private var thread: Thread?
     private let threadExitSemaphore: DispatchSemaphore
@@ -44,20 +46,12 @@ final class SimulationWorker {
     /// Where and when the held explosion brush last fired.
     private var paintedBlastTrail = PaintedBlastTrail()
     private var worldBounds: FixtureViewport.CellRange?
-    private var worldSize: (Int, Int) = (0, 0)
     private var totalSteps: UInt64 = 0
     /// The save slots of the current run, deleted when it dies. Replaced at
     /// every run start and load; a level change or sanctuary keeps it.
     private var runSaveLedger = RunSaveLedger(identity: nil)
     private var currentSeed: UInt64 = 42
     private var caveRunSession: CaveRunSession
-    
-    // Previous snapshot for dirty rect computation
-    private var previousSnapshot: SimulationSnapshot?
-
-    /// When each creature entered its animation state, kept across the bundles
-    /// of one run generation. `beginRunGeneration()` alone resets it.
-    private var creatureAnimationTracking = CreatureAnimationTracking.runStart
 
     // Sandbox mode (scripted scenario playback), exclusive with the cave-run and
     // streamed-run modes: while a scenario is installed `caveRun`, `streamedRun`,
@@ -123,12 +117,10 @@ final class SimulationWorker {
     /// worker thread only (the test thread for a worker never started).
     private var replayTick: UInt64 = 0
 
-    /// Microsecond clock every tick and publish sample reads. Precondition:
-    /// monotonic, never decreasing (interval subtraction traps otherwise).
+    /// Microsecond clock every tick sample reads, and through `publisher` every
+    /// publish sample. Precondition: monotonic, never decreasing (interval
+    /// subtraction traps otherwise).
     private let timingClock: @Sendable () -> UInt64
-    /// One tick and one publish sample per published tick, recorded on the
-    /// publishing thread and drained by the main thread each frame.
-    private let timingLog = WorkerTimingLog(capacity: 600)
 
     /// Monotonic microseconds since boot. Never decreases, as `timingClock`
     /// requires.
@@ -164,7 +156,7 @@ final class SimulationWorker {
     ) {
         self.replayRecorder = replayRecorder
         self.timingClock = timingClock
-        self.doubleBuffer = DoubleBuffer(initial: .empty)
+        self.publisher = SnapshotPublisher(timingClock: timingClock)
         self.inputSlot = InputSlot()
         self.threadExitSemaphore = DispatchSemaphore(value: 0)
         self.caveRunSession = CaveRunSession(phasedWorkerCount: phasedWorkerCount, startingRunCache: startingRunCache)
@@ -244,7 +236,10 @@ final class SimulationWorker {
     /// Runs synchronously, in publish order, on the publishing thread (the
     /// worker thread, or the caller of `pump(steps:)` in tests). Copy out what
     /// you need; keep nothing of the bundle after the call.
-    var onBundlePublished: ((_ bundle: SnapshotBundle) -> Void)?
+    var onBundlePublished: ((_ bundle: SnapshotBundle) -> Void)? {
+        get { publisher.onBundlePublished }
+        set { publisher.onBundlePublished = newValue }
+    }
 
     /// Called on the worker thread when a `.tryCraft` command settles:
     /// `delivered` is true when the spell is in the wand.
@@ -313,13 +308,13 @@ final class SimulationWorker {
 
     /// Reads the front buffer. Called from MainActor each frame.
     func readFront() -> SnapshotBundle {
-        doubleBuffer.read()
+        publisher.readFront()
     }
 
     /// Reads the front buffer with its publication time (`ProcessInfo.systemUptime`
     /// seconds), both from one lock acquisition. Called from MainActor each frame.
     func readFrontPublished() -> (bundle: SnapshotBundle, publishedAt: Double) {
-        let published = doubleBuffer.readPublished()
+        let published = publisher.readFrontPublished()
         return (bundle: published.value, publishedAt: published.publishedAt)
     }
 
@@ -327,12 +322,12 @@ final class SimulationWorker {
     /// `drain`, oldest first, and empties the store. Called from MainActor
     /// each frame; never waits on the worker beyond a short lock.
     func drainTimingSamples(into drain: inout WorkerTimingDrain) {
-        timingLog.drain(into: &drain)
+        publisher.drainTimingSamples(into: &drain)
     }
 
     /// Drops the samples not yet drained (telemetry reset).
     func discardTimingSamples() {
-        timingLog.discardAll()
+        publisher.discardTimingSamples()
     }
 
     /// Enqueues a world-mutating command with a target tick (main thread).
@@ -379,7 +374,10 @@ final class SimulationWorker {
 
     /// Called inside every timed publish window, after the bundle is built and
     /// before it is written, so a test can make the build take time.
-    internal var onPublishBuildForTesting: (() -> Void)?
+    internal var onPublishBuildForTesting: (() -> Void)? {
+        get { publisher.onPublishBuildForTesting }
+        set { publisher.onPublishBuildForTesting = newValue }
+    }
 
     private struct InjectedAdvanceFailure: Error {}
 
@@ -439,7 +437,7 @@ final class SimulationWorker {
     internal var runGenerationForTesting: UInt64 { runGeneration }
 
     /// The creature animation tracking the next published bundle continues. Valid only while the thread is not running.
-    internal var creatureAnimationTrackingForTesting: CreatureAnimationTracking { creatureAnimationTracking }
+    internal var creatureAnimationTrackingForTesting: CreatureAnimationTracking { publisher.creatureAnimationTracking }
 
     /// Run generation of the exit-shaft job; nil when none runs. Valid only while the thread is not running.
     internal var exitShaftGenerationForTesting: UInt64? { exitShaftGeneration }
@@ -448,7 +446,7 @@ final class SimulationWorker {
     /// while the thread is not running.
     internal func publishForTesting(_ bundle: SnapshotBundle,
                                     publishedAt: Double = ProcessInfo.processInfo.systemUptime) {
-        doubleBuffer.write(bundle, publishedAt: publishedAt)
+        publisher.publishForTesting(bundle, publishedAt: publishedAt)
     }
 
     // MARK: - Worker Thread Loop
@@ -773,7 +771,7 @@ final class SimulationWorker {
             clearOcclusionWorld()
             return
         }
-        let bundle = doubleBuffer.read()
+        let bundle = readFront()
         guard bundle.runGeneration == runGeneration else {
             clearOcclusionWorld()
             return
@@ -846,8 +844,7 @@ final class SimulationWorker {
             return true
         } catch {
             progressCallback?(SimulationProgress(stage: .error, message: error.localizedDescription))
-            doubleBuffer.write(.empty)
-            onBundlePublished?(.empty)
+            publisher.publishEmpty()
             return false
         }
     }
@@ -933,18 +930,11 @@ final class SimulationWorker {
         scheduler.reset()
         totalSteps = 0
         self.wandController = wandController
-        let bundle = SnapshotBundle.from(
-            streamed: run,
-            wandController: wandController,
-            activePerks: grantedPerks,
-            totalSteps: 0,
+        publisher.publishBaseline(
+            .streamed(run, wandController: wandController, grantedPerks: grantedPerks),
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
-            animationTracking: &creatureAnimationTracking,
             runGeneration: runGeneration
         )
-        doubleBuffer.write(bundle)
-        onBundlePublished?(bundle)
-        previousSnapshot = nil
     }
 
     /// Forgets the explosion brush's trail and its unconsumed press: neither
@@ -959,8 +949,7 @@ final class SimulationWorker {
     /// so is its creature animation tracking.
     private func beginRunGeneration() {
         runGeneration &+= 1
-        timingLog.discardAll()
-        creatureAnimationTracking = .runStart
+        publisher.beginRunGeneration()
     }
 
     /// Applies a run-control command that produces a new `CaveRun`. Writes a
@@ -981,8 +970,7 @@ final class SimulationWorker {
             // hanging on the loading screen. Writing `.empty` keeps the existing
             // "no valid bundle" contract in GameModel.update().
             progressCallback?(SimulationProgress(stage: .error, message: error.localizedDescription))
-            doubleBuffer.write(.empty)
-            onBundlePublished?(.empty)
+            publisher.publishEmpty()
             return false
         }
     }
@@ -1029,20 +1017,12 @@ final class SimulationWorker {
         self.wandController?.perkValues = newRun.wandPerkValues
         // Publish baseline bundle immediately, from the controller just installed
         // (the parameter is nil for every run but a load).
-        let bundle = SnapshotBundle.from(
-            &newRun,
-            wandController: self.wandController ?? WandController(),
-            totalSteps: 0,
+        publisher.publishBaseline(
+            .cave(newRun, wandController: self.wandController ?? WandController(),
+                  worldBounds: computeWorldBounds(run: newRun)),
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
-            worldBounds: computeWorldBounds(run: newRun),
-            previousSnapshot: nil,
-            animationTracking: &creatureAnimationTracking,
             runGeneration: runGeneration
         )
-        doubleBuffer.write(bundle)
-        onBundlePublished?(bundle)
-        // Clear previous snapshot on new run
-        self.previousSnapshot = nil
     }
 
     /// Applies the commands due this tick; returns whether one of them started
@@ -1075,7 +1055,7 @@ final class SimulationWorker {
     /// before the next worker tick (`totalSteps + 1`). Mutates `caveRun` in
     /// place: a local copy would duplicate its chunk storage every tick.
     /// So a tick whose `advance` throws keeps the effects already applied that
-    /// tick (casts, strokes, drained dirty sets); `Simulation.advance` itself
+    /// tick (casts, strokes); `Simulation.advance` itself
     /// throws only before mutating.
     private func advanceRun() {
         refreshOcclusionWorld()
@@ -1169,22 +1149,13 @@ final class SimulationWorker {
         } catch {
             let tickMicroseconds = timingClock() - tickStartUs
             exitShaftGeneration = nil
-            let errorPublishStartUs = timingClock()
-            let errorBundle = SnapshotBundle.from(
-                &caveRun!,
-                wandController: wandController ?? WandController(),
+            publisher.publish(
+                .cave(caveRun!, wandController: wandController ?? WandController(), worldBounds: worldBounds),
                 totalSteps: totalSteps + 1,
                 simulatedToWallRatio: scheduler.simulatedToWallRatio,
-                worldBounds: worldBounds,
-                previousSnapshot: previousSnapshot,
-                animationTracking: &creatureAnimationTracking,
-                runGeneration: runGeneration
+                runGeneration: runGeneration,
+                tickMicroseconds: tickMicroseconds
             )
-            onPublishBuildForTesting?()
-            doubleBuffer.write(errorBundle)
-            timingLog.record(publishMicroseconds: timingClock() - errorPublishStartUs,
-                             tickMicroseconds: tickMicroseconds)
-            onBundlePublished?(errorBundle)
             return
         }
         let tickMicroseconds = timingClock() - tickStartUs
@@ -1193,30 +1164,14 @@ final class SimulationWorker {
 
         // Update world bounds (for viewport)
         worldBounds = computeWorldBounds(run: caveRun!)
-        worldSize = (caveRun!.world.size.width, caveRun!.world.size.height)
 
-        // Build and publish snapshot bundle
-        let publishStartUs = timingClock()
-
-        // Store previous snapshot for next frame's dirty rect diff
-        let prevSnapshot = self.previousSnapshot
-
-        // from() reads incrementalSnapshot before draining dirty/removed sets internally.
-        let bundle = SnapshotBundle.from(
-            &caveRun!,
-            wandController: wandController ?? WandController(),
+        publisher.publish(
+            .cave(caveRun!, wandController: wandController ?? WandController(), worldBounds: worldBounds),
             totalSteps: totalSteps,
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
-            worldBounds: worldBounds,
-            previousSnapshot: prevSnapshot,
-            animationTracking: &creatureAnimationTracking,
-            runGeneration: runGeneration
+            runGeneration: runGeneration,
+            tickMicroseconds: tickMicroseconds
         )
-        onPublishBuildForTesting?()
-        doubleBuffer.write(bundle)
-        timingLog.record(publishMicroseconds: timingClock() - publishStartUs,
-                         tickMicroseconds: tickMicroseconds)
-        onBundlePublished?(bundle)
 
         deleteRunSavesIfDead()
     }
@@ -1347,22 +1302,14 @@ final class SimulationWorker {
 
         totalSteps += 1
 
-        guard let run = streamedRun else { return }
-        let publishStartUs = timingClock()
-        let bundle = SnapshotBundle.from(
-            streamed: run,
-            wandController: wandController ?? WandController(),
-            activePerks: grantedPerks,
+        guard streamedRun != nil else { return }
+        publisher.publish(
+            .streamed(streamedRun!, wandController: wandController ?? WandController(), grantedPerks: grantedPerks),
             totalSteps: totalSteps,
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
-            animationTracking: &creatureAnimationTracking,
-            runGeneration: runGeneration
+            runGeneration: runGeneration,
+            tickMicroseconds: tickMicroseconds
         )
-        onPublishBuildForTesting?()
-        doubleBuffer.write(bundle)
-        timingLog.record(publishMicroseconds: timingClock() - publishStartUs,
-                         tickMicroseconds: tickMicroseconds)
-        onBundlePublished?(bundle)
         deleteRunSavesIfDead()
     }
 
@@ -1377,7 +1324,6 @@ final class SimulationWorker {
         caveRun = nil
         streamedRun = nil
         wandController = nil
-        previousSnapshot = nil
         sandboxFailure = nil
         sandboxActive = true
         sandboxScenarioId = scenario.id
@@ -1389,8 +1335,7 @@ final class SimulationWorker {
             publishSandbox(tickMicroseconds: nil)
         } catch {
             sandboxRunner = nil
-            doubleBuffer.write(.empty)
-            onBundlePublished?(.empty)
+            publisher.publishEmpty()
             onSandboxFailed?(scenario.id, String(describing: error))
         }
     }
@@ -1419,39 +1364,17 @@ final class SimulationWorker {
     }
 
     /// Publishes the runner's current state with the scenario's fixed camera.
-    /// Builds the bundle from a copy of the run: draining the copy's dirty sets
-    /// leaves the runner's state (and digest) untouched. Records one publish
-    /// sample and, unless `tickMicroseconds` is nil (the reset bundle), one
-    /// tick sample.
+    /// Records one publish sample and, unless `tickMicroseconds` is nil (the
+    /// reset bundle), one tick sample.
     private func publishSandbox(tickMicroseconds: UInt64?) {
         guard let runner = sandboxRunner else { return }
-        let scenario = runner.scenario
-        let cave = runner.cave
-        let publishStartUs = timingClock()
-        var run = runner.run
-        let bundle = SnapshotBundle.from(
-            &run,
-            wandController: WandController(),
+        publisher.publish(
+            .sandbox(runner),
             totalSteps: totalSteps,
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
-            worldBounds: FixtureViewport.CellRange(x: 0...cave.worldWidth - 1,
-                                                   y: 0...cave.worldHeight - 1),
-            previousSnapshot: nil,
-            animationTracking: &creatureAnimationTracking,
             runGeneration: runGeneration,
-            sandbox: SandboxPlaybackState(
-                scenarioId: scenario.id,
-                cameraCenter: cave.camera.center,
-                cameraLongEdgeCells: cave.camera.longEdgeCells,
-                completedTicks: runner.tick,
-                durationTicks: scenario.durationTicks
-            )
+            tickMicroseconds: tickMicroseconds
         )
-        onPublishBuildForTesting?()
-        doubleBuffer.write(bundle)
-        timingLog.record(publishMicroseconds: timingClock() - publishStartUs,
-                         tickMicroseconds: tickMicroseconds)
-        onBundlePublished?(bundle)
     }
 
     /// Leaves sandbox mode: drops the runner and any failure and, if a
@@ -1465,8 +1388,7 @@ final class SimulationWorker {
         sandboxScenarioId = nil
         sandboxActive = false
         if wasActive {
-            doubleBuffer.write(.empty)
-            onBundlePublished?(.empty)
+            publisher.publishEmpty()
         }
         return wasActive
     }

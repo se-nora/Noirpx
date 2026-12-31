@@ -5,10 +5,9 @@ import SimulationCore
 /// Pure function — no side effects, deterministic.
 public struct RenderFrameBuilder {
 
-    /// Produces a RenderFrame from current snapshot and previous snapshot.
+    /// Produces a RenderFrame from the current snapshot.
     /// - Parameters:
     ///   - snapshot: Current simulation snapshot.
-    ///   - previousSnapshot: Previous simulation snapshot for dirty rect diff (nil on first frame).
     ///   - character: Current character state (for camera target and player light).
     ///   - witch: The run's `witchBody`, copied into the frame; nil without a run.
     ///   - creatures: All creatures in the run.
@@ -27,7 +26,6 @@ public struct RenderFrameBuilder {
     /// - Returns: A RenderFrame containing all renderer-visible state for this tick.
     public static func make(
         snapshot: SimulationSnapshot,
-        previousSnapshot: SimulationSnapshot?,
         character: FixtureCharacter,
         witch: WitchBody?,
         creatures: [Creature],
@@ -41,19 +39,13 @@ public struct RenderFrameBuilder {
         exitBoundaryRow: Int? = nil,
         background: BackgroundBiomeSource = .none
     ) -> RenderFrame {
-        // 1. Material dirty rects: diff chunks (cells + thermalStates)
-        let materialDirtyRects = computeMaterialDirtyRects(
-            current: snapshot,
-            previous: previousSnapshot
-        )
-
-        // 2. Update creature animation tracking
+        // 1. Update creature animation tracking
         animationTracking.update(creatures: creatures, tick: snapshot.tick)
 
-        // 3. Creatures: map alive + recently dead creatures to RenderCreature
+        // 2. Creatures: map alive + recently dead creatures to RenderCreature
         let renderCreatures = computeRenderCreatures(creatures: creatures, currentTick: snapshot.tick, tracking: animationTracking)
 
-        // 4. Particle emitters
+        // 3. Particle emitters
         let particleEmitters = computeParticleEmitters(
             snapshot: snapshot,
             blastFlash: blastFlash,
@@ -92,7 +84,6 @@ public struct RenderFrameBuilder {
         )
 
         let frame = RenderFrame(
-            materialDirtyRects: materialDirtyRects,
             creatures: renderCreatures,
             particleEmitters: particleEmitters,
             lightSources: lightSources,
@@ -112,69 +103,6 @@ public struct RenderFrameBuilder {
     }
 
     // MARK: - Private computation helpers
-
-    /// Computes dirty rects by comparing current and previous snapshots.
-    /// Compares both cells and thermalStates. Emits chunk-aligned CellRects (16x16).
-    private static func computeMaterialDirtyRects(
-        current: SimulationSnapshot,
-        previous: SimulationSnapshot?
-    ) -> [CellRect] {
-        guard let previous = previous else {
-            // First frame: emit all visible chunks as dirty
-            return current.fullChunks.map { chunk in
-                let minX = chunk.position.x * Simulation.chunkWidth
-                let minY = chunk.position.y * Simulation.chunkWidth
-                let maxX = minX + Simulation.chunkWidth - 1
-                let maxY = minY + Simulation.chunkWidth - 1
-                return CellRect(minX: minX, minY: minY, maxX: maxX, maxY: maxY)
-            }
-            .sorted { ($0.minY, $0.minX) < ($1.minY, $1.minX) }
-        }
-
-        var dirtyRects: [CellRect] = []
-
-        // Build a lookup of previous chunks by position
-        var previousChunks: [ChunkPosition: ChunkSnapshot] = [:]
-        for chunk in previous.fullChunks {
-            previousChunks[chunk.position] = chunk
-        }
-
-        for currentChunk in current.fullChunks {
-            guard let previousChunk = previousChunks[currentChunk.position] else {
-                // New chunk: entire chunk is dirty
-                let minX = currentChunk.position.x * Simulation.chunkWidth
-                let minY = currentChunk.position.y * Simulation.chunkWidth
-                let maxX = minX + Simulation.chunkWidth - 1
-                let maxY = minY + Simulation.chunkWidth - 1
-                dirtyRects.append(CellRect(minX: minX, minY: minY, maxX: maxX, maxY: maxY))
-                continue
-            }
-
-            // Compare cells and thermalStates
-            var hasChanges = false
-            for i in 0..<currentChunk.cells.count {
-                if currentChunk.cells[i] != previousChunk.cells[i] {
-                    hasChanges = true
-                    break
-                }
-                if currentChunk.thermalStates[i] != previousChunk.thermalStates[i] {
-                    hasChanges = true
-                    break
-                }
-            }
-
-            if hasChanges {
-                let minX = currentChunk.position.x * Simulation.chunkWidth
-                let minY = currentChunk.position.y * Simulation.chunkWidth
-                let maxX = minX + Simulation.chunkWidth - 1
-                let maxY = minY + Simulation.chunkWidth - 1
-                dirtyRects.append(CellRect(minX: minX, minY: minY, maxX: maxX, maxY: maxY))
-            }
-        }
-
-        // Sort chunk-order (y then x)
-        return dirtyRects.sorted { ($0.minY, $0.minX) < ($1.minY, $1.minX) }
-    }
 
     /// Maps alive + recently dead simulation creatures to RenderCreature,
     /// sorted by ID for deterministic order.

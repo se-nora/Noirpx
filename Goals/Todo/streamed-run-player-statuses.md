@@ -54,9 +54,9 @@ Host:
 - The run's step already casts and reads the attack block, through the code both
   runs share (`run-casts-held-input`). Give a streamed run its real attack block
   there. Only starting a cast is blocked. The worker needs no change for this.
-- `SnapshotBundle.from(streamed:)` passes the real slots instead of
-  `StatusSlots()`. The HUD rows and the witch's status visuals already read
-  `bundle.playerStatuses`.
+- The streamed builder in `AppleHost/SnapshotPublisher.swift` passes the real
+  slots instead of `StatusSlots()`. The HUD rows and the witch's status visuals
+  already read `bundle.playerStatuses`.
 
 Save and determinism:
 

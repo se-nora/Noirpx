@@ -861,7 +861,7 @@ private func enqueueWorkloadCommands(_ sim: inout Simulation, forTick tick: UInt
 }
 
 /// Runs the workload from the empty tick-0 world for `ticks` ticks, publishing
-/// and draining like the worker, and checks digest invariance every tick.
+/// and draining, and checks digest invariance every tick.
 private func runDigestWorkload(seed: UInt64, ticks: Int) throws -> [DigestInvarianceSample] {
     var sim = try makeDigestWorkload(seed: seed)
     var checker = DigestInvarianceChecker(primedWith: sim.snapshot)

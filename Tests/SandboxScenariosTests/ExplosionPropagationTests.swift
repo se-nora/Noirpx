@@ -113,7 +113,6 @@ final class ExplosionPropagationTests: XCTestCase {
             if flash.tick == snapshot.tick, !flash.cells.isEmpty { creationTicks.append(tick) }
             let frame = RenderFrameBuilder.make(
                 snapshot: snapshot,
-                previousSnapshot: nil,
                 character: runner.run.character,
                 witch: nil,
                 creatures: creatures,

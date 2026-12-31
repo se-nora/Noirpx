@@ -204,7 +204,7 @@ final class WitchMetalTests: XCTestCase {
             let snapshot = snapshot(hazards, over: stage.base.snapshot)
             let center = stage.base.character.cameraCenter
             let frame = RenderFrame(
-                materialDirtyRects: [], creatures: [], particleEmitters: [], lightSources: [ambient(1)],
+                creatures: [], particleEmitters: [], lightSources: [ambient(1)],
                 camera: CameraData(targetCenter: SIMD2(Float(center.x), Float(center.y))), tick: stage.tick + 1,
                 background: try XCTUnwrap(stage.base.renderFrame).background, playerPosition: player
             )
@@ -507,7 +507,7 @@ final class WitchMetalTests: XCTestCase {
                        pickups: [RenderPickup] = [], boss: RenderBoss? = nil,
                        exitBoundaryRow: Int? = nil) -> RenderFrame {
         RenderFrame(
-            materialDirtyRects: [], creatures: creatures, particleEmitters: emitters, lightSources: lights,
+            creatures: creatures, particleEmitters: emitters, lightSources: lights,
             camera: CameraData(targetCenter: target ?? SIMD2(Float(camera.x), Float(camera.y))), tick: tick,
             projectiles: projectiles, debris: debris, blastFlash: blastFlash, pickups: pickups, boss: boss,
             exitBoundaryRow: exitBoundaryRow, witch: witch ?? RenderWitch(WitchBody(at: player)),

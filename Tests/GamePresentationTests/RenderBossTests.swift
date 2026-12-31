@@ -55,7 +55,7 @@ final class RenderBossTests: XCTestCase {
         let snapshot = run.simulation.snapshot
         var animationTracking = CreatureAnimationTracking()
         return RenderFrameBuilder.make(
-            snapshot: snapshot, previousSnapshot: nil, character: run.character, witch: nil, creatures: [],
+            snapshot: snapshot, character: run.character, witch: nil, creatures: [],
             blastFlash: snapshot.blastFlash, projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris, rigidBodySnapshots: snapshot.rigidBodies,
             animationTracking: &animationTracking, boss: boss, exitBoundaryRow: run.exitBoundaryRow

@@ -51,7 +51,6 @@ final class PickupRenderingTests: XCTestCase {
         var animationTracking = CreatureAnimationTracking()
         return RenderFrameBuilder.make(
             snapshot: snapshot,
-            previousSnapshot: nil,
             character: run.character,
             witch: nil,
             creatures: [],

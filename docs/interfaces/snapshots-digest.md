@@ -79,8 +79,9 @@ alongside the full `SimulationSnapshot`. It contains three fields:
    matches the live chunks. It never changes the cache, so it may run before
    or after `snapshot`, or alone.
 3. `takeDirtyChunks()` / `takeRemovedChunks()` — drain the internal dirty and
-   removed sets, bumping `dirtyGeneration`. These must be called after both
-   snapshots are captured, exactly once per tick.
+   removed sets, bumping `dirtyGeneration`. Draining is optional: `advance`
+   clears both sets itself, and the app host never drains. A caller that drains
+   does so after both snapshots are captured.
 
 **Copies.** A copy shares chunk storage and the snapshot cache until its first
 advance or cell write, when it takes its own chunk storage and an empty

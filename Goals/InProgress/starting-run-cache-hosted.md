@@ -352,19 +352,25 @@ It now reads any number. That showed a second top-level type in
 
 ### Checks outside the merge run
 
-On `e79cbb8ec`, the last commit that changes code or tests plus this file:
+On the final code, before the last assertions in
+`StartingRunCacheHostTests.testDefaultConstructionGeneratesEveryRun` were added:
 
 - The iOS Simulator build succeeds with no new warning.
 - `scripts/phased-replay-gate.sh --tsan` passes with 0 ThreadSanitizer warnings,
   the cache's concurrency tests included.
 
-On `5f33f8593`, before the layout and memory limit changes, `scripts/checks.sh
---ios` built macOS and iOS with no new warning and then stopped at its Debug unit
+Before the layout and memory limit changes, `scripts/checks.sh --ios` built macOS and iOS with no new warning and then stopped at its Debug unit
 tests. Three fail, and fail the same way on `e1af4fd8b`, the commit this branch
 starts from: `HeadlessWatchdogTests.testFiveThousandTicksIdleCaveCompletes`,
 `PlayerStatusAllocationTests.testAdvancePlayerStatusesDoesNotAllocate` and
 `PlayerStatusConsequenceTests.testWaterContactStepDoesNotAllocate`.
 
+On the final code:
+
+- `scripts/checks.sh --quick` passes in Release: 5301 XCTest passed, 54 skipped,
+  0 failed; 67 Swift Testing passed; no new warning.
+- `StartingRunCacheHostTests` passes in Release: 3 tests, 0 failures.
+
 ### Open until delivery
 
-The full Release test suites and the muted macOS launch with a run started.
+The full Release hosted suite, which the merge checks run.

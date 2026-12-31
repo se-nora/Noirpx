@@ -205,7 +205,7 @@ enum CreatureFigureShapes {
             draft.mark(Place("spine1", forward, up), 2, 2, egg, along: .level)
         }
         draft.capsule("head", "jaw", 5, 3, draft.shade)
-        draft.capsule("jaw", Place("jaw", 2, -6), 3, 3, fang)
+        draft.capsule("jaw", Place("jaw", 2, -4), 3, 3, fang)
         draft.limbs(.leg, .near, draft.plain)
         draft.mark(Place("head", 1, 1), 2, 2, eye)
     }
@@ -241,7 +241,7 @@ enum CreatureFigureShapes {
         draft.capsule("trunk", "footFar2", 3, 3, draft.crease)
         draft.capsule(Place("head", 0, 4), Place("head", 5, 21), 3, 3, feeler)
         draft.capsule(Place("head", 4, 3), Place("head", 23, 9), 3, 3, feeler)
-        draft.capsule(Place("trunk", -13, -1), "trunk", 4, 5, draft.seam)
+        draft.capsule(Place("trunk", -13, -1), "trunk", 4, 5, draft.seam, along: .level)
         draft.capsule("trunk", Place("head", 1, 0), 5, 7, draft.plain)
         draft.capsule("head", "jaw", 4, 3, draft.plain)
         draft.capsule("trunk", "footNear2", 3, 3, draft.plain)
@@ -334,7 +334,7 @@ enum CreatureFigureShapes {
         for (side, out) in [("wingFar", 1), ("wingNear", -1)] {
             let (first, second) = ("\(side)Segment1", "\(side)Segment2")
             draft.polygon([Place("trunk", 2 * out, -2), Place(second, 2 * out, 4), Place(second, 6 * out, -6),
-                           Place(second, 0, -18), Place(second, -9 * out, -16), Place("trunk", 3 * out, -14)],
+                           Place(second, 0, -14), Place(second, -9 * out, -16), Place("trunk", 3 * out, -14)],
                           lower, along: .joint(second))
             draft.polygon([Place("trunk", 2 * out, 8), Place(first, 2 * out, 10), Place(first, 14 * out, 8),
                            Place(first, 14 * out, -7), Place(first, 5 * out, -17), Place("trunk", 2 * out, -6)],

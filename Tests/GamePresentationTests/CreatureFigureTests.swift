@@ -100,6 +100,89 @@ final class CreatureFigureTests: XCTestCase {
         }
     }
 
+    // MARK: - Ground
+
+    /// `kind` on the ground, over what lowers and tilts its body: what it is doing
+    /// and for how long, the velocity of its last step, where it is in a stride,
+    /// the steps up to a hop and the landing, the wind-up, a hit and the phase.
+    private func standing(_ kind: Creature.Kind, facing: Int) -> [Creature] {
+        let entry = species(for: kind)
+        let anatomy = CreatureAnatomy.anatomy(for: kind)
+        let isHopper = anatomy.plan == .hopper
+        let columns = 60...(60 + (anatomy.manner.stride + 255) / 256)
+        var creatures: [Creature] = []
+        for state in Creature.State.allCases where state != .dead {
+            guard state != .windingUp || entry.windUpTicks > 0 else { continue }
+            var steps = (isHopper ? Array(0..<entry.moveInterval) : [0]).map { (velocity: SIMD2<Int32>.zero, step: $0) }
+            // The velocity stays through a change of state.
+            steps.append((SIMD2(Int32(facing), 0), 0))
+            // A wind-up counts down as the state ticks count up.
+            var times = [0, 1, 3, 4, 7, 40].map { (state: $0, windUp: 0) }
+            if state == .windingUp {
+                let length = entry.windUpTicks
+                times = (0..<length).map { (state: $0, windUp: length - $0) }
+            }
+            for (velocity, step) in steps {
+                for (stateTicks, windUp) in times {
+                    for hitFlash in [0, Creature.hitFlashDurationTicks] {
+                        for column in columns {
+                            for phase in stride(from: 0, to: 256, by: 23) {
+                                var creature = Creature(id: 1, kind: kind, position: CellPosition(x: column, y: 40),
+                                                        direction: facing)
+                                (creature.state, creature.stateTicks, creature.phase) = (state, stateTicks, phase)
+                                (creature.velocity, creature.movementPhase) = (velocity, step)
+                                (creature.windUpRemaining, creature.hitFlashTicksRemaining) = (windUp, hitFlash)
+                                creatures.append(creature)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return creatures
+    }
+
+    /// The outline is one pixel wide all round, so a body that reaches one pixel
+    /// into the ground is outlined in the second.
+    func testNoStandingFigureSinksIntoTheGround() {
+        var rasterizer = CreatureFigureRasterizer()
+        var pixels = [UInt8](repeating: 0, count: FigureCanvas.byteCount)
+        let cellsBelow = 6
+        let rowBytes = 4 * FigureCanvas.width
+        for kind in Creature.Kind.allCases where CreatureAnatomy.anatomy(for: kind).plan != .worm {
+            var deepest = (depth: Int.min, label: "")
+            for facing in [1, -1] {
+                // Many situations share a pose, and one picture of it is enough.
+                var drawn: Set<[Int32]> = []
+                for creature in standing(kind, facing: facing) {
+                    let joints = CreatureFigureFixture.pose(creature)
+                    let place = FixedPoint.fromCells(x: creature.position.x, y: creature.position.y)
+                    let shape = joints.flatMap { [$0.x - place.x, $0.y - place.y] }
+                    guard drawn.insert(shape).inserted else { continue }
+                    let figure = RenderCreature(id: 1, position: creature.position, kind: kind, animationState: .idle,
+                                                facing: facing, hitFlashTicks: 0, joints: joints, isFrozen: false,
+                                                windUpProgress: 0)
+                    let origin = CellPosition(x: creature.position.x - 8, y: creature.position.y - cellsBelow)
+                    rasterizer.rasterize(figure, origin: origin, into: &pixels)
+                    let lowest = (0..<FigureCanvas.height).last { row in
+                        stride(from: row * rowBytes + 3, to: (row + 1) * rowBytes, by: 4).contains {
+                            pixels[$0] != FigureCanvas.emptyAlpha
+                        }
+                    }
+                    guard let lowest else { return XCTFail("\(kind) is not in its window") }
+                    let outlined = lowest - (FigureCanvas.height - 1 - FigureCanvas.pixelsPerCell * cellsBelow)
+                    if outlined - 1 > deepest.depth {
+                        deepest = (outlined - 1, "\(creature.state) state tick \(creature.stateTicks) facing \(facing) "
+                            + "x \(creature.position.x) phase \(creature.phase) step \(creature.movementPhase) "
+                            + "velocity \(creature.velocity.x) wind-up \(creature.windUpRemaining) "
+                            + "hit \(creature.hitFlashTicksRemaining)")
+                    }
+                }
+            }
+            XCTAssertLessThanOrEqual(deepest.depth, 1, "\(kind) \(deepest.label)")
+        }
+    }
+
     // MARK: - Colours
 
     private func colors(_ picture: Pictures.Picture) -> [SIMD3<UInt8>: Int] {

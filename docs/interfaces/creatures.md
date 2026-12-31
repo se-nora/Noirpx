@@ -314,6 +314,21 @@ cells in x or `2 + height` in y. Leaving the state or turning ends it.
 frames; across a turn, for any plan but the worm's, and across a jump of more
 than 32 cells it takes the current ones.
 
+### Ground
+
+Crouching, bowing, breathing and flinching each lower or tilt the body, and
+together they would push it into the floor. `CreatureMotion` therefore raises a
+posed body until no joint but the feet, with the flesh around it, is below the
+collision box; the knees are checked after the rest. Feet that stand limit the
+lift to what the legs can span, so they keep their places. A hop, an attack, a
+hit and a grub curling up take them off their places anyway and lift the body in
+full. A hopper tilts
+its trunk towards its prey or away from a threat but keeps its hips where they are,
+because hips ahead of standing feet would fold its thighs into the ground. No
+standing figure paints body more than one picture pixel below the box, outline not
+counted. Worms lie along the ground without this lift, and the jaw of a large one
+dips two pixels into it.
+
 ### Glide
 
 A creature moves in whole cells, once every `moveInterval` ticks: usually by one

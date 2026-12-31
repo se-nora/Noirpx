@@ -54,6 +54,15 @@ struct CreatureLimb: Equatable, Sendable {
         return (nearest, Int(IntegerMath.isqrt(UInt64(longest * longest - squared))))
     }
 
+    /// How far straight up `upper` can go with the lower joint still at `target`;
+    /// 0 if the target is too far to the side, or if `upper` is already that high.
+    func room(above upper: FixedPoint, target: FixedPoint) -> Int {
+        let aside = Int64(target.x - upper.x)
+        guard abs(aside) < longest else { return 0 }
+        let highest = Int64(target.y) + Int64(IntegerMath.isqrt(UInt64(longest * longest - aside * aside)))
+        return max(0, Int(highest - Int64(upper.y)))
+    }
+
     /// `line` with its length brought into what the bones can span.
     private func reachable(_ line: RagdollVector) -> FixedPoint {
         let length = line.length

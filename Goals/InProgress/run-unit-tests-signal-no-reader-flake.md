@@ -1,7 +1,7 @@
 ---
 id: run-unit-tests-signal-no-reader-flake
 title: Make the runner self-test say why a hang never started, and never queue for a build slot
-status: todo
+status: inprogress
 priority: 2
 epic: testing
 depends: []

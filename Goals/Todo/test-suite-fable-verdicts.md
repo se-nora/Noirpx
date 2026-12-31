@@ -53,7 +53,6 @@ Deferred verdicts, by test:
 | `StreamedRunTests/testPriorityRunKeepsGrownViewResident` and `testRunFollowsPriorityPolicy` (merge into one) | cheaper |
 | `StreamedWorldSlowTests/testDifferentPocketMaterialsAreNeverAdjacent` | cheaper |
 | `StreamedWorldSlowTests/testReplayDigestsEqualEveryTick` | covered |
-| `StreamedWorldBlendTests/testTerrainVersionIsFour` | duplicate |
 | `LevelCompleteTransitionTests/testDigToExitFromEveryHeightAboveTheBand` | cheaper |
 | `LevelCompleteTransitionTests/testDigToExitReachesTheSanctuaryWhateverTickItDigsOn` | cheaper |
 | `LevelCompleteTransitionTests/testDigToExitLeavesNoPaintForLevelTwo` | duplicate |

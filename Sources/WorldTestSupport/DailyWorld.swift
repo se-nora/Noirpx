@@ -28,6 +28,25 @@ public enum DailyWorld {
         return [seed] + (1..<5).map { _ in random.next() }
     }()
 
+    /// The worlds of a test that needs a creature near the start: about one
+    /// world in fifty plans none in the chunks a run simulates from its spawn
+    /// pad. `seeds` up to and including the first that plans one, so the
+    /// starting seed is always tested; the test expects creatures in the last.
+    public static let seedsThroughStartCreatures: [UInt64] = {
+        let first = seeds.firstIndex(where: plansCreaturesAtSpawnPad) ?? seeds.count - 1
+        return Array(seeds[...first])
+    }()
+
+    private static func plansCreaturesAtSpawnPad(seed: UInt64) -> Bool {
+        let generator = StreamedWorldGenerator(seed: seed)
+        guard let start = try? StreamedRun.startPosition(.spawnPad, generator: generator) else {
+            preconditionFailure("seed \(seed) has no spawn pad start")
+        }
+        let focus = StreamedRun.focus(forCameraCenter: FixtureCharacter(position: start).cameraCenter)
+        return StreamedWorld.chunkWindow(around: focus, radius: StreamedWorld.simulatedRadius).positions
+            .contains { !generator.creatureSpawns(in: $0).isEmpty }
+    }
+
     private static func startingSeed() -> UInt64 {
         guard let text = ProcessInfo.processInfo.environment[startingSeedVariable] else {
             return DailySeed.seed(for: Date())

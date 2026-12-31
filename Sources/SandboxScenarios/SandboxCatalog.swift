@@ -68,6 +68,7 @@ public enum SandboxCatalog {
         .thermalFireAndWater,
         .thermalFrozenVault,
         .thermalEmberShafts,
+        .streamedStartFloor,
     ]
 
     /// The scenarios the app's sandbox screen plays, in catalog order: its

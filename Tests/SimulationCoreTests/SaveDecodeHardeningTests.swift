@@ -398,6 +398,63 @@ final class SaveDecodeHardeningTests: XCTestCase {
         }
     }
 
+    /// `state` with its first wand in `castState` at `nextSlotIndex`.
+    private func withFirstWand(_ state: RunSaveState, castState: WandController.CastState,
+                               nextSlotIndex: Int) throws -> RunSaveState {
+        var runtimes = state.wandRuntimes
+        let runtime = try XCTUnwrap(runtimes.first)
+        runtimes[0] = WandController.WandRuntimeState(
+            manaCurrent: runtime.manaCurrent,
+            cooldowns: runtime.cooldowns,
+            castState: castState,
+            nextSlotIndex: nextSlotIndex,
+            rngState: runtime.rngState,
+            modifierQueue: runtime.modifierQueue,
+            pendingAimOffsets: runtime.pendingAimOffsets
+        )
+        return withModifiedState(state, wandRuntimes: runtimes)
+    }
+
+    /// While the last slot casts and through the recharge after it, the live
+    /// controller's next slot is the capacity.
+    func testWandNextSlotIndexAtCapacityLoadsWhileCastingAndRecharging() throws {
+        let state = try makeValidRunSaveState()
+        let capacity = Int(try XCTUnwrap(state.wands.first).capacity)
+        let castStates: [WandController.CastState] = [
+            .casting(spellIndex: capacity - 1, delayRemaining: 3), .recharging(remaining: 7),
+        ]
+        for castState in castStates {
+            let modified = try withFirstWand(state, castState: castState, nextSlotIndex: capacity)
+            let decoded = try codec.decodeRun(try encodeState(modified))
+            XCTAssertEqual(decoded.wandRuntimes.first?.castState, castState)
+            XCTAssertEqual(decoded.wandRuntimes.first?.nextSlotIndex, capacity, "\(castState)")
+            XCTAssertNoThrow(try CaveRun.restore(from: modified), "\(castState)")
+        }
+    }
+
+    /// An idle wand casts from its next slot, so there the capacity is out of
+    /// range; above the capacity every cast state is.
+    func testWandNextSlotIndexBeyondItsCastStateIsRefused() throws {
+        let state = try makeValidRunSaveState()
+        let capacity = Int(try XCTUnwrap(state.wands.first).capacity)
+        let refused: [(WandController.CastState, Int)] = [
+            (.idle, capacity), (.idle, capacity + 1),
+            (.casting(spellIndex: capacity - 1, delayRemaining: 3), capacity + 1),
+            (.recharging(remaining: 7), capacity + 1),
+        ]
+        for (castState, index) in refused {
+            let modified = try withFirstWand(state, castState: castState, nextSlotIndex: index)
+            let bytes = try encodeState(modified)
+            let expected = SaveError.wandNextSlotIndexOutOfRange(index: index, capacity: capacity)
+            XCTAssertThrowsError(try codec.decodeRun(bytes), "\(castState) \(index)") { error in
+                XCTAssertEqual(error as? SaveError, expected)
+            }
+            XCTAssertThrowsError(try CaveRun.restore(from: modified), "\(castState) \(index)") { error in
+                XCTAssertEqual(error as? SaveError, expected)
+            }
+        }
+    }
+
     // MARK: - Case 7: Biome hazard size invalid
 
     func testBiomeHazardSizeZeroThrows() throws {

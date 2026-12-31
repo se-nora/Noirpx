@@ -516,7 +516,10 @@ with the chunks. The damage-cause codes (u8) are 0 none, 1 contact, 2 explosion,
 Player health is `healthThousandths`, a u32 in thousandths of a hit point, the
 first field of the progression block: decode and `CaveRun.restore` reject values
 above `CaveRun.maxHealthCeiling * 1000` (the `baseMaxHealth` pool plus the
-max-health perk bonus) with `SaveError.invalidGameplayField(.health)`. Each
+max-health perk bonus) with `SaveError.invalidGameplayField(.health)`. A wand's
+next slot is at most its capacity, and below it when the wand is idle: decode
+and `CaveRun.restore` reject any other value with
+`SaveError.wandNextSlotIndexOutOfRange`. Each
 creature record holds no wand state, so a living creature with a wand (the
 `hexmage`) cannot be saved: every encoder of a `CaveRun` (`makeSaveState`,
 `encodedCaveRun`, `encodeRun`) throws
@@ -1076,7 +1079,7 @@ decode error, `invalidVitals` among them, reads as "save is damaged".
 Little-endian, version 10:
 
 1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 10,
-   `StreamedWorldGenerator.terrainVersion` u16 = 6.
+   `StreamedWorldGenerator.terrainVersion` u16 = 7.
 2. **run** (37 B): seed u64, completed tick u64, random state u64, start tag
    u8 (0 spawn pad with parameter 0, 1 corridor with its depth, 2 gallery with
    its band) and parameter i32, focus x and y i32.

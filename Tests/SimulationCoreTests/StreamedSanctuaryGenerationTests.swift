@@ -11,7 +11,8 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
     /// The 0x5717_EA3D_0000_00xx family around the `StreamedRunTests` seed.
     private let pinnedSeeds: [UInt64] = (0..<5).map { 0x5717_EA3D_0000_0010 + UInt64($0) }
     /// FNV-1a 64 over the 7 room chunks of each seed in `pinnedSeeds` order, for
-    /// terrain version 4. Pocket thresholds and blend zones reach no room chunk.
+    /// terrain version 7. The spawn pad, pocket thresholds and blend zones reach
+    /// no room chunk.
     private let expectedRoomChunkFingerprints: [UInt64] = [
         0xAFA8_4763_1D72_7B69, 0x37D0_9F45_DD42_F310, 0xC230_AD06_CC0F_37EF, 0x9CF9_356F_7579_D9CF,
         0x158C_726D_1214_7D4A,
@@ -198,7 +199,8 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
     }
 
     /// Both bodies get from the spawn pad through the first two rooms to 200 rows
-    /// below the second. A body moves one cell at a time in four directions where no
+    /// below the second, the wider one from the nearest place inside the spawn room.
+    /// A body moves one cell at a time in four directions where no
     /// cell it covers blocks a character: no gravity, jump or step limit, and nothing
     /// farther than 85 columns from the corridor's center. This shows room for the
     /// body, not a played run.
@@ -216,10 +218,14 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
             }
             let room = BodyRoom(width: width, height: bottom + 1, open: open)
             let start = try StreamedRun.startPosition(.spawnPad, generator: generator)
+            let spawnRoomX = generator.corridorCenterX(atY: StreamedRun.spawnCenterRowY)
+            let spawnRoom = (spawnRoomX - Generator.spawnRoomHalfWidth)...(spawnRoomX + Generator.spawnRoomHalfWidth)
             for (bodyWidth, bodyHeight) in [(PlannedBody.width, PlannedBody.height),
                                             (FixtureCharacter.width, FixtureCharacter.height)] {
-                let column = start.x - (bodyWidth - FixtureCharacter.width) / 2 - minX
-                XCTAssertTrue(room.reachesRow(0, from: (start.y - y(bottom)) * width + column,
+                // Centered on a pad beside the spawn room's wall, the wider body would stand in it.
+                let centered = start.x - (bodyWidth - FixtureCharacter.width) / 2
+                let x = min(max(centered, spawnRoom.lowerBound), spawnRoom.upperBound - bodyWidth + 1)
+                XCTAssertTrue(room.reachesRow(0, from: (start.y - y(bottom)) * width + x - minX,
                                               bodyWidth: bodyWidth, bodyHeight: bodyHeight),
                               "seed \(seed): a \(bodyWidth)×\(bodyHeight) body is stopped")
             }

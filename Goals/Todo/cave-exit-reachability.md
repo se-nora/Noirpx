@@ -18,21 +18,21 @@ refinement-costs-manager: 0.03
 
 PLAN.md pillar 4 (descent and run structure). A Cave Run level ends when the
 body's bottom row reaches the exit band (`extents.minY + height / 16`,
-`CaveRun.completionBandFraction`). The measurement in
-`Tests/SimulationCoreTests/CaveRunLevelTransitionTests.swift`
-(`testReachabilityMeasurement`, slow tier; 8 seeds per biome level at 1024x512,
-an open 5x9 body route from spawn to the band) finds no route on 1 to 2 of 8
-seeds per level, and seed 6 has none on 7 of the 8 levels. A player on such a
-level cannot finish it without erasing or blasting rock.
+`CaveRun.completionBandFraction`). A player on a
+level without a route there cannot finish it without erasing or blasting rock.
 
-The numbers are an upper bound with two known flaws. The probe is a body-sized
-4-neighbour flood fill with no jump or fall rules. It also runs on the raw base
-seed, while `CaveRun` generates level 1 from the raw seed and level N from a
-mixed seed (`CaveRun.swift` around line 296), so the level-1 result applies
-directly and levels 2-8 need a re-measure on the mixed seeds. Nothing in
-`CaveWorldGenerator` guarantees a route to the exit band: `carveDirectRoute`
-connects spawn to the goal cell (the lexicographically greatest empty cell),
-which is not the band.
+Since `cave-room-for-larger-witch` (0.487.0) `CaveWorldGenerator` opens a 7x16
+body route out of the spawn shaft (`openShaftExit`) and checks it a second time
+on the finished cave. An open body route to the band was then found in 8 of 8
+seeds per level at 1024x512 and 60 of 60 at 256x128. The generator can still
+report `.noRoute`, and an earlier probe of 3,600 worlds found four without one:
+256x128 level 2 seed 73, level 4 seed 76 and level 5 seed 40, and 512x256 level 7
+seed 98. A 5x9 body gets out only in the level 4 and level 5 worlds.
+
+The numbers are an upper bound: the probe (`testReachabilityMeasurement` in
+`Tests/SimulationCoreTests/CaveRunLevelTransitionTests.swift`, slow tier) is a
+body-sized 4-neighbour flood fill with no jump or fall rules, and it accepts a
+world for which the generator reports `.noRoute`.
 
 ## Scope
 
@@ -43,9 +43,9 @@ which is not the band.
   seeds times levels: each daily seed (`DailyWorld.seeds`) gets one level, chosen
   from the day's seed so that all eight levels come up over the days. Sizes:
   256x128 in the default tier, 1024x512 in the slow tier.
-- `Sources/SimulationCore/World/CaveWorldGenerator.swift`: if the probe finds a
-  missing route, carve (or choose) a body-sized route from the spawn to the exit
-  band for every seed, reusing `carveDirectRoute`/`emptyPathExists` rather than
+- `Sources/SimulationCore/World/CaveWorldGenerator.swift`: close the
+  remaining `.noRoute` cases, starting from the four worlds above, and any route
+  the real-rules probe finds missing, by extending `openShaftExit` rather than
   adding a second carver. Biome character and per-seed, per-level determinism
   stay.
 - `PLAN.md`: record which seeds' world-generation digests changed. Digests

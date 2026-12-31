@@ -227,6 +227,8 @@ final class StreamedRunCodecTests: XCTestCase {
                            "a terrain version 4 save, with a lower undercroft")
         assertDecodeThrows(patched(encoded, .header, at: 6, u16(5)), .terrainVersionMismatch(5),
                            "a terrain version 5 save, whose generated cells had no temperature")
+        assertDecodeThrows(patched(encoded, .header, at: 6, u16(6)), .terrainVersionMismatch(6),
+                           "a terrain version 6 save, from before the spawn pad")
     }
 
     func testRejectsCaveRunBytes() throws {

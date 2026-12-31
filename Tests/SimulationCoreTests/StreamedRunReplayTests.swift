@@ -110,7 +110,7 @@ final class StreamedRunReplayTests: XCTestCase {
 
         // State digest (snapshot + health + outcome + used sanctuaries +
         // creature population + debris state), 100,000 HP script; terrain
-        // version 4, load/keep gaps 4/5, priority cap 8, simulated radius 4,
+        // version 7, load/keep gaps 4/5, priority cap 8, simulated radius 4,
         // `.phased`, workers-independent, digest v24,
         // focus clamped for a 427 × 427 view through `StreamedRunCamera`
         // (FixtureViewport + ViewportTracker bands).

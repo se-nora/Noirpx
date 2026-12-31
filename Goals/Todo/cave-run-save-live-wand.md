@@ -29,9 +29,8 @@ of this state (the wand runtime block in `docs/interfaces/save-format.md`); the 
   state.
 - A save now carries values that used to be constant, so check them on decode, each with an explicit `SaveError`:
   - the casting slot is below the wand's capacity;
-  - the next slot is at most the capacity, and below it when the wand is idle. `validateNextSlotIndex` refuses a next slot
-    equal to the capacity today, but a wand casting its last slot has exactly that, so its save would not load. When the
-    wand is idle, `WandController.tryStartCast` reads that slot directly, so a bad value would crash;
+  - the next slot is at most the capacity, and below it when the wand is idle. `RunSaveState.validateNextSlotIndex`
+    already checks this for `SaveCodec` and `CaveRun.restore`; keep it;
   - the delay and recharge are not negative and no longer than the wand can produce;
   - there are as many cooldowns as slots;
   - the queued modifiers and aim offsets are bounded, and every modifier id is known. Today `restoreRuntimeState` skips an

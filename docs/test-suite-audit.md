@@ -521,7 +521,7 @@ All go to the goal `test-suite-fable-verdicts`.
 | doc comment in `StreamedLavaBand.swift` | trim | under `Sources/` |
 | `WandLightDarkCaveTests`: the three tests of the moments share one play | cheaper | saved nothing and was reverted: the unit runner puts the three tests in separate processes, so each played the scenario |
 | `LevelCompleteTransitionTests`: from-every-height and whatever-tick (cheaper), no-paint-for-level-two (duplicate) | cheaper, duplicate | file held by `boss-arena-daily-seeds` |
-| `StreamedWorldSlowTests` pocket materials (cheaper), replay digests (covered); `StreamedRunBodySplashTests/testEntryThrowsExactlyOnceFromEveryHeight` (cheaper); `StreamedWorldBlendTests/testTerrainVersionIsFour` (duplicate) | | held |
+| `StreamedWorldSlowTests` pocket materials (cheaper), replay digests (covered); `StreamedRunBodySplashTests/testEntryThrowsExactlyOnceFromEveryHeight` (cheaper) | | held |
 | `StreamedRunTests`: two tests merged into one | cheaper | held |
 | `BossArenaGenerationTests` (300 seeds covered; enclosed seeds, loose material, spawn-goal-vaults, flag-off cheaper), `CreatureRosterBreadthTests` (3 cheaper), `NestPlacementTests` (full matrix cheaper, placement time low value) | | held (trial batch `worldgen-1`) |
 | pinned-seed kind assertions of `testArenaKeepsTheSpawnShaft`; seed 42 in `testTooSmallWorldHasNoArena` | part of a keep | held |
@@ -621,7 +621,7 @@ Hosted tests still type seeds 42 and 2, against the daily-seed rule of `AGENTS.m
 | StreamedWorldBlendTests | testDeeperOwnerShareRisesAcrossEveryZone | 11.5 | keep | kept | only share-gradient proof for the blend zones |
 | StreamedWorldBlendTests | testDeeperPaletteShareRisesOnEqualThresholdBoundaries | 8.8 | keep | kept | named in an open goal; its 32-seed pool is removed by the other session's pending diff |
 | StreamedWorldBlendTests | testBlendZonesStayWithinActingBudget, testRectPathMatchesReferenceInBlendZones, testCellsOutsideBlendZonesMatchPinnedFingerprint, testOwnerNoiseStepBetweenNeighboursIsAtMost2304, testBoundaryMovesAtMostOneRowPerColumn, testBlendWeightRisesFromZeroToFullAcrossTheZone | 2.7 | keep | kept | includes stored output on two recorded seeds, which the seed rule allows |
-| StreamedWorldBlendTests | testTerrainVersionIsFour | 0.0 | duplicate | deferred: file held by boss-arena-daily-seeds | StreamedWorldGeneratorFingerprintTests asserts the same constant |
+| StreamedWorldBlendTests | testTerrainVersionIsFour | 0.0 | duplicate | done | StreamedWorldGeneratorFingerprintTests asserts the same constant |
 
 #### presentation-4
 

@@ -163,16 +163,22 @@ final class StreamedRunHostTests: XCTestCase {
         XCTAssertEqual(bundle(of: try galleryRun(band: 7)).biomeName, "Crystal Lab")
     }
 
-    /// The spawn pad of the SwiftPM `StreamedRunTests.seed` has planned
-    /// creatures in its simulated chunks: the bundle and its render frame
-    /// carry the run's creatures.
+    /// The bundle and its render frame carry the run's creatures, those
+    /// planned in the simulated chunks around the spawn pad.
     func testStreamedBundlePublishesTheRunsCreatures() throws {
+        let seeds = DailyWorld.seedsThroughStartCreatures
+        for seed in seeds {
+            try checkBundlePublishesTheRunsCreatures(seed: seed, expectsCreatures: seed == seeds.last)
+        }
+    }
+
+    private func checkBundlePublishesTheRunsCreatures(seed: UInt64, expectsCreatures: Bool) throws {
         var camera = StreamedRunCamera()
-        var run = try StreamedRun(seed: DailyWorld.seed) { camera.residency(focus: $0) }
+        var run = try StreamedRun(seed: seed) { camera.residency(focus: $0) }
         for _ in 0..<3 {
             try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         }
-        XCTAssertFalse(run.creatures.isEmpty, "planned spawns near the spawn pad")
+        XCTAssertEqual(!run.creatures.isEmpty, expectsCreatures, "seed \(seed): creatures planned near the spawn pad")
         let bundle = bundle(of: run)
         XCTAssertEqual(bundle.creatures.map(\.id), run.creatures.map(\.id))
         XCTAssertEqual(bundle.creatures.map(\.position), run.creatures.map(\.position))
@@ -923,7 +929,7 @@ final class StreamedRunHostTests: XCTestCase {
         _ = startResidencyRun(worker, start: .spawnPad)
         // Precondition: the focus held still on each of the last 31 ticks, so
         // the first run's camera has settled. How long the start keeps the
-        // focus moving depends on the world: she may fall from the spawn.
+        // focus moving depends on the world: a creature may push her.
         var focuses: [CellPosition] = []
         func isSettled() -> Bool {
             let last = focuses.suffix(32)

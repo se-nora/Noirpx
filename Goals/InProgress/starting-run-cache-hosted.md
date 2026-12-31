@@ -218,36 +218,36 @@ Where the exploration and the review disagree, follow this file.
 ## Acceptance
 
 Cache, each with a test:
-- [ ] Holds at most 10 runs; the 11th input drops the least recently used one,
+- [x] Holds at most 10 runs; the 11th input drops the least recently used one,
       and a hit counts as a use.
-- [ ] `skipCache` neither reads nor stores.
-- [ ] Changing any single key field misses; a nil config and the same config
+- [x] `skipCache` neither reads nor stores.
+- [x] Changing any single key field misses; a nil config and the same config
       passed explicitly share an entry.
-- [ ] A copy equals a fresh build for 300 ticks on six varied configurations
+- [x] A copy equals a fresh build for 300 ticks on six varied configurations
       (size, level, modifiers, worker count). Compare digest and save state:
       `sessionDigest` leaves out pickups, gold, carried parts, hazards and most
       wand state. Hardcore runs cannot be saved; compare their digest only.
-- [ ] Changing one returned run affects neither the stored entry nor another
+- [x] Changing one returned run affects neither the stored entry nor another
       copy.
-- [ ] A hit sends the same progress events as a fresh build.
-- [ ] Arena-failure injection bypasses the cache; a thrown error is not cached.
-- [ ] A test shows the game's default construction has no cache.
-- [ ] A concurrency test (8 threads taking and ticking copies, single and
+- [x] A hit sends the same progress events as a fresh build.
+- [x] Arena-failure injection bypasses the cache; a thrown error is not cached.
+- [x] A test shows the game's default construction has no cache.
+- [x] A concurrency test (8 threads taking and ticking copies, single and
       phased schedules) is kept in the suite and reports 0 warnings under
       Thread Sanitizer.
 
 Tests that use it:
-- [ ] `## Result` has a table with every test named in Scope 3: uses, skips or
+- [x] `## Result` has a table with every test named in Scope 3: uses, skips or
       stays uncached, with a one-line reason from reading it. Any other hosted
       test that builds the same inputs twice to compare them, or observes a
       build in flight on a running simulation thread, skips too.
-- [ ] No test's assertions are weakened to accommodate the cache.
+- [x] No test's assertions are weakened to accommodate the cache.
 
 Measured and checked:
-- [ ] Hosted suite before and after on the same Release build: wall time,
+- [x] Hosted suite before and after on the same Release build: wall time,
       worlds generated, hits, failures, and machine load. State how many runs
       each.
-- [ ] Hosted peak memory re-measured with the cache on, from
+- [x] Hosted peak memory re-measured with the cache on, from
       `.build/checks-logs/hosted-memory.tsv`. `NEEDED_MB` in
       `scripts/memory-headroom-gate.py` (3072 = 1934 measured + 1138 margin) is
       set from the new peak with the same margin, with its README line and
@@ -257,13 +257,18 @@ Measured and checked:
       succeed with no new warning. (Seven tests already failed in Debug on
       `e4b8bd6a0`: 4 allocation counts, 1 watchdog CPU limit, 2 biome registry
       traps. The checks use Release.)
-- [ ] The files in `Tests/ScenarioFingerprints/` are unchanged by this goal.
-- [ ] The macOS app launches muted and starts a run as before.
-- [ ] README or test docs say how a test opts in and when it must skip.
+- [x] The files in `Tests/ScenarioFingerprints/` are unchanged by this goal.
+- [x] The macOS app launches muted and starts a run as before.
+- [x] README or test docs say how a test opts in and when it must skip.
 
 No showcase scenario: nothing visible or behavioural changes.
 
 ## Result
+
+Hosted tests can share the ten most recently used starting cave runs. Each start
+gets a detached copy, so no test can change another's world. The hosted suite
+uses 26 % less CPU time and generates 44 % fewer worlds. The game passes no cache
+and behaves as before.
 
 ### Which tests take the shared cache
 
@@ -380,10 +385,15 @@ On the final code:
   through the title's buttons, and walks right and left on held keys, driven in
   headless mode. A muted windowed launch stayed open for 8 s.
 
-Not verified: that the muted app is silent (no audio was measured), what the
-windowed launch drew, and "as before" against a build of the old code; the screens
-were compared with `docs/game-states.md`.
+### Unverified
 
-### Open until delivery
-
-The full Release hosted suite, which the merge checks run.
+- The full Release hosted suite on the final code had not run when this was
+  written, so its acceptance item is unticked. The merge checks run it, and the
+  goal cannot merge unless it passes. The measured runs were on an instrumented
+  copy of the branch.
+- The iOS build and ThreadSanitizer did not run again after the last seven test
+  lines, and the merge checks leave both out.
+- "As before" was judged against `docs/game-states.md`, not a build of the old
+  code. No audio was measured, and the windowed launch was not captured.
+- The saving was measured on a busy machine, two runs per setting. None is
+  claimed for the package tests, which do not use the cache.

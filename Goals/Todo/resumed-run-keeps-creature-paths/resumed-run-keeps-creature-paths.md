@@ -10,6 +10,9 @@ blocked-by: []
 areas: [creature-ai, entities, persistence-core]
 group: resumed-run-keeps-creature-paths
 runner: claude
+refinement-costs: 7.80
+refinement-costs-architect: 3.46
+refinement-costs-manager: 4.34
 ---
 
 ## Why

@@ -42,27 +42,20 @@ final class LevelCompleteTransitionTests: XCTestCase {
         model.update(at: 0)
     }
 
-    /// Empties a shaft from under the character to a few rows below the exit
-    /// band, so completion latches mid-fall and no landing can kill first.
-    private func digShaft(_ model: GameModel) throws {
-        let bundle = try XCTUnwrap(model.currentBundle)
-        let bounds = try XCTUnwrap(bundle.worldBounds)
-        let bandY = bounds.y.lowerBound + bundle.worldSize.height / CaveRun.completionBandFraction
+    /// Runs one tick with the rows under the character's body emptied, and one
+    /// column either side, as the worker's exit-shaft job does: the character
+    /// falls through whatever lies there on that tick. A shaft emptied in advance
+    /// does not stay empty, since a creature can die in it and leave its remains.
+    private func fallOneTick(_ model: GameModel) throws {
         // `position` is the body's lowest, leftmost cell.
-        let position = bundle.character.position
-        var cells: [CellPosition] = []
-        for y in stride(from: position.y - 1, through: bandY - 4, by: -1) {
+        let position = try XCTUnwrap(model.currentBundle).character.position
+        for y in (position.y - SimulationWorker.exitShaftRowsPerTick)..<position.y {
             for x in (position.x - 1)...(position.x + FixtureCharacter.width) {
-                cells.append(CellPosition(x: x, y: y))
+                model.simulationWorker.enqueueCommand(.paint(at: CellPosition(x: x, y: y), material: .empty),
+                                                      targetTick: 0)
             }
         }
-        XCTAssertFalse(cells.isEmpty, "the character must start above the exit band")
-        for start in stride(from: 0, to: cells.count, by: Self.paintsPerTick) {
-            for cell in cells[start..<min(start + Self.paintsPerTick, cells.count)] {
-                model.simulationWorker.enqueueCommand(.paint(at: cell, material: .empty), targetTick: 0)
-            }
-            model.simulationWorker.pump(steps: 1)
-        }
+        model.simulationWorker.pump(steps: 1)
     }
 
     /// Falls until the worker publishes the completion latch. The model has not
@@ -70,10 +63,9 @@ final class LevelCompleteTransitionTests: XCTestCase {
     @discardableResult
     private func reachLatch(_ model: GameModel,
                             file: StaticString = #filePath, line: UInt = #line) throws -> SnapshotBundle {
-        try digShaft(model)
         for _ in 0..<600 {
             if model.currentBundle?.isLevelComplete == true { break }
-            model.simulationWorker.pump(steps: 1)
+            try fallOneTick(model)
             if model.currentBundle?.isLevelComplete != true { model.update(at: 0) }
         }
         let bundle = try XCTUnwrap(model.currentBundle, file: file, line: line)
@@ -466,8 +458,8 @@ final class LevelCompleteTransitionTests: XCTestCase {
         let start = try XCTUnwrap(model.currentBundle?.cellsToExit)
         XCTAssertEqual(model.displayState?.cellsToExit, start)
 
-        try digShaft(model)
-        step(model, 5)
+        for _ in 0..<20 { try fallOneTick(model) }
+        step(model, 0)
         XCTAssertLessThan(try XCTUnwrap(model.currentBundle?.cellsToExit), start)
 
         try reachLatch(model)

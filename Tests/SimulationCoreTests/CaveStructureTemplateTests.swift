@@ -370,14 +370,14 @@ final class CaveStructureTemplateTests: XCTestCase {
 
     func testPinnedStructureWorldFingerprints() {
         let pinned: [Int: UInt64] = [
-            1: 0xa7b3411bc41d23ba,
-            2: 0x62e2aebc2a15e65d,
-            3: 0xeb062018ca2466a6,
-            4: 0x54b0ab54fb7a8221,
-            5: 0x41e9429840deac96,
-            6: 0xee0e32262e4e5352,
-            7: 0x4636e8909f0f716d,
-            8: 0xb108ba17b1071c87,
+            1: 0xe410488770b69949,
+            2: 0x10e612fff37d8d0d,
+            3: 0x15de64b91da32eda,
+            4: 0xee9d85272db3cace,
+            5: 0xa8c7b21ac0ea40df,
+            6: 0x26eebacbe32a28fb,
+            7: 0x630563055db9c6bd,
+            8: 0x486f12ff5f2cdcb3,
         ]
         for level in Self.levels {
             let fingerprint = worldFingerprint(structureWorldCache.entry(level: level, seed: 42).world)
@@ -391,12 +391,12 @@ final class CaveStructureTemplateTests: XCTestCase {
         // with the same fingerprint encoding.
         let prechange: [UInt64: [Int: UInt64]] = [
             42: [
-                1: 0xbf2093dad66cf7ea, 2: 0x75831dd93e89d959, 3: 0x42dcc7e366c9e7a2, 4: 0x58f914628c78fc44,
-                5: 0x41b53661c7509df6, 6: 0x0feb6cd542fb8f42, 7: 0xaa20c6723e18365d, 8: 0xc4205b4eec86aa97,
+                1: 0x947dac8aa0abd799, 2: 0xa9159aad778a5b89, 3: 0x1ec356678e29585e, 4: 0x971939eaaf8a8f4b,
+                5: 0xf167c333e54b1b2f, 6: 0xea9f1173b3866b4b, 7: 0xb61ac83054ec460d, 8: 0x4289519b368d8883,
             ],
             7: [
-                1: 0x291a9ca3a092ffdd, 2: 0xcf6b66c75d94f384, 3: 0x68df01c9f7cf6d7d, 4: 0xff0aef32bb298102,
-                5: 0x9d460f7106254e7b, 6: 0xc04e2f90df178918, 7: 0x4f1ca5a11c4fce30, 8: 0x45efa2e036462acf,
+                1: 0xbb133a7b39af9867, 2: 0xb49fb071edc69a86, 3: 0x4d3450a04c022df5, 4: 0x64b65884afc7bfd7,
+                5: 0x4ff83bf0075b97c2, 6: 0x7c964713839a4e13, 7: 0x2e24e2b19cc43aef, 8: 0x3ab6033c0305d13a,
             ],
         ]
         for seed: UInt64 in [42, 7] {

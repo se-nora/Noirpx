@@ -11,6 +11,10 @@ final class PaintStrokeWorkerTests: XCTestCase {
 
     private static let seed: UInt64 = DailyWorld.seed
     private static let radius = 32
+    /// Rock around the painted area, in cells. What the cave holds there can turn
+    /// or dissolve rock it touches, one layer a tick, so a ring thicker than the
+    /// ticks any test here runs keeps it off the painted cells.
+    private static let ringThickness = 8
 
     /// A started run with a solid stroke painted below the character.
     private struct PaintedRun {
@@ -21,6 +25,12 @@ final class PaintStrokeWorkerTests: XCTestCase {
         var cells: [CellPosition] {
             BrushShape.strokeRows(from: start, to: end, radius: PaintStrokeWorkerTests.radius)
                 .flatMap { row in row.x.map { CellPosition(x: $0, y: row.y) } }
+        }
+
+        /// Queues a stroke over the painted area, `ring` cells wider on every side.
+        func enqueueStroke(_ material: SimulationCore.Material, ring: Int = 0, targetTick: UInt64) {
+            worker.enqueueCommand(.paintStroke(from: start, to: end, radius: PaintStrokeWorkerTests.radius + ring,
+                                               material: material), targetTick: targetTick)
         }
 
         func materials() throws -> [SimulationCore.Material] {
@@ -51,12 +61,11 @@ final class PaintStrokeWorkerTests: XCTestCase {
         let start = CellPosition(x: character.position.x - 20, y: character.position.y - 64)
         let painted = PaintedRun(worker: worker, start: start, end: CellPosition(x: start.x + 39, y: start.y))
 
-        worker.enqueueCommand(.paintStroke(from: painted.start, to: painted.end, radius: Self.radius,
-                                           material: .empty), targetTick: 1)
+        painted.enqueueStroke(.solid, ring: Self.ringThickness, targetTick: 1)
+        painted.enqueueStroke(.empty, targetTick: 1)
         worker.pump(steps: 1)
         XCTAssertFalse(try painted.materials().contains(.solid), "the area starts cleared of rock")
-        worker.enqueueCommand(.paintStroke(from: painted.start, to: painted.end, radius: Self.radius,
-                                           material: .solid), targetTick: 2)
+        painted.enqueueStroke(.solid, targetTick: 2)
         worker.pump(steps: 1)
         return painted
     }
@@ -108,8 +117,7 @@ final class PaintStrokeWorkerTests: XCTestCase {
             let painted = try makePaintedRun(streamed: streamed)
             writeExplosionTap(on: painted)
             startRun(painted.worker, streamed: streamed)  // same seed: the same terrain again
-            painted.worker.enqueueCommand(.paintStroke(from: painted.start, to: painted.end, radius: Self.radius,
-                                                       material: .solid), targetTick: 1)
+            painted.enqueueStroke(.solid, ring: Self.ringThickness, targetTick: 1)
             painted.worker.pump(steps: 3)
             XCTAssertTrue(try painted.materials().allSatisfy { $0 == .solid }, "streamed: \(streamed)")
         }
@@ -126,8 +134,7 @@ final class PaintStrokeWorkerTests: XCTestCase {
             let command = runStart(streamed: streamed)  // same seed: the same terrain again
             worker.onCraftSettled = { [unowned worker] _, _ in
                 worker.enqueueRunStart(command)
-                worker.enqueueCommand(.paintStroke(from: painted.start, to: painted.end, radius: Self.radius,
-                                                   material: .solid), targetTick: 1)
+                painted.enqueueStroke(.solid, ring: Self.ringThickness, targetTick: 1)
             }
             writeExplosionTap(on: painted)
             worker.enqueueCommand(.tryCraft(spell: spell, request: 1), targetTick: 0)

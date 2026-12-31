@@ -14,6 +14,12 @@ struct AcidContainment {
     private struct Body {
         var cells: [Int]
         var reach: [Int] = []
+        /// Gated cells its search was refused and did not reach another way.
+        var refused: [Int] = []
+        /// More than one connected group of acid cells.
+        var isJoined = false
+        /// Not searched since it got its cells, so it may reach further.
+        var isStale = true
     }
 
     /// Replaces every acid body that can reach one of the `protected` keys
@@ -21,30 +27,36 @@ struct AcidContainment {
     func contain(grid: inout [[Material]], protected: Set<Int>) {
         guard !protected.isEmpty else { return }
         var search = Search(containment: self, grid: grid)
-        for body in search.settledBodies() where body.reach.contains(where: protected.contains) {
-            for key in body.cells { grid[key / width][key % width] = .solid }
-        }
+        for key in search.acid(reaching: protected) { grid[key / width][key % width] = .solid }
     }
 
     private struct Search {
         private let width: Int
         private let height: Int
         /// Cells that dissolving opens: 0 for a cell acid can enter as it is, 1
-        /// for one it must dissolve, nil for one that stops it.
-        private let price: [UInt16?]
+        /// for one it must dissolve, `acidProof` for one that stops it.
+        private let price: [UInt16]
+        private static let acidProof = UInt16.max
         private let isColumnGated: [Bool]
         private let isAcid: [Bool]
         /// Cells dissolved to get here, for the body being searched.
         private var cost: [UInt16]
+        /// The fewest cells dissolved on a way that a closed gated cell refused, for
+        /// the body being searched.
+        private var refusedCost: [UInt16]
+        /// The body whose reach holds the cell, or `none`. Acid enters a
+        /// cell that a body has dissolved whatever its own column.
+        private var owner: [Int]
+        private static let none = -1
 
         init(containment: AcidContainment, grid: [[Material]]) {
             width = containment.width
             height = containment.height
             let cells = grid.flatMap { $0 }
-            var price = cells.map { material -> UInt16? in
+            var price = cells.map { material -> UInt16 in
                 let properties = material.properties
                 if properties.phase != .static { return 0 }
-                return properties.corrodibility == MaterialProperties.Corrodibility.acidProof ? nil : 1
+                return properties.corrodibility == MaterialProperties.Corrodibility.acidProof ? Self.acidProof : 1
             }
             // Magic liquid turns the rock around it into sand and then nothing.
             for key in cells.indices where cells[key] == .magicLiquid {
@@ -58,39 +70,52 @@ struct AcidContainment {
             isColumnGated = cells.map { $0.properties.corrodibility == MaterialProperties.Corrodibility.columnGated }
             isAcid = cells.map { $0 == .acid }
             cost = [UInt16](repeating: AcidContainment.unreached, count: cells.count)
+            refusedCost = cost
+            owner = [Int](repeating: Self.none, count: cells.count)
         }
 
-        /// The acid bodies with the cells each can reach, after joining every
-        /// two whose reaches overlap: more acid reaches further, so joining
-        /// repeats until no reaches overlap.
-        mutating func settledBodies() -> [Body] {
-            var settled: [Int: Body] = [:]
-            var owner = [Int](repeating: -1, count: cost.count)
-            var pending = connectedAcid()
-            var nextIdentifier = 0
-            while var body = pending.popLast() {
-                body.reach = reach(of: body.cells)
-                let met = Set(body.reach.map { owner[$0] }).subtracting([-1])
-                guard met.isEmpty else {
-                    for identifier in met.sorted() {
-                        guard let other = settled.removeValue(forKey: identifier) else { continue }
-                        body.cells += other.cells
-                        for key in other.reach { owner[key] = -1 }
-                    }
-                    pending.append(body)
-                    continue
-                }
-                for key in body.reach { owner[key] = nextIdentifier }
-                settled[nextIdentifier] = body
-                nextIdentifier += 1
+        /// The cells of every acid body that can reach one of the `protected` keys,
+        /// after joining every two bodies whose reaches overlap: more acid reaches
+        /// further, so joining repeats until no reaches overlap. The order of
+        /// joining does not matter: a larger body, or more cells opened by others,
+        /// never reaches less.
+        mutating func acid(reaching protected: Set<Int>) -> [Int] {
+            var bodies = connectedAcid().map { Body(cells: $0) }
+            for identifier in bodies.indices { settle(identifier, in: &bodies) }
+            while let identifier = bodies.indices.first(where: { reachesFurther($0, in: bodies) }) {
+                settle(identifier, in: &bodies)
             }
-            return settled.sorted { $0.key < $1.key }.map(\.value)
+            return Set(protected.map { owner[$0] }).subtracting([Self.none]).flatMap { bodies[$0].cells }
+        }
+
+        /// Whether another search can add to the body's reach: it has more acid
+        /// than at its last one, or another body has opened a cell it was refused.
+        private func reachesFurther(_ identifier: Int, in bodies: [Body]) -> Bool {
+            bodies[identifier].isStale || bodies[identifier].refused.contains {
+                owner[$0] != Self.none && owner[$0] != identifier
+            }
+        }
+
+        /// Searches the body and joins it with every body its reach overlaps, which
+        /// each leave an empty one. It keeps the cells that it and they have opened.
+        private mutating func settle(_ identifier: Int, in bodies: inout [Body]) {
+            let (reached, refused, met) = reach(of: bodies[identifier], as: identifier)
+            bodies[identifier].reach = reached
+            bodies[identifier].refused = refused
+            bodies[identifier].isStale = !met.isEmpty
+            for other in met {
+                bodies[identifier].cells += bodies[other].cells
+                bodies[identifier].reach += bodies[other].reach
+                bodies[identifier].isJoined = true
+                bodies[other] = Body(cells: [], isStale: false)
+            }
+            for key in bodies[identifier].reach { owner[key] = identifier }
         }
 
         /// The orthogonally connected groups of acid cells.
-        private func connectedAcid() -> [Body] {
+        private func connectedAcid() -> [[Int]] {
             var seen = [Bool](repeating: false, count: isAcid.count)
-            var bodies: [Body] = []
+            var bodies: [[Int]] = []
             for start in isAcid.indices where isAcid[start] && !seen[start] {
                 seen[start] = true
                 var cells = [start]
@@ -104,48 +129,87 @@ struct AcidContainment {
                         cells.append(next)
                     }
                 }
-                bodies.append(Body(cells: cells))
+                bodies.append(cells)
             }
             return bodies
         }
 
-        /// Every cell the acid can enter or dissolve when it starts in `cells`,
-        /// in order of the cells dissolved on the way.
-        private mutating func reach(of cells: [Int]) -> [Int] {
-            let budget = UInt16(clamping: cells.count)
-            var reached = cells
-            for key in cells { cost[key] = 0 }
-            var frontier = cells
-            var spent: UInt16 = 0
-            while !frontier.isEmpty {
-                var dearer: [Int] = []
-                var head = 0
-                while head < frontier.count {
-                    let key = frontier[head]
-                    head += 1
-                    guard cost[key] == spent else { continue }
-                    let dissolvesGated = (key % width - width / 2) & 3 == 0
-                    for next in [below(key), left(key), right(key)] {
-                        guard let next, let step = price[next] else { continue }
-                        if step > 0, isColumnGated[next], !dissolvesGated { continue }
-                        let total = spent + step
-                        guard total <= budget, total < cost[next] else { continue }
-                        if cost[next] == AcidContainment.unreached { reached.append(next) }
-                        cost[next] = total
-                        if step == 0 { frontier.append(next) } else { dearer.append(next) }
-                    }
-                    // The cell above can be dissolved, but acid does not climb into it.
-                    if let next = above(key), price[next] == 1, spent < budget,
-                       dissolvesGated || !isColumnGated[next], cost[next] == AcidContainment.unreached {
-                        reached.append(next)
-                        cost[next] = AcidContainment.unreached - 1
-                    }
-                }
-                frontier = dearer
-                spent += 1
+        /// Every cell the body can enter or dissolve, and the gated cells it was
+        /// refused and did not reach another way. The groups of a joined body open
+        /// cells for each other; a lone body does not for itself, and in rare
+        /// shapes one of its cells can open rock for another that this misses.
+        /// `met` names the other bodies that reach one of the cells.
+        private mutating func reach(of body: Body, as identifier: Int)
+            -> (reached: [Int], refused: [Int], met: [Int]) {
+            let budget = UInt16(clamping: body.cells.count)
+            // Cells to go on from, by the cells dissolved to get there. A cell
+            // that opens late can lead back to a lower cost.
+            var frontiers = [[Int]](repeating: [], count: Int(budget) + 1)
+            frontiers[0] = body.cells
+            var spent = 0
+            var reached: [Int] = []
+            var refusals: [Int] = []
+            var met: [Int] = []
+
+            func reachFirst(_ key: Int) {
+                reached.append(key)
+                let other = owner[key]
+                if other != Self.none, other != identifier, !met.contains(other) { met.append(other) }
             }
+
+            func arrive(at key: Int, for total: UInt16) {
+                var total = total
+                if cost[key] == AcidContainment.unreached {
+                    reachFirst(key)
+                    if body.isJoined { total = min(total, refusedCost[key]) }
+                }
+                cost[key] = total
+                guard total <= budget else { return }
+                frontiers[Int(total)].append(key)
+                spent = min(spent, Int(total))
+            }
+
+            func enter(_ key: Int, for start: UInt16, dissolvesGated: Bool) {
+                guard price[key] != Self.acidProof else { return }
+                let total = start + price[key]
+                guard total <= budget, total < cost[key] else { return }
+                let isOpen = price[key] == 0 || !isColumnGated[key] || owner[key] != Self.none
+                    || body.isJoined && cost[key] != AcidContainment.unreached
+                guard isOpen || dissolvesGated else {
+                    if refusedCost[key] == AcidContainment.unreached { refusals.append(key) }
+                    refusedCost[key] = min(refusedCost[key], total)
+                    return
+                }
+                arrive(at: key, for: total)
+            }
+
+            for key in body.cells {
+                reachFirst(key)
+                cost[key] = 0
+            }
+            while spent <= budget {
+                guard let key = frontiers[spent].popLast() else {
+                    spent += 1
+                    continue
+                }
+                let start = cost[key]
+                guard start == spent else { continue }
+                let column = key % width
+                let dissolvesGated = (column - width / 2) & 3 == 0
+                if key >= width { enter(key - width, for: start, dissolvesGated: dissolvesGated) }
+                if column > 0 { enter(key - 1, for: start, dissolvesGated: dissolvesGated) }
+                if column < width - 1 { enter(key + 1, for: start, dissolvesGated: dissolvesGated) }
+                // The cell above can be dissolved, but acid does not climb into it.
+                let above = key + width
+                if above < cost.count, price[above] == 1, start < budget,
+                   dissolvesGated || !isColumnGated[above], cost[above] == AcidContainment.unreached {
+                    arrive(at: above, for: AcidContainment.unreached - 1)
+                }
+            }
+            let refused = refusals.filter { cost[$0] == AcidContainment.unreached }
+            for key in refusals { refusedCost[key] = AcidContainment.unreached }
             for key in reached { cost[key] = AcidContainment.unreached }
-            return reached
+            return (reached, refused, met)
         }
 
         private func below(_ key: Int) -> Int? { key >= width ? key - width : nil }

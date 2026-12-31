@@ -407,7 +407,8 @@ final class CreatureDefensesTests: XCTestCase {
         // Updated after biome structure rooms joined roster worlds, digest version 22 (was 0x1525737ea00921a4)
         // Updated after the debris state joined the session digest, digest version 23 (was 0x4672be5c403cffa5)
         // Updated after the wider biome creature rosters, no version change (was 0x3264fbf6f5e5c249)
-        let expectedGolden: UInt64 = 0xa3425633f58d0bb8
+        // Updated after caves gained room for a 7 x 16 body, rulesVersion 38 (was 0xa3425633f58d0bb8)
+        let expectedGolden: UInt64 = 0x5fd0f22b2b53729b
         XCTAssertEqual(digests1.last, expectedGolden, "Golden digest changed")
         assertDefaultTraceMatchesPhasedTable(key: "CreatureDefensesTests/testPhasedReplayGoldenDigest",
                                              trace: digests1.map { [$0] })

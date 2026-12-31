@@ -59,7 +59,7 @@ public struct DescentController {
 
     /// The sanctuary whose rows hold the body's bottom row `position.y`.
     private func sanctuary(at position: CellPosition) -> StreamedSanctuary? {
-        generator.sanctuaries.first { ($0.crossingDepth - 30)...($0.crossingDepth + 33) ~= -1 - position.y }
+        generator.sanctuaries.first { ($0.crossingDepth - 30)...($0.crossingDepth + 35) ~= -1 - position.y }
     }
 
     /// The column the body center steers to from its bottom row `position.y`.

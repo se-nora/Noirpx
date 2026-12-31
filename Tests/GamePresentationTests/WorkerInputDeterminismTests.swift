@@ -463,7 +463,8 @@ final class WorkerInputDeterminismTests: XCTestCase {
                                    startingMana: wand.manaMax),
                 seed: seed, wandIndex: 0)
             // The seed's own starting spell, cast into a carved open pocket
-            // tall enough for gravity spells to drop while crossing it.
+            // tall enough for gravity spells to drop while crossing it. The carving
+            // spans ticks: one tick applies `maxSpellCommandsPerTick` commands.
             let origin = CellPosition(
                 x: run.character.position.x + FixtureCharacter.width / 2,
                 y: run.character.position.y + FixtureCharacter.height / 2)
@@ -472,7 +473,6 @@ final class WorkerInputDeterminismTests: XCTestCase {
                     for dy in -12...6 { simulation.set(.empty, at: CellPosition(x: origin.x + dx, y: origin.y + dy)) }
                 }
             }
-            try run.advance(horizontal: 0, jump: false)
 
             XCTAssertEqual(wandController.tryStartCast(), .started, "seed \(seed)")
             let pending = wandController.tick()

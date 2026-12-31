@@ -328,6 +328,10 @@ final class SaveResumeTests: XCTestCase {
         var ctrlControllers = controllers
         try advanceWithControllers(run: &control, controllers: &ctrlControllers, inputs: inputs)
 
+        // A save holds no jump press that still waits for the ground, so the
+        // control continues without one too.
+        control.character.clearJumpBuffer()
+
         // Save at tick 201
         let wandRuntime = captureWandRuntime(controllers: ctrlControllers)
         let state = try XCTUnwrap(control.makeSaveState(wandRuntime: wandRuntime))

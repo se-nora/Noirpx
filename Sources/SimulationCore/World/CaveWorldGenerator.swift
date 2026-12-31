@@ -81,12 +81,32 @@ public struct CaveWorldGenerator: Sendable {
 
     // MARK: - Shared Generation Pipeline
 
+    /// Cavern-first layout: organic caverns with character clearance, joined by
+    /// rare connectors and crossed by the main descents, before any material.
+    func cavernLayout() -> CavernGenerator.Layout {
+        let w = size.width
+        let h = size.height
+        let spawnLayout = CaveSpawnTemplate.layout(width: w, height: h)
+        let footprintRight = (spawnLayout?.maximalFootprint.map { $0 % w }.max() ?? 0) + 2
+        return CavernGenerator(
+            width: w,
+            height: h,
+            hash: hash2,
+            noise: valueNoise,
+            rowBias: (0..<h).map { openness(context: bandContext(for: $0, height: h)) },
+            allowsShafts: biomeConfig.bands.contains { $0.rowRange.count >= 34 },
+            firstShaftColumn: footprintRight
+        ).generate()
+    }
+
     /// Core generation pipeline behind every public and inspection entry point.
     /// `inspectStructureInputs` receives the grid and the excluded cell sets
-    /// just before the structure pass.
+    /// just before the structure pass, `inspectLavaInputs` the grid just before
+    /// lava containment and the cells it keeps empty besides the shaft exit's route.
     private func generateFull(stampSpawnTemplate: Bool, capturePrePass: Bool,
-                              inspectStructureInputs: (([[Material]], [Set<Int>]) -> Void)? = nil)
-        -> (world: CaveWorld, prePass: [[Material]]?, shafts: [CaveShaft]) {
+                              inspectStructureInputs: (([[Material]], [Set<Int>]) -> Void)? = nil,
+                              inspectLavaInputs: (([[Material]], Set<Int>) -> Void)? = nil)
+        -> (world: CaveWorld, prePass: [[Material]]?, shafts: [CaveShaft], exit: ShaftExitReport) {
         let w = size.width
         let h = size.height
         let originX = -w / 2
@@ -102,19 +122,7 @@ public struct CaveWorldGenerator: Sendable {
             return c
         }
 
-        // Cavern-first layout: organic caverns with character clearance, joined by
-        // rare connectors and crossed by the main descents.
-        let spawnLayout = CaveSpawnTemplate.layout(width: w, height: h)
-        let footprintRight = (spawnLayout?.maximalFootprint.map { $0 % w }.max() ?? 0) + 2
-        let caverns = CavernGenerator(
-            width: w,
-            height: h,
-            hash: hash2,
-            noise: valueNoise,
-            rowBias: (0..<h).map { openness(context: bandContext(for: $0, height: h)) },
-            allowsShafts: biomeConfig.bands.contains { $0.rowRange.count >= 34 },
-            firstShaftColumn: footprintRight
-        ).generate()
+        let caverns = cavernLayout()
         for gy in 0..<h {
             for gx in 0..<w where caverns.open[gy * w + gx] {
                 grid[gy][gx] = .empty
@@ -406,6 +414,8 @@ public struct CaveWorldGenerator: Sendable {
                              tunnelHeight: CavernGenerator.clearanceHeight)
         }
 
+        let bodyConnector = CaveBodyConnector(generator: self)
+
         // Template pass: stamp the spawn pad and shaft over the material passes and
         // connectivity repair. The safety margin, sealHazards, structures, support
         // removal and the boss arena follow; containLava and AcidContainment run last.
@@ -413,6 +423,8 @@ public struct CaveWorldGenerator: Sendable {
         var finalGoalCell2 = goalCell
         var landingCells = Set<Int>()
         var connectorKeepOut = Set<Int>()
+        var exitKeepOut = Set<Int>()
+        var exit = ShaftExitReport()
         if let layout = layout {
             // Scan termination on the unmodified grid (pre-pass).
             let term = CaveSpawnTemplate.termination(layout: layout) { gx, gy in
@@ -434,15 +446,15 @@ public struct CaveWorldGenerator: Sendable {
             }
 
             // 2. Solid shell.
-            // Pad block: cols 6...rightWallRight, rows pf-1...ceilingBottomRow
+            // Pad block: cols leftFlankLeft...rightWallRight, rows pf-1...ceilingBottomRow
             for gy in (layout.padFloorRow - 1)...layout.ceilingBottomRow {
-                for gx in 6...layout.rightWallRight {
+                for gx in layout.leftFlankLeft...layout.rightWallRight {
                     grid[gy][gx] = .solid
                 }
             }
-            // Shaft block: cols 6...rightFlankRight, rows wallBottom...pf-1
+            // Shaft block: cols leftFlankLeft...rightFlankRight, rows wallBottom...pf-1
             for gy in term.wallBottomRow...(layout.padFloorRow - 1) {
-                for gx in 6...16 {
+                for gx in layout.leftFlankLeft...layout.rightFlankRight {
                     grid[gy][gx] = .solid
                 }
             }
@@ -503,7 +515,7 @@ public struct CaveWorldGenerator: Sendable {
                 if !emptyPathExists(grid: grid, width: w, height: h,
                                     from: (shaftBottomX, shaftBottomY), to: finalGoalCell2) {
                     // For the template case, also protect the template shaft's flank walls
-                    // (cols 6,7,15,16 from capRow-1 to padFloorRow-1) and the support cells
+                    // (from capRow-1 to padFloorRow-1) and the support cells
                     // under the body (padFloorRow, bodyLeftCol...bodyRightCol) which must
                     // stay solid for the spawn contract.
                     var netProtectedCells = vaultCells.union(landingCells)
@@ -529,6 +541,18 @@ public struct CaveWorldGenerator: Sendable {
                                         tunnelHeight: CavernGenerator.clearanceHeight)
                 }
             }
+
+            // The nets above join single cells. The planned body needs its own way
+            // out of the shaft, which the passes below leave open.
+            exitKeepOut = vaultCells.union(landingCells)
+                .union(CaveSpawnTemplate.shaftExitKeepOut(layout: layout, termination: term))
+            let first = bodyConnector.openShaftExit(grid: &grid, spawn: finalSpawnCell2, keepOut: exitKeepOut)
+            exit.first = first
+            if case .carved(let cells, let route) = first {
+                exit.cells = cells
+                exit.route = route
+            }
+            protectedCells.formUnion(exit.cells)
         }
 
         // Post-template safety margin: run for template case so dangerous materials
@@ -546,12 +570,13 @@ public struct CaveWorldGenerator: Sendable {
         // only AcidContainment follows, closes lava again.
         sealHazards(grid: &grid, width: w, height: h,
                     lavaCells: lavaCells, gunpowderCells: gunpowderCells,
-                    shaftCells: protectedCells)
+                    shaftCells: protectedCells.union(exit.route))
 
         // Biome structures go into rock no earlier pass relies on; the passes
         // below touch only the border, the spawn and goal cells, and cells
         // over open space, so the stamped footprints survive them.
-        let excluded = [shaftCells, tunnelCells, vaultCells, layout?.maximalFootprint ?? [], landingCells]
+        let excluded = [shaftCells, tunnelCells, vaultCells, layout?.maximalFootprint ?? [], landingCells,
+                        exit.cells]
         inspectStructureInputs?(grid, excluded)
         let structures = StructureGenerator(width: w, height: h, hash: hash2).place(
             grid: &grid,
@@ -571,19 +596,48 @@ public struct CaveWorldGenerator: Sendable {
 
         // The boss arena goes into the finished cave; the placer reconnects
         // the spawn to its door and to the goal.
+        let structureCells = structures.map { $0.wallCells.union($0.interiorMaterials.keys) }
         var arena: BossArena?
         if includesBossArena {
-            let structureCells = structures.map { $0.wallCells.union($0.interiorMaterials.keys) }
-            arena = BossArenaPlacer(generator: self).place(
+            let placement = BossArenaPlacer(generator: self).place(
                 grid: &grid,
                 spawn: finalSpawnCell2,
                 goal: finalGoalCell2,
-                excluded: [vaultCells, connectorKeepOut, landingCells] + structureCells
+                excluded: [vaultCells, connectorKeepOut, landingCells] + structureCells,
+                avoiding: exit.cells
             )
+            arena = placement?.arena
+            exit.arenaRetried = placement?.retried ?? false
+        }
+
+        // Hazard sealing can wall off the spawn room where the first pass found
+        // the way open and carved no route to protect. The arena placer keeps a
+        // body's way to its door, not to the rest of the cave, and a retried arena
+        // may lie over the exit. So the finished cave is checked again.
+        if layout != nil {
+            var keepOut = structureCells.reduce(exitKeepOut) { $0.union($1) }
+            if let rect = arena?.outerRect {
+                for y in (rect.minY - 1)...(rect.maxY + 1) {
+                    for x in (rect.minX - 1)...(rect.maxX + 1) { keepOut.insert((y - originY) * w + x - originX) }
+                }
+            }
+            let last = bodyConnector.openShaftExit(grid: &grid, spawn: finalSpawnCell2, keepOut: keepOut)
+            exit.last = last
+            switch last {
+            case .alreadyOpen(let route):
+                exit.route.formUnion(route)
+            case .carved(let cells, let route):
+                removeUnsupported(grid: &grid, width: w, height: h)
+                exit.cells.formUnion(cells)
+                exit.route.formUnion(route)
+            case .noRoute, .spawnBlocked:
+                break
+            }
         }
 
         // Containment is the last material pass: carving, support removal and
-        // the arena can all open the side or floor of a pool.
+        // the arena can all open the side or floor of a pool. It keeps the way out
+        // of the spawn shaft: lava beside the route becomes rock, not the route.
         var keepEmpty = protectedCells.union(layout?.maximalFootprint ?? [])
         keepEmpty.insert(finalSpawnCell2.1 * w + finalSpawnCell2.0)
         keepEmpty.insert(finalGoalCell2.1 * w + finalGoalCell2.0)
@@ -592,6 +646,8 @@ public struct CaveWorldGenerator: Sendable {
                 for x in rect.minX...rect.maxX { keepEmpty.insert((y - originY) * w + x - originX) }
             }
         }
+        inspectLavaInputs?(grid, keepEmpty)
+        keepEmpty.formUnion(exit.route)
         let placer = BossArenaPlacer(generator: self)
         containLava(grid: &grid, width: w, height: h, keepEmpty: keepEmpty) { before, after in
             placer.keepsRoutes(before: before, after: after, spawn: finalSpawnCell2, goal: finalGoalCell2,
@@ -641,7 +697,7 @@ public struct CaveWorldGenerator: Sendable {
             structures: structures,
             arena: arena
         )
-        return (world, prePassGrid, caverns.shafts)
+        return (world, prePassGrid, caverns.shafts, exit)
     }
 
     // MARK: - Generation
@@ -656,15 +712,36 @@ public struct CaveWorldGenerator: Sendable {
     ///   - capturePrePass: When true, captures the grid state after revalidation, just before the template pass.
     /// - Returns: The generated world and optionally the pre-pass grid.
     func generateInspected(stampSpawnTemplate: Bool, capturePrePass: Bool) -> (world: CaveWorld, prePass: [[Material]]?) {
-        let (world, prePassGrid, _) = generateFull(stampSpawnTemplate: stampSpawnTemplate, capturePrePass: capturePrePass)
-        return (world, prePassGrid)
+        let full = generateFull(stampSpawnTemplate: stampSpawnTemplate, capturePrePass: capturePrePass)
+        return (full.world, full.prePass)
+    }
+
+    /// Internal inspection entry point used by tests: the world and what the
+    /// shaft exit passes did.
+    func generateExitInspected() -> (world: CaveWorld, exit: ShaftExitReport) {
+        let full = generateFull(stampSpawnTemplate: true, capturePrePass: false)
+        return (full.world, full.exit)
+    }
+
+    /// Internal inspection entry point used by tests: the world, what the shaft
+    /// exit passes did, the grid just before lava containment, and the cells that
+    /// containment keeps empty besides the exit's route.
+    func generateLavaInspected() -> (world: CaveWorld, exit: ShaftExitReport, grid: [[Material]], keepEmpty: Set<Int>) {
+        var uncontained: [[Material]] = []
+        var keptEmpty = Set<Int>()
+        let full = generateFull(stampSpawnTemplate: true, capturePrePass: false, inspectLavaInputs: { grid, keepEmpty in
+            uncontained = grid
+            keptEmpty = keepEmpty
+        })
+        return (full.world, full.exit, uncontained, keptEmpty)
     }
 
     /// Internal inspection entry point that also returns placed shafts.
     /// Used by tests to verify shaft placement properties.
     /// Returns: (world, prePassGrid, shafts)
     public func generateWithShafts(stampSpawnTemplate: Bool, capturePrePass: Bool) -> (world: CaveWorld, prePass: [[Material]]?, shafts: [CaveShaft]) {
-        generateFull(stampSpawnTemplate: stampSpawnTemplate, capturePrePass: capturePrePass)
+        let full = generateFull(stampSpawnTemplate: stampSpawnTemplate, capturePrePass: capturePrePass)
+        return (full.world, full.prePass, full.shafts)
     }
 
     /// Internal inspection entry point used by tests: the world, the grid just

@@ -15,7 +15,7 @@ extension SandboxScenario {
             shapes: [
                 // Rock up to the arena's top row, clear of the playback panel above it.
                 SandboxShape(.solid, SandboxRect(x: 0, y: 0, width: 120, height: 57)),
-                SandboxShape(.empty, SandboxRect(x: 1, y: 10, width: 11, height: 12)),
+                SandboxShape(.empty, SandboxRect(x: 1, y: 10, width: 11, height: 19)),
             ],
             player: CellPosition(x: 3, y: 10),
             spells: ["firebolt"],

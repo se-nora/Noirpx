@@ -19,10 +19,10 @@ final class StreamedBandBoundaryTests: XCTestCase {
     /// The first completed tick by which the follow camera, at the default
     /// video size, has shown a band-3 and a band-4 pocket material, as
     /// measured.
-    private let bothBiomesShownTick = 271
+    private let bothBiomesShownTick = 270
     /// The first completed tick at which the same camera has shown each pocket
     /// material of the two bands that the scenario shows at all, as measured.
-    private let firstShownTicks: [Material: Int] = [.water: 1, .slime: 88, .ice: 271, .gold: 289]
+    private let firstShownTicks: [Material: Int] = [.water: 1, .slime: 88, .ice: 270, .gold: 289]
 
     /// The materials of `targets` that lie in the follow camera's view of
     /// `run` at the scenario's long edge and the default video size.

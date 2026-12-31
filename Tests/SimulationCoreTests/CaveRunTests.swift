@@ -456,7 +456,8 @@ final class CaveRunTests: XCTestCase {
     }
 
     func testNarrowMutation() throws {
-        // Narrow: cols 8-10 solid for rows carveBottom...pf
+        // Narrow: the shaft filled from the left until it is one column too narrow for
+        // the body, for rows carveBottom...pf
         let (world, prePass) = caveMatrixCache.world(for: DailyWorld.seed, width: 256, height: 128)
         guard let prePass = prePass else { XCTFail("prePass missing"); return }
         guard let layout = CaveSpawnTemplate.layout(width: 256, height: 128) else { XCTFail("Layout missing"); return }
@@ -464,7 +465,7 @@ final class CaveRunTests: XCTestCase {
 
         var mutatedCells = world.cells
         for gy in termination.carveBottomRow...layout.padFloorRow {
-            for gx in layout.shaftLeftCol...(layout.shaftLeftCol + 2) { // cols 8,9,10
+            for gx in layout.shaftLeftCol...(layout.shaftRightCol - FixtureCharacter.width + 1) {
                 let wx = layout.originX + gx
                 let wy = layout.originY + gy
                 mutatedCells[CellPosition(x: wx, y: wy)] = .solid
@@ -682,7 +683,7 @@ final class CaveRunTests: XCTestCase {
 
     /// CaveRun.init throws on invalid size (below minimum playable).
     func testHostContractGenerateThrowOnInvalidSize() throws {
-        // Below minimum width (layout requires width >= 30, height >= 56)
+        // Below minimum width (layout requires width >= 34, height >= 63)
         XCTAssertThrowsError(try CaveRun(seed: DailyWorld.seed, width: 20, height: 64)) { error in
             guard case SimulationError.worldGenerationFailed = error else {
                 XCTFail("Expected worldGenerationFailed, got \(error)")

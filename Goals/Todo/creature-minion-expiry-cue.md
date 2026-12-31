@@ -20,7 +20,7 @@ A minion dies of age with no warning, so a player cannot choose between fighting
 ## Scope
 - One look: during a living minion's last 60 ticks its drawn opacity falls steadily from full to 40 percent, so the background shows through it. It never blinks or flickers, so it needs no reduced-motion variant; the repo has no flicker or photosensitivity rule, and its reduced motion setting does not change creature drawing. A tint is ruled out because hit flash and frozen already use colour.
 - `RenderCreature` gains an optional remaining-lifetime value in ticks, set in `RenderFrameBuilder.makeRenderCreature` from the species' `lifetimeTicks` minus `Creature.phase`. It is absent for species without a lifetime. The window and floor are presentation constants. The fade is a function of this value, so it holds still when paused and is right after a restore.
-- Every path that draws creatures shows it: `CreaturePass`, and both body-box entry points of `FixturePixels` (from `Creature`, used by showcase captures, and from `RenderFrame`). Build on the drawing that `creature-figures` leaves.
+- Every path that draws creatures shows it. Metal, `FixturePixels` and the showcase captures all take their creature pictures from `CreatureFigureLayer`, so the fade belongs there.
 - Frozen or stunned minions keep ageing, so they fade too. Death frames draw as any death.
 - The existing `summoner-calls-minions` scenario already covers the window (first minion dies at tick 780 of 810); update its summary and test.
 - Non-goals: sound, a timer or HUD element, other species, any simulation, save or digest change.

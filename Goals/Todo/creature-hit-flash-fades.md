@@ -13,18 +13,15 @@ runner: claude
 
 ## Why
 
-A hit creature turns into a solid white box for the whole flash. Seen by reading
-the code at c33826542, not on screen: `applyHitFlash` in
-`Sources/GamePresentation/CreaturePass.swift` computes `min(255, 255 + …)`, which
-is white whatever the alpha, and writes it over the species' whole bounding box,
-transparent pixels included.
+A hit creature is a flat white figure for the whole flash: `isFlashing` in
+`Sources/GamePresentation/CreatureFigureRasterizer.swift` is on or off, whatever
+the remaining flash ticks. Only the figure's drawn pixels turn white. A long worm
+is a featureless white bar until the flash ends.
 
 ## Scope
 
-- `creature-figures` rewrites creature drawing and keeps a "white hit flash".
-  First check whether the fault survived it. If it did not, deliver only the
-  tests that pin the behaviour below.
-- Fix it in whatever then draws the creature flash, on the Metal and CPU paths.
+- Fade it in `CreatureFigureRasterizer`, which draws creatures for the Metal and
+  the CPU path.
 - Out of scope: the flash's duration and colour, the boss flash, simulation
   state, and the reduced-motion variant (`reduced-motion-takes-effect`).
 

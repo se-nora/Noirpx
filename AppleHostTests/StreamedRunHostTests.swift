@@ -984,16 +984,20 @@ final class StreamedRunHostTests: XCTestCase {
     func testSecondRunStartGetsFreshTracker() throws {
         let worker = SimulationWorker()
         _ = startResidencyRun(worker, start: .spawnPad)
+        // Precondition: the focus held still on each of the last 31 ticks, so
+        // the first run's camera has settled. How long the start keeps the
+        // focus moving depends on the world: she may fall from the spawn.
         var focuses: [CellPosition] = []
-        for tick in 1...60 {
+        func isSettled() -> Bool {
+            let last = focuses.suffix(32)
+            return last.count == 32 && last.allSatisfy { $0 == last.last }
+        }
+        for tick in 1...600 where !isSettled() {
             let bundle = step(worker, (0, false, false))
             XCTAssertEqual(bundle.tick, UInt64(tick))
             focuses.append(Self.focus(of: bundle))
         }
-        // Precondition: the focus held still on each of the last 31 ticks,
-        // so the first run's camera has settled.
-        let still = focuses.suffix(32)
-        XCTAssertTrue(still.allSatisfy { $0 == still.last }, "focus moved in the last 31 ticks: \(Array(still))")
+        XCTAssertTrue(isSettled(), "the focus never held still for 31 ticks: \(focuses.suffix(32))")
 
         let second = startResidencyRun(worker, start: .spawnPad)
         // Measures streaming, not survival: a death would stop the descent.

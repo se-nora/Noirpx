@@ -31,7 +31,7 @@ final class WandAssemblyHostTests: XCTestCase {
         let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()),
                                  engineStartMode: .skipped)
         return GameModel(settingsStorage: InMemorySettingsStorage(), audioEngine: engine,
-                         startsSimulationThread: false)
+                         startsSimulationThread: false, startingRunCache: hostTestStartingRunCache)
     }
 
     private func step(_ model: GameModel, _ steps: Int) {
@@ -279,7 +279,8 @@ final class WandAssemblyHostTests: XCTestCase {
         let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()),
                                  engineStartMode: .skipped)
         let model = GameModel(settingsStorage: InMemorySettingsStorage(), audioEngine: engine,
-                              startsSimulationThread: false, craftAnywhere: true)
+                              startsSimulationThread: false, craftAnywhere: true,
+                              startingRunCache: hostTestStartingRunCache)
         startRun(model)
         XCTAssertTrue(try run(model).activePerks.contains(.craftAnywhere))
         _ = takeCommands(model)

@@ -154,17 +154,20 @@ final class SimulationWorker {
     ///   consumes into one file per run; nil records nothing.
     /// - Parameter timingClock: Microseconds read around each tick and each
     ///   publish; must never decrease. Tests pass a scripted clock.
+    /// - Parameter startingRunCache: Serves the Cave Runs this worker starts;
+    ///   nil, as in the game, generates every run.
     init(
         phasedWorkerCount: Int = SimulationWorker.hostPhasedWorkerCount,
         replayRecorder: ReplayRecorder? = nil,
-        timingClock: @escaping @Sendable () -> UInt64 = SimulationWorker.uptimeMicroseconds
+        timingClock: @escaping @Sendable () -> UInt64 = SimulationWorker.uptimeMicroseconds,
+        startingRunCache: StartingRunCache? = nil
     ) {
         self.replayRecorder = replayRecorder
         self.timingClock = timingClock
         self.doubleBuffer = DoubleBuffer(initial: .empty)
         self.inputSlot = InputSlot()
         self.threadExitSemaphore = DispatchSemaphore(value: 0)
-        self.caveRunSession = CaveRunSession(phasedWorkerCount: phasedWorkerCount)
+        self.caveRunSession = CaveRunSession(phasedWorkerCount: phasedWorkerCount, startingRunCache: startingRunCache)
     }
 
     // MARK: - Public API (called from MainActor)
@@ -743,7 +746,7 @@ final class SimulationWorker {
             endSandbox()
             beginRunGeneration()
             // Sync session seed from restored run so restart/level flows match.
-            caveRunSession = CaveRunSession(seed: newRun.seed, modifiers: newRun.modifiers, phasedWorkerCount: caveRunSession.phasedWorkerCount)
+            caveRunSession = CaveRunSession(seed: newRun.seed, modifiers: newRun.modifiers, phasedWorkerCount: caveRunSession.phasedWorkerCount, startingRunCache: caveRunSession.startingRunCache)
             applyNewRun(&newRun, wandController: wc)
             restartReplayRecording()
             runSaveLedger = RunSaveLedger(identity: runIdentity)
@@ -1646,31 +1649,38 @@ final class SimulationWorker {
         var progressCallback: (@Sendable (SimulationProgress) -> Void)? = nil
         /// Worker count of the phased schedule of every run this session builds.
         let phasedWorkerCount: Int
-        init(seed: UInt64 = 42, modifiers: RunModifiers = .none, phasedWorkerCount: Int) {
+        /// Serves the runs this session builds; nil generates each one.
+        let startingRunCache: StartingRunCache?
+        init(seed: UInt64 = 42, modifiers: RunModifiers = .none, phasedWorkerCount: Int, startingRunCache: StartingRunCache?) {
             self.seed = seed
             self.modifiers = modifiers
             self.phasedWorkerCount = phasedWorkerCount
+            self.startingRunCache = startingRunCache
         }
         /// Throws `SimulationError.invalidWorkerCount` outside 1...64, failing the run start.
         func schedule() throws -> SimulationSchedule {
             try .phased(workers: phasedWorkerCount)
         }
+        private func build(seed: UInt64, level: Int, modifiers: RunModifiers) throws -> CaveRun {
+            let config = CaveBiomeRoster.config(forLevel: level, height: 512)
+            if let startingRunCache {
+                return try startingRunCache.run(seed: seed, width: 1024, height: 512, level: level, biomeConfig: config, modifiers: modifiers, schedule: schedule(), progressCallback: progressCallback)
+            }
+            return try CaveRun(seed: seed, width: 1024, height: 512, level: level, biomeConfig: config, modifiers: modifiers, progressCallback: progressCallback, schedule: schedule())
+        }
         func restart() throws -> CaveRun {
-            let config = CaveBiomeRoster.config(forLevel: 1, height: 512)
-            return try CaveRun(seed: seed, width: 1024, height: 512, level: 1, biomeConfig: config, modifiers: modifiers, progressCallback: progressCallback, schedule: schedule())
+            try build(seed: seed, level: 1, modifiers: modifiers)
         }
         mutating func newRun(seed: UInt64? = nil, modifiers: RunModifiers = .none) throws -> CaveRun {
             let effectiveSeed = seed ?? (self.seed &+ 0x9e3779b97f4a7c15)
-            let config = CaveBiomeRoster.config(forLevel: 1, height: 512)
-            let run = try CaveRun(seed: effectiveSeed, width: 1024, height: 512, level: 1, biomeConfig: config, modifiers: modifiers, progressCallback: progressCallback, schedule: schedule())
+            let run = try build(seed: effectiveSeed, level: 1, modifiers: modifiers)
             self.seed = effectiveSeed
             self.modifiers = modifiers
             return run
         }
         /// The boss level built from `seed`, with the character in its arena.
         mutating func bossArenaRun(seed: UInt64) throws -> CaveRun {
-            let config = CaveBiomeRoster.config(forLevel: CaveRun.bossLevel, height: 512)
-            var run = try CaveRun(seed: seed, width: 1024, height: 512, level: CaveRun.bossLevel, biomeConfig: config, progressCallback: progressCallback, schedule: schedule())
+            var run = try build(seed: seed, level: CaveRun.bossLevel, modifiers: .none)
             guard run.placeCharacterInBossArena() else { throw SimulationError.bossArenaPlacementFailed }
             self.seed = seed
             modifiers = .none

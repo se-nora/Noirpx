@@ -38,7 +38,7 @@ final class LevelBuildFailureTests: XCTestCase {
         let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()),
                                  engineStartMode: .skipped)
         return GameModel(settingsStorage: InMemorySettingsStorage(), audioEngine: engine,
-                         startsSimulationThread: false)
+                         startsSimulationThread: false, startingRunCache: hostTestStartingRunCache)
     }
 
     private func step(_ model: GameModel, _ steps: Int) {

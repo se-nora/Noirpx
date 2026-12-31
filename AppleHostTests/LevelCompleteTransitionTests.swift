@@ -30,11 +30,11 @@ final class LevelCompleteTransitionTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func makeModel() -> GameModel {
+    private func makeModel(startingRunCache: StartingRunCache? = hostTestStartingRunCache) -> GameModel {
         let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()),
                                  engineStartMode: .skipped)
         return GameModel(settingsStorage: InMemorySettingsStorage(), audioEngine: engine,
-                         startsSimulationThread: false)
+                         startsSimulationThread: false, startingRunCache: startingRunCache)
     }
 
     private func step(_ model: GameModel, _ steps: Int) {
@@ -905,9 +905,10 @@ final class LevelCompleteTransitionTests: XCTestCase {
     /// before the request, a restart mid-fall or a stale request leaves the run as
     /// one never dug in, and the job ends for good once the exit latches.
     func testExitShaftEndsWithItsRunGeneration() throws {
+        // No starting run cache: `assertSameRun` compares two runs of the same inputs.
         // The restart drains first, so the request names a replaced run.
-        let restartedFirst = makeModel()
-        let restartedOnly = makeModel()
+        let restartedFirst = makeModel(startingRunCache: nil)
+        let restartedOnly = makeModel(startingRunCache: nil)
         for model in [restartedFirst, restartedOnly] {
             startRun(model)
             _ = model.simulationWorker.enqueueRunStart(.restart(newSeed: false))
@@ -925,8 +926,8 @@ final class LevelCompleteTransitionTests: XCTestCase {
         try assertSameRun(restartedFirst, as: restartedOnly, "restart before the request")
 
         // A restart once the character has started to fall ends the job.
-        let restartedMidFall = makeModel()
-        let restartedLater = makeModel()
+        let restartedMidFall = makeModel(startingRunCache: nil)
+        let restartedLater = makeModel(startingRunCache: nil)
         for model in [restartedMidFall, restartedLater] {
             startRun(model)
         }
@@ -944,8 +945,8 @@ final class LevelCompleteTransitionTests: XCTestCase {
         try assertSameRun(restartedMidFall, as: restartedLater, "restart mid-fall")
 
         // A request for an earlier generation starts nothing.
-        let stale = makeModel()
-        let unasked = makeModel()
+        let stale = makeModel(startingRunCache: nil)
+        let unasked = makeModel(startingRunCache: nil)
         for model in [stale, unasked] {
             startRun(model)
         }
@@ -958,7 +959,7 @@ final class LevelCompleteTransitionTests: XCTestCase {
         try assertSameRun(stale, as: unasked, "stale request")
 
         // Arrival ends the job, and level 2 stays untouched.
-        let arrived = makeModel()
+        let arrived = makeModel(startingRunCache: nil)
         startRun(arrived)
         XCTAssertTrue(arrived.digToExit())
         try assertReachesSanctuary(arrived, "seed \(Self.seed) arrival")

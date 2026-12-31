@@ -3,6 +3,12 @@
 /// Simulation backs it with per-chunk `UInt64` stamp arrays; tests back it with
 /// a recording buffer. Both expose the same interface.
 public struct MovedTracker {
+    /// Reference-type buffer shared between MovedTracker closures and computed
+    /// properties so `isEmpty`/`first` reflect insertions made through the tracker.
+    private final class PositionBuffer {
+        var positions: [CellPosition] = []
+    }
+
     public static var empty: MovedTracker {
         MovedTracker(containsCheck: { _ in false }, insertCell: { _ in })
     }
@@ -63,10 +69,4 @@ public struct MovedTracker {
             insert(pos)
         }
     }
-}
-
-/// Reference-type buffer shared between MovedTracker closures and computed
-/// properties so `isEmpty`/`first` reflect insertions made through the tracker.
-private final class PositionBuffer {
-    var positions: [CellPosition] = []
 }

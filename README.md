@@ -339,6 +339,16 @@ does not take the focus and the host has no Dock icon. Set
 `TEST_RUNNER_NOIRPX_TEST_WATCH=0` to turn the drawing off. To watch one test class,
 run `sh scripts/watch-tests.sh AppleHostTests/<Class>`.
 
+Generating a cave run is most of what a host test costs, so host tests can share
+starting runs. `hostTestStartingRunCache`
+(`AppleHostTests/StartingRunCacheHostTests.swift`) holds the last ten for the
+test process. A test opts in by passing it as `startingRunCache:` to `GameModel`
+or `SimulationWorker` and gets its own copy, equal to a generated run. A test
+must pass nil, with a one-line reason, when it builds the same inputs twice to
+compare the two runs (both would be copies of one generation) or when it watches
+a build in flight on a running simulation thread (a stored run is there at once).
+The game and the package tests use no cache.
+
 `scripts/checks.sh <worktree> --full` is the merge gate and runs every
 automated test: the warning gate, the test inventory, the unit tests with the
 slow tier and the env-gated tests (`NOIRPX_SLOW_TESTS` and `NOIRPX_BENCHMARK`
@@ -503,10 +513,9 @@ build holds most of the memory. It reads `hw.memsize`,
 per probe with total memory, free memory, swap used and swap total, and the
 amount needed. Swap is information only. Free memory is the availability
 percentage (`kern.memorystatus_level`) applied to total memory, and the gate
-passes once it reaches 3072 MB: the measured peak of the hosted tests, 1934 MB,
-plus a 1138 MB margin, from one run of 1030 tests
-(`Goals/Merged/checks-hosted-host-low-swap-kill/0.424.1.hosted-host-memory-profile.md`,
-`## Result`; the spread between runs is not measured). While memory is short it
+passes once it reaches 2190 MB: the measured peak of the hosted tests, 1052 MB,
+plus a 1138 MB margin. The peak is the higher of two runs of 1154 tests, 953 and
+1052 MB (goal `starting-run-cache-hosted`, `## Result`). While memory is short it
 probes again about every 10 s, up to 600 s, holding the heavy slot meanwhile.
 
 The gate exits:

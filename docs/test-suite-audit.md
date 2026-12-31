@@ -279,7 +279,7 @@ lanes running at once ("lanes running: lane hosted, lane runner-self-test, lane 
 11:32:35 and 11:32:36, the hosted tests ended at 11:50:06 and the TSan tests at 11:59:35.
 
 The TSan tests run behind the hosted tests, not beside them, because the peak memory of the TSan test process was never
-measured. The memory headroom gate still asks for 3072 MB.
+measured. The memory headroom gate asks for 2190 MB, from the hosted tests' peak alone.
 
 Known gap: the case that sends SIGTERM to the whole process group, moved to the `--scripts` lanes under load, left three
 fake processes alive. That breaks "no process survives a signal". In the self-test the case runs only on `--full`'s

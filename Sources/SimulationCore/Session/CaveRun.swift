@@ -320,6 +320,9 @@ public struct CaveRun {
     ///   the world-stamping tick on. Defaults to `.singleWorker`.
     /// - Throws: `SimulationError.bossArenaPlacementFailed` when the level needs a
     ///   boss arena (`requiresBossArena`) and its world has no place for one.
+    ///
+    /// `StartingRunCache.Inputs` holds every parameter that affects the new
+    /// run: a parameter added here is added there too.
     public init(seed: UInt64, width: Int = 1024, height: Int = 512, level: Int = 1, biomeConfig: CaveBiomeConfig? = nil, modifiers: RunModifiers = .none, progressCallback: (@Sendable (SimulationProgress) -> Void)? = nil, schedule: SimulationSchedule = .singleWorker) throws {
         try self.init(seed: seed, width: width, height: height, level: level, biomeConfig: biomeConfig,
                       modifiers: modifiers, progressCallback: progressCallback, schedule: schedule,
@@ -445,6 +448,16 @@ public struct CaveRun {
         )
         self.wands = [wandA, wandB]
         creaturePathing = CreaturePathing(region: worldCells)
+    }
+
+    /// A copy that another thread may use while this run stays where it is; a
+    /// plain copy shares the simulation's chunks and snapshot cache. Every other
+    /// property is a value or a `Sendable` reference: one that is neither must
+    /// be detached here too. Call between ticks.
+    func detachedCopy() -> CaveRun {
+        var copy = self
+        copy.simulation.detachStorage()
+        return copy
     }
 
     /// The active wand (index 0). Used by GameModel/HUD.

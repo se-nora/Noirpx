@@ -36,7 +36,8 @@ final class RunSavePermadeathHostTests: XCTestCase {
     @MainActor
     private func makePumpedModel() -> GameModel {
         installTemporaryStore()
-        return GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+        return GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false,
+                         startingRunCache: hostTestStartingRunCache)
     }
 
     /// One worker tick and one frame at a time until the loading screen is dismissed.
@@ -216,7 +217,8 @@ final class RunSavePermadeathHostTests: XCTestCase {
         save(first, slot: 2, quit: true)
 
         // A second launch on the same store: nothing carries over but the files.
-        let second = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+        let second = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false,
+                               startingRunCache: hostTestStartingRunCache)
         try load(second, slot: 1)
         try killCaveRun(second)
         XCTAssertFalse(slotExists(1))

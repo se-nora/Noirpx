@@ -85,22 +85,22 @@ has out 'free 8192 MB (50%)'
 echo "ok: $case_name"
 
 case_name=at-threshold
-figures 4294967296 75 2047 2048 > "$work/first"
+figures 3061841920 75 2047 2048 > "$work/first"
 gate 0 --probe-timeout 60 --bound 60
 [ "$(calls)" -eq 1 ] || fail "$case_name: $(calls) calls, expected 1"
-has out 'total 4096 MB, free 3072 MB (75%), swap used 2047 MB of 2048 MB, needed 3072 MB'
+has out 'total 2920 MB, free 2190 MB (75%), swap used 2047 MB of 2048 MB, needed 2190 MB'
 ! grep -qF 'waiting' "$work/out" || fail "$case_name: it waited"
 echo "ok: $case_name"
 
 case_name=low-throughout
-figures 4294967296 74 0 0 > "$work/first"
+figures 3061841920 74 0 0 > "$work/first"
 cp "$work/first" "$work/later"
 started="$(date +%s)"
 gate 75 --probe-timeout 60 --bound 2 --interval 1
 took=$(( $(date +%s) - started ))
 [ "$took" -ge 2 ] || fail "$case_name: refused after ${took}s, expected the 2 s bound"
 [ "$(calls)" -ge 1 ] || fail "$case_name: the probe never ran"
-[ "$(cat "$work/err")" = "error: not enough free memory to start the hosted tests: free 3031 MB, need 3072 MB" ] ||
+[ "$(cat "$work/err")" = "error: not enough free memory to start the hosted tests: free 2160 MB, need 2190 MB" ] ||
     fail "$case_name: wrong refusal"
 echo "ok: $case_name"
 

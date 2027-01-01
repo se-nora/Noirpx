@@ -58,6 +58,9 @@ enum UICatalog {
             throw CatalogError("no HUD canvas for a 667x375 phone")
         }
 
+        // The run every screen starts from, generated once per call.
+        let startingRun = try CaveRun(seed: HUDRender.RunScene().seed, width: 256, height: 128)
+
         /// A screen without a run (title, seed entry, title settings).
         func menu(_ name: String, _ configure: (inout MenuScene) -> Void) -> Entry {
             var scene = MenuScene()
@@ -74,9 +77,15 @@ enum UICatalog {
             scene.minimumTouchTarget = minimumTouchTarget
             scene.saveSlotStatuses = slots
             try configure(&scene)
-            return Entry(name: name,
-                         content: .hud(try HUDRender.buildState(scene, canvas: screenCanvas ?? canvas)),
-                         canvas: screenCanvas)
+            let state: DisplayListState
+            if scene.seed == startingRun.seed && scene.tick == 0 {
+                var run = startingRun
+                for effect in scene.playerStatuses { run.applyPlayerStatus(effect) }
+                state = try HUDRender.buildState(from: run, scene: scene, canvas: screenCanvas ?? canvas)
+            } else {
+                state = try HUDRender.buildState(scene, canvas: screenCanvas ?? canvas)
+            }
+            return Entry(name: name, content: .hud(state), canvas: screenCanvas)
         }
         func spell(_ id: String) throws -> Spell {
             guard let blueprint = RecipeRegistry.blueprintById[id] else {
@@ -128,7 +137,9 @@ enum UICatalog {
         func wandAssemblyScene(_ scene: inout HUDRender.RunScene) throws {
             scene.inSanctuary = true
             // The Now column lists the wand the scene's run starts with.
-            let wand = try CaveRun(seed: scene.seed, width: 256, height: 128).wands[0]
+            let wand = try scene.seed == startingRun.seed
+                ? startingRun.wands[0]
+                : CaveRun(seed: scene.seed, width: 256, height: 128).wands[0]
             scene.wandAssembly = WandAssemblyDisplay(carried: CaveRun.headlessWandPartGrant, selection: [:],
                                                      currentWand: wand, baseSeed: scene.seed,
                                                      fasterManaRegen: false)

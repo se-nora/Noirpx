@@ -361,9 +361,11 @@ midnight still belongs to the day whose seed it plays.
   on `.paused` without passing through `.playing`; a failed load behaves as it
   does without the event, and no later run inherits it. Every other screen stays
   as it is, open panels stay open under the pause menu, and becoming active again
-  does not resume. The worker reads its paused flag after draining commands, so a
-  new run whose start is pending or under way when the pause arrives holds at its
-  first tick. `resetClock()` itself never pauses (the headless host calls it).
+  does not resume. The worker reads its paused flag after draining commands and
+  again before each run step, and abandons a tick whose drain started a run when
+  it is paused, so a new run whose start is pending or under way when the pause
+  arrives holds at its first tick. `resetClock()` itself never pauses (the
+  headless host calls it).
 - **Paint press latch:** `ShimInputAdapter.tick` reports `paintPressed` once and
   clears it, so `GameModel.update(at:)` writes it to the worker a single time.
   `InputSlot` keeps an unconsumed press and its cell
@@ -587,7 +589,7 @@ decides whether the worker is unpaused.
   (`0...worldWidth - 1`, `0...worldHeight - 1`), as in the headless render.
 - **Leave window.** `GameModel` enqueues `.endSandbox` when it leaves for the
   title (button, `Esc`) and pauses the worker. A pump that drained its commands
-  before `.endSandbox` arrived and reads its paused flag before the pause does
+  before `.endSandbox` arrived and read its paused flag before the pause was set
   may take one more sandbox tick; the next pump drains `.endSandbox`
   and writes `.empty`. The `.playing` branch of `update(at:)` ignores any
   bundle whose `sandbox` is non-nil (no publish, discovery, session best,
@@ -1225,7 +1227,9 @@ reset and skips a step that throws or finds the run dead, while a throwing or
 dead step still consumes and records its input. The recorder rejects a line
 whose `N` is not the previous one plus one and then stops writing. A run
 started by a command drained inside a tick is recorded from that tick: the
-input of the tick that installed the run is line 1 of the new file.
+input of the tick that installed the run is line 1 of the new file. A tick
+abandoned because the worker was paused by then records nothing, so line 1 is
+then the run's first tick after Resume.
 
 **Files and runs.** A file holds the input of one installed level world and its
 header describes that world. The worker closes the current file and opens one

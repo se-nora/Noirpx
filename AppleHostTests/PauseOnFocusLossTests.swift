@@ -199,6 +199,56 @@ final class PauseOnFocusLossTests: XCTestCase {
         }
     }
 
+    func testFocusLostWhileABatchBuildsANewRunHoldsItAtItsFirstTick() throws {
+        for kind in RunKind.allCases {
+            let model = makeModel()
+            try startPlaying(model, kind)
+            let worker = model.simulationWorker
+            worker.pump(steps: 0)
+
+            var publishes = 0
+            let publish = worker.onBundlePublished
+            worker.onBundlePublished = { bundle in
+                publish?(bundle)
+                publishes += 1
+                MainActor.assumeIsolated {
+                    // The first tick's publish, then the new run's baseline.
+                    if publishes == 1 { model.newRun(seed: DailyWorld.seed) }
+                    if publishes == 2 { model.resignActive() }
+                }
+            }
+            worker.pump(steps: 3)
+            worker.onBundlePublished = publish
+
+            let played = worker.caveRunForTesting?.playTimeTicks ?? worker.streamedRunForTesting?.currentTick
+            XCTAssertEqual(played, 0, "\(kind)")
+            try assertPausedAndStill(model, "\(kind)")
+            try assertResumeContinues(model, "\(kind)")
+        }
+    }
+
+    func testFocusLostDuringABatchEndsItAfterTheRunningTick() throws {
+        for kind in RunKind.allCases {
+            let model = makeModel()
+            try startPlaying(model, kind)
+            let worker = model.simulationWorker
+            worker.pump(steps: 0)
+            let before = try XCTUnwrap(tick(of: worker), "\(kind)")
+
+            let publish = worker.onBundlePublished
+            worker.onBundlePublished = { bundle in
+                publish?(bundle)
+                MainActor.assumeIsolated { model.resignActive() }
+            }
+            worker.pump(steps: 3)
+            worker.onBundlePublished = publish
+
+            XCTAssertEqual(tick(of: worker), before + 1, "\(kind)")
+            try assertPausedAndStill(model, "\(kind)")
+            try assertResumeContinues(model, "\(kind)")
+        }
+    }
+
     func testFocusLostWhileALoadIsPendingEndsOnThePauseMenu() throws {
         for kind in RunKind.allCases {
             let savedTick = try writeSave(kind)

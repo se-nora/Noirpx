@@ -1,7 +1,7 @@
 ---
 id: pause-on-focus-loss
 title: Pause a live run when the player switches away
-status: todo
+status: inprogress
 priority: 20
 complexity: 3
 epic: interface

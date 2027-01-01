@@ -81,7 +81,8 @@ radius around the player is enough. Serves PLAN.md pillar 3 (Hostile caves).
   comes back.
 - The promise holds for a player who stands still. Creatures farther away may
   walk up to her, and she may walk to them. Creatures killed before the save
-  still return on a load.
-- New runs, the save format and the creature digests are unchanged.
+  stay dead, which is `streamed-killed-record-save`, delivered with this goal.
+- New runs and the creature digests are unchanged. This rule needs no save
+  format change; the kill record does.
 - No showcase scenario was added: scenarios build only fresh runs, and none of
   them saves and loads one.

@@ -633,7 +633,7 @@ chunks (`creaturePopulation`, published as `creatures`), the run's gold
 else: no perks, flask, statuses or level exit, and nothing to spend the gold
 on. It saves to the same three slots as a Cave Run
 ([save format](save-format.md), "Streamed run (NRSW)"), without its
-creatures. Cave Run stays the default; the streamed run is opt-in through the
+living creatures. Cave Run stays the default; the streamed run is opt-in through the
 entry key below.
 
 ```swift
@@ -884,14 +884,15 @@ the title, and never saved. Layout and drawing are in
   then stay streamed and start at full health; loading a Cave Run slot starts
   a Cave Run whatever mode was running. A save holds all live debris, held
   debris in stored chunks included, and the queued body splash. It does not
-  hold the creatures, the explored map, or projectiles and explosions in flight: a loaded run rebuilds
-  its creatures from the plan, so killed creatures return and damaged ones are
-  whole again. The load leaves out the spawns within 50 empty cells of the
-  player ("Restore" below), so a player who stands still is not hurt by a
-  creature that appears beside her; creatures farther away may walk up to her.
-  Split children and called minions are not in the plan: they
-  vanish on load, and a parent that split before the save can return. The gold those deaths dropped
-  is saved, so a creature that returns can be killed for gold again.
+  hold the explored map, or projectiles and explosions in flight.
+- A save holds which planned creatures were killed, not the living ones. In a
+  loaded run a killed creature stays dead and does not pay its gold again; a
+  living one returns at its planned place with full health. The load leaves
+  out the spawns within 50 empty cells of the player ("Restore" below), so a
+  player who stands still is not hurt by a creature that appears beside her;
+  creatures farther away may walk up to her. Split children and called minions
+  are not in the plan: they vanish on load. The gold that split children had not
+  yet dropped is lost with them, because the killed parent stays dead.
 - Save & Quit of a dead run is refused with "Save failed: Run has ended" and
   leaves the slot unchanged, so a dead run never resumes.
 - A save made while brush strokes or commands wait for the next tick that the
@@ -1164,9 +1165,8 @@ kill returns the next time its chunk is populated. Split children and called
 minions have no identity: they are never recorded, and one that is evicted or
 left behind by a save never returns. A split parent's kill is recorded like any
 other, and parents and children each drop their gold when they die. Saves hold
-that gold (the total and the uncollected pickups) but neither the children, the
-minions nor the kill record, so after a load the children and minions are gone
-and the parent can return and pay again. Ids grow by `&+= 1`.
+that gold (the total and the uncollected pickups) and the killed record, oldest
+kill first, but neither the children nor the minions. Ids grow by `&+= 1`.
 
 **Terrain reads.** The creature step reads and writes the world through
 `StreamedCreatureCells`: a cell of a non-resident chunk reads as
@@ -1190,9 +1190,13 @@ a planned creature appears 4 or more chunks (256 cells) from the focus chunk,
 often inside the 427-cell view, and a creature carried out of the region
 vanishes the same way.
 
-**Restore.** `StreamedRun(restoring:)` starts with an empty population; the
-first step populates every eligible chunk from the plan, so kills made before
-the save return ([save format](save-format.md)). That first population pass
+**Restore.** `StreamedRun(restoring:)` starts with no creature and with the
+saved killed record in its saved order ([save format](save-format.md)). The
+first step populates every eligible chunk from the plan under the rules above,
+so a spawn killed before the save stays absent, on that step and whenever its
+chunk is populated again, and a full record forgets the same kill next as the
+uninterrupted run would. A creature alive at the save returns from the plan at
+full health. That first population pass also
 skips a spawn whose planned body has `creatureSafeDistance` = 50 or fewer
 empty cells to the player's body (`StartExclusion.gap`), so that no creature
 appears beside her. A skipped spawn is not a kill: its chunk counts as
@@ -1203,6 +1207,13 @@ passes populate chunks at the region's edge. The promise is for a player who
 stands still. Creatures outside the radius may walk into it, and she may walk
 to them. A fresh run never skips: its plan already keeps the distance from
 every start.
+
+Accepted limits of a load: a killed split parent stays dead, so its children
+still alive at the save are gone with the gold they would have dropped; after
+512 later kills the oldest kill is forgotten and its creature can return, as in
+a run that was never saved; and an entry names a chunk and a plan index, not a
+creature, so a change of the spawn plan that keeps the terrain version can make
+an old entry suppress a different creature.
 
 **Determinism.** Population order is (chunk y, chunk x, plan index), creatures
 step in id order, ids are monotonic and the step draws no random numbers; the

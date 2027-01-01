@@ -150,8 +150,9 @@ which streamed runs do not track; a sanctuary room at each of the seven band
 boundaries restores full health once, with no shop or perks); gold cells within
 reach and the drops of killed creatures are collected, with nowhere to spend
 them; Save &
-Quit saves the run, its health and its gold to a slot, without its creatures
-or explored map, and refuses once the character is dead), choose **Streamed Run**
+Quit saves the run, its health and its gold to a slot, without its living
+creatures or explored map (killed creatures stay dead), and refuses once the
+character is dead), choose **Streamed Run**
 on the title screen; it starts on the spawn pad. The HUD shows the biome name
 (`Sanctuary` inside a room) above `Depth <n>`, the
 cells below the world's top, and `Gold <n>`, and **M** (MAP on touch) opens a map of the

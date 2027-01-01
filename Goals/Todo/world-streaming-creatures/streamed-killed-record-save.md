@@ -10,6 +10,7 @@ blocked-by: []
 areas: [persistence-core, streaming, entities]
 group: world-streaming-creatures
 runner: claude
+delivered-with: streamed-load-spawn-clearance
 refinement-costs: 4.68
 refinement-costs-architect: 1.87
 refinement-costs-manager: 2.31
@@ -66,3 +67,24 @@ caves).
   creatures return after a load or names the old format version is updated.
 - `## Result` says that no showcase scenario was added because scenarios do not
   exercise save and restore, and that existing streamed saves stop loading.
+
+## Result
+
+- A creature killed in the streamed world stays dead after Save & Quit and
+  Continue, also when its chunk is left and entered again, so reloading no
+  longer lets it pay its gold twice. A creature that was alive returns at its
+  planned place with full health.
+- Existing streamed saves stop loading. The save format goes from version 11 to
+  12; an older save is reported as from another game version, its files stay and
+  the slot is not marked damaged. Cave Run saves are not affected.
+- The save stores the kills oldest first, at most 512 of them, and refuses a
+  record that is too long, names a place outside the world or lists a spawn
+  twice.
+- A spawn left out because it was too close to the player at the load
+  (`streamed-load-spawn-clearance`) is not counted as killed.
+- Accepted limits: a killed creature that split stays dead after a load, so its
+  children that were still alive, and their gold, are gone; after 512 later
+  kills the oldest killed creature can return; a later change of the spawn plan
+  can make an old entry keep a different creature away.
+- The rules version, replay goldens and scenario fingerprints are unchanged.
+- No showcase scenario was added: scenarios do not exercise save and restore.

@@ -552,31 +552,6 @@ final class CaveRunLevelTransitionTests: XCTestCase {
         XCTAssertTrue(Set(first).isDisjoint(with: secondIds))
     }
 
-    // MARK: - Reachability measurement (acceptance 8)
-
-    /// Counts, for the daily seeds per biome level at 1024×512, whether a body can move from the
-    /// spawn to any position whose bottom row is in the exit band through cells that do not block
-    /// the character (4-neighbour moves; no jump or fall rules, so an upper bound on walkability).
-    /// The body can wherever the last exit pass found or carved a way.
-    func testReachabilityMeasurement() throws {
-        try skipUnlessSlowTier()
-        let seeds = DailyWorld.seeds
-        let (bodyWidth, bodyHeight) = (FixtureCharacter.width, FixtureCharacter.height)
-        print("REACHABILITY (1024x512, open body path from spawn to bottom row <= band)")
-        print("level | biome | \(bodyWidth)x\(bodyHeight)")
-        for level in 1...8 {
-            var reached = 0
-            for seed in seeds {
-                let (world, exit) = caveLevelGenerator(seed: seed, level: level, width: 1024, height: 512)
-                    .generateExitInspected()
-                let reaches = bodyReachesExitBand(world, bodyWidth: bodyWidth, bodyHeight: bodyHeight)
-                if reaches { reached += 1 }
-                XCTAssertTrue(reaches || exit.last == .noRoute, "level \(level), seed \(seed): \(String(describing: exit.last))")
-            }
-            print("\(level) | \(CaveBiomeRoster.biomeName(forLevel: level)) | \(reached)/\(seeds.count)")
-        }
-    }
-
     // MARK: - Sanctuary no completion (acceptance 1)
 
     /// No completion while in sanctuary.

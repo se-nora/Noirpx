@@ -1,7 +1,7 @@
 ---
 id: material-liquid-roster
 title: Density, viscosity, buoyancy, and a broad liquid set
-status: todo
+status: inprogress
 priority: 49
 complexity: 9
 runner: claude

@@ -179,13 +179,16 @@ final class CreatureFactionCombatTests: XCTestCase {
 
     func testStreamedBroodCreatureAndCavernCreatureFight() throws {
         var population = StreamedCreatures()
-        var (world, member) = try streamedWorld(&population, territorial: false, rings: { _ in [0...4] })
+        // Centers at most one cell apart, so that the bodies touch: a splitwing walks
+        // like a ground creature, and a ledge between the two would keep them apart.
+        let touching = 0...1
+        var (world, member) = try streamedWorld(&population, territorial: false, rings: { _ in [touching] })
         let identity = population.identity(of: member.id)
         let splitwing = population.testAdd(kind: .splitwing,
                                            position: CellPosition(x: member.position.x, y: member.position.y + 40),
                                            character: farCharacter)
         XCTAssertNotEqual(splitwing, 0)
-        let place = try XCTUnwrap(openBox(for: .splitwing, around: member.center, distances: 0...4, in: &world))
+        let place = try XCTUnwrap(openBox(for: .splitwing, around: member.center, distances: touching, in: &world))
         population.testMove(id: splitwing, to: place)
 
         var bitten = false
@@ -785,6 +788,7 @@ final class CreatureFactionCombatTests: XCTestCase {
                                         distances: (detection + 3)...(detection + 3), in: &world))
         population.testMove(id: splitwing, to: far)
         _ = try streamedStep(&world, &population, character: farCharacter)
+        XCTAssertEqual(population.creatures.first { $0.id == splitwing }?.alive, true, "the splitwing is still there")
         XCTAssertNil(try current().lockedTargetId, "a brood creature beyond detection is not engaged")
 
         let near = try XCTUnwrap(openBox(for: .splitwing, around: try current().center,
@@ -889,8 +893,10 @@ final class CreatureFactionCombatTests: XCTestCase {
     /// The first populated world, over focuses spread across bands 1 and 2 and
     /// away from the spawn room, that lists a biting creature (a territory
     /// member when `territorial`) with room for a splitwing in every ring of
-    /// distances `rings` gives for its detection radius. Where creatures nest
-    /// differs per world seed.
+    /// distances `rings` gives for its detection radius. The creature is hostile
+    /// to splitwings, no other such enemy is near it, and everything within its
+    /// lose-interest radius is simulated: a creature outside the simulated region
+    /// is removed. Where creatures nest differs per world seed.
     private func streamedWorld(_ population: inout StreamedCreatures, territorial: Bool,
                                rings: (Int) -> [ClosedRange<Int>]) throws -> (StreamedWorld, Creature) {
         let size = SimulationGrid.chunkSize
@@ -902,7 +908,10 @@ final class CreatureFactionCombatTests: XCTestCase {
                 _ = candidate.advance(world: &world, character: farCharacter, stepCreatures: false)
                 for member in candidate.creatures
                 where member.alive && isMeleeBiter(member.kind)
-                    && (!territorial || candidate.territory(of: member.id) != nil) {
+                    && CreatureRelations.shipped.relation(member.kind, .splitwing) == .hostile
+                    && (!territorial || candidate.territory(of: member.id) != nil)
+                    && isSimulated(around: member, in: world)
+                    && !hasEnemyNear(member, in: candidate.creatures) {
                     let hasRoom = rings(species(for: member.kind).detectionRadius).allSatisfy {
                         openBox(for: .splitwing, around: member.center, distances: $0, in: &world) != nil
                     }
@@ -914,6 +923,27 @@ final class CreatureFactionCombatTests: XCTestCase {
             }
         }
         throw NoBiterWithRoom()
+    }
+
+    /// Whether the simulated region holds every cell within the lose-interest
+    /// radius of `creature`.
+    private func isSimulated(around creature: Creature, in world: StreamedWorld) -> Bool {
+        let radius = species(for: creature.kind).loseInterestRadius
+        return [-radius, radius].allSatisfy { dy in
+            [-radius, radius].allSatisfy { dx in
+                let corner = CellPosition(x: creature.center.x + dx, y: creature.center.y + dy)
+                return world.simulatedRegion?.contains(ChunkPosition(cell: corner)) == true
+            }
+        }
+    }
+
+    /// Whether `creatures` holds an enemy `creature` could lock on or keep a lock on.
+    private func hasEnemyNear(_ creature: Creature, in creatures: [Creature]) -> Bool {
+        let radius = species(for: creature.kind).loseInterestRadius
+        return creatures.contains {
+            $0.alive && CreatureRelations.shipped.relation(creature.kind, $0.kind) == .hostile
+                && max(abs($0.center.x - creature.center.x), abs($0.center.y - creature.center.y)) <= radius
+        }
     }
 
     private func streamedStep(_ world: inout StreamedWorld, _ population: inout StreamedCreatures,

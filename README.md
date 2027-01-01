@@ -586,8 +586,10 @@ git command. It is kept because the merge report passes it (that report checks
 out and builds each commit itself). `--worktree <dir>` (default: the current
 directory) only names the checkout whose `Noirpx.xcodeproj` supplies the `--hud`
 version. `--fps` is accepted and ignored. `--info` prints `WIDTH=`, `HEIGHT=`
-and `BYTES_PER_FRAME=` and exits. An unknown option, including `--out`, or a
-missing value prints usage and exits 1.
+and `BYTES_PER_FRAME=` and exits. `--seed` takes a `UInt64`, `--ticks`,
+`--width` and `--height` an integer above 0, and `--world-type` only `cave`. An
+unknown option, including `--out`, a missing value or a bad value prints the
+error and usage and exits 1.
 
 ```sh
 swift build -c release --product CaptureComparison

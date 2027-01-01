@@ -72,17 +72,14 @@ radius around the player is enough. Serves PLAN.md pillar 3 (Hostile caves).
 
 ## Result
 
-- A loaded streamed run no longer puts a creature beside the player. The first
-  step after a load rebuilds only the planned creatures whose body is more than
-  50 empty cells from hers. Until now a player who saved beside a spawn could be
-  bitten in the first second after Continue, without moving.
-- A creature left out is not dead and its gold is not lost: it returns when the
-  player has gone far enough for its chunk to leave the simulated region and
-  comes back.
-- The promise holds for a player who stands still. Creatures farther away may
-  walk up to her, and she may walk to them. Creatures killed before the save
-  stay dead, which is `streamed-killed-record-save`, delivered with this goal.
-- New runs and the creature digests are unchanged. This rule needs no save
-  format change; the kill record does.
-- No showcase scenario was added: scenarios build only fresh runs, and none of
-  them saves and loads one.
+- A loaded streamed run does not put a creature beside the player. The first step after a load rebuilds only planned creatures whose body is more than 50 empty cells from the player's. Without this rule, a player who saves beside a spawn can be bitten in the first second after Continue without moving.
+- **Existing streamed saves stop loading** (save format 11 to 12). The change comes from the killed record delivered with this goal (`streamed-killed-record-save`); the clearance rule itself needs no format change.
+- A creature left out is not dead and its gold is not lost. It returns when its chunk leaves the simulated region and comes back.
+- A player who stands still takes no creature damage in the first 60 ticks after a load. This is tested beside one melee creature. Creatures farther away may walk up to the player, and the player may walk to them.
+- New runs, creature digests and scenario fingerprints are unchanged.
+- No showcase scenario is added: scenarios build only fresh runs, and none saves and loads one.
+- Unverified:
+  - The cleared area is not observed on screen; the evidence is tests.
+  - The 60-tick result is not tested for other creature kinds. A chargeshade starting 51 cells away could in theory reach the player in that time, which is judged unrealistic.
+  - That one pass is enough at the world's edge is argued from the code, not tested.
+  - Nothing was run on a physical iPhone.

@@ -1,7 +1,7 @@
 ---
 id: heat-goes-into-neighbours
 title: Give a cell's heat to the materials it touches before the surroundings
-status: todo
+status: inprogress
 priority: 30
 complexity: 7
 epic: materials

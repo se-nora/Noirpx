@@ -13,7 +13,7 @@ is included here — this is analysis only.
 - `Sources/SimulationCore/World/CaveWorldGenerator.swift` — noise carving, biome bands, pools,
   pockets, connectivity tunnels, material placement
 - `Sources/SimulationCore/World/CaveSpawnTemplate.swift` — spawn pad and shaft layout geometry
-- `Sources/SimulationCore/Session/CaveRun.swift` — default world 256×128, character 5×9 cells
+- `Sources/SimulationCore/Session/CaveRun.swift` — default world 256×128, character 7×16 cells
 - Default biome config (`CaveBiomeConfig.defaultForHeight`) for height 128
 
 ## Current parameters
@@ -30,7 +30,7 @@ is included here — this is analysis only.
 
 **Spawn template** (`CaveSpawnTemplate.layout`):
 - Fits `width >= 34 && height >= 63`; `padFloorRow = h - 30`
-- Body: cols 19–25, rows `padFloorRow+1…padFloorRow+16` (7×16 = planned body)
+- Body: cols 19–25, rows `padFloorRow+1…padFloorRow+16` (7×16, her body)
 - Headroom: 6 cells above body; 2-row ceiling above headroom
 - Room interior: cols 8–28 (21 wide) × rows `padFloorRow+1…padFloorRow+22` (22 tall) → **21×22**
 - Shaft band: cols 8–16 (**9 wide**)
@@ -60,7 +60,7 @@ is included here — this is analysis only.
 2. **High carve threshold (0.38–0.45)** — only the lowest ~38–45% of the noise distribution is
    carved, leaving little empty space overall and few large contiguous regions.
 3. **Tunnel width hardcoded to 1×2 cells** — connectivity tunnels are one cell wide, two cells
-   high, while the character body is 5×9 cells. The tunnels are physically too narrow for the
+   high, while the character body is 7×16 cells. The tunnels are physically too narrow for the
    player to pass through.
 4. **Spawn room fixed at 14×12 cells** — below the 15×15 chamber target, and only one room exists
    (the spawn pad). No other chambers are procedurally placed.
@@ -73,14 +73,14 @@ is included here — this is analysis only.
 
 | Dimension | Target | Rationale |
 |-----------|--------|-----------|
-| Main corridor width | ≥ 5 cells | Fits the 5-cell-wide character body with room to move |
+| Main corridor width | ≥ 9 cells | Fits the 7-cell-wide character body with 1 cell of room on each side |
 | Chamber size | ≥ 15×15 cells | Fits character + combat/exploration space; Noita-like open rooms |
 | Vertical shaft width | ≥ 7 cells | Matches existing shaft band (cols 8–14) |
 | Shaft descent | ≥ 32 cells | Existing `minShaftDepth`; supports level descent |
-| Spawn room | ≥ 15×15 | Character 5×9 + headroom + movement/combat clearance |
+| Spawn room | ≥ 21×22 | Character 7×16 + headroom + movement/combat clearance |
 
 All targets fit in 256×128: a 15×15 chamber is 2.25% of the world area; several such chambers plus
-5-cell corridors remain well within the solid-rock budget for material placement (pools, pockets,
+9-cell corridors remain well within the solid-rock budget for material placement (pools, pockets,
 veins). The existing spawn/shaft contract (clearance radius 10, descent ≥ 32) is preserved.
 
 ## Sub-goals to create in GOALS.md

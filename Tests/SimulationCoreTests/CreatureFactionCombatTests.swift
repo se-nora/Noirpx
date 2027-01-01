@@ -411,6 +411,50 @@ final class CreatureFactionCombatTests: XCTestCase {
         XCTAssertGreaterThan(first.kills, 0, "the brawl kills")
     }
 
+    // MARK: - Aiming at a creature
+
+    /// Only melee biters get a creature as target in the creature pass, so these
+    /// advance the attacker directly.
+    private func advance(_ attacker: inout Creature, at target: Creature, in simulation: Simulation) -> Creature.TickResult {
+        attacker.advance(bounds: Simulation.coordinateBounds,
+                         materialAt: { CaveCreatureCells().material(at: $0, in: simulation) },
+                         aim: CreatureAim(creature: target), characterBody: target.bodyShape,
+                         territory: nil, targetMode: .creature)
+    }
+
+    func testBoltAimsAtTheCreatureTargetsOwnCell() throws {
+        let simulation = try Pass().simulation
+        let target = Creature(id: 2, kind: .broodmite, position: CellPosition(x: 55, y: Self.groundY))
+        XCTAssertEqual(target.width, 3)
+        for kind in [Creature.Kind.turretmoth, .spitling] {
+            var shooter = Creature(id: 1, kind: kind, position: CellPosition(x: 45, y: Self.groundY))
+            var windUpTargets: [CellPosition] = []
+            var spawns: [Creature.ProjectileSpawn] = []
+            for _ in 0..<60 where spawns.isEmpty {
+                spawns = advance(&shooter, at: target, in: simulation).projectileSpawns
+                if let windUpTarget = shooter.windUpTarget { windUpTargets.append(windUpTarget) }
+            }
+            XCTAssertEqual(Set(windUpTargets), [target.position], "\(kind)")
+            XCTAssertEqual(spawns.map(\.target), [target.position], "\(kind)")
+        }
+    }
+
+    func testChargeDashStartsAtACreatureOnTheSameFloor() throws {
+        let simulation = try Pass().simulation
+        for side in [1, -1] {
+            var shade = Creature(id: 1, kind: .chargeshade, position: CellPosition(x: 60, y: Self.groundY))
+            let target = Creature(id: 2, kind: .crawler, position: CellPosition(x: 60 + 10 * side, y: Self.groundY))
+            var woundUp = false
+            var dash: Creature.ChargeDash?
+            for _ in 0..<60 where dash == nil {
+                dash = advance(&shade, at: target, in: simulation).chargeDash
+                if shade.state == .windingUp { woundUp = true }
+            }
+            XCTAssertTrue(woundUp, "side \(side): the dash winds up")
+            XCTAssertEqual(dash?.direction, side, "side \(side): it dashes towards its target")
+        }
+    }
+
     // MARK: - AC7 a species neutral to the player
 
     func testUnprovokedSkitterTouchingThePlayerNeverBites() throws {
@@ -431,8 +475,8 @@ final class CreatureFactionCombatTests: XCTestCase {
         let simulation = pass.simulation
         let result = probe.advance(bounds: Simulation.coordinateBounds,
                                    materialAt: { CaveCreatureCells().material(at: $0, in: simulation) },
-                                   characterPosition: pass.character.position,
-                                   characterBody: Set(pass.character.bodyCells), territory: nil, targetMode: .none)
+                                   aim: CreatureAim(characterPosition: pass.character.position),
+                                   characterBody: .box(pass.character.bodyRect), territory: nil, targetMode: .none)
         XCTAssertFalse(result.contact)
         XCTAssertEqual(probe.state, .wander)
     }

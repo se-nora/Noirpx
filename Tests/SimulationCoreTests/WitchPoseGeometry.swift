@@ -11,24 +11,26 @@ enum WitchPoseGeometry {
     private static let ankles = [WitchRig.Joint.footNear.rawValue, WitchRig.Joint.footFar.rawValue]
 
     /// The first thing wrong with `pose`, relative to the box origin, or nil.
+    /// `rootDip` is in the units of the pose tables.
     static func violation(pose: [FixedPoint], facing: RagdollFacing, rootDip: Int) -> String? {
         if !(0...320).contains(rootDip) { return "root dip \(rootDip)" }
         for index in drivenIndices {
             let position = pose[index]
-            if position.x < -640 || position.x > 640 || position.y < 0 || position.y > 2304 {
+            if position.x < -896 || position.x > 896 || position.y < 0 || position.y > 4096 {
                 return "\(name(index)) outside the box at (\(position.x),\(position.y))"
             }
         }
         for ankle in ankles {
             let span = squared(pose[WitchRig.Joint.root.rawValue], pose[ankle])
-            if span < 256 * 256 || span > 895 * 895 {
+            if span < 455 * 455 || span > 1591 * 1591 {
                 return "root to \(name(ankle)) squared \(span)"
             }
         }
         for rod in drivenRods {
             let length = squared(pose[rod.from], pose[rod.to])
-            let shortest = rod.restLength - 2
-            let longest = rod.restLength + 2
+            // Each joint is rounded in the units of the tables and again when scaled.
+            let shortest = rod.restLength - 4
+            let longest = rod.restLength + 4
             if length < shortest * shortest || length > longest * longest {
                 return "rod \(name(rod.from))-\(name(rod.to)) squared \(length), rest \(rod.restLength)"
             }

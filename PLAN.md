@@ -197,7 +197,7 @@ Decisions for the streamed run in the app:
   keeps Cave Run's contact and fall rules in a shared `PlayerVitals` and
   applies them after the world tick, to the committed state; a cell in a chunk
   that is not resident never hurts, so the generator and the store are never
-  read for damage. The character's body is the world's `ownerBodyCells` each
+  read for damage. The character's body is the world's `ownerBody` each
   tick, as in Cave Run, so owned shots pass through it. Cave Run's statuses
   (burning, poison) stay Cave Run only. A dead character stops moving and the
   writers refuse while the world keeps ticking.
@@ -1383,7 +1383,7 @@ digests are the same without the floor.
   calling thread; the app host runs the host worker count (2 on machines with
   2+ active cores, otherwise 1); `StreamedWorld` and `StreamedRun` take
   `workers:`. The schedule is not part of snapshots, digests or saves.
-  `SaveCodec.rulesVersion` is 39; saves recorded under an earlier version are
+  `SaveCodec.rulesVersion` is 40; saves recorded under an earlier version are
   rejected. Contract:
   [core grid](docs/interfaces/core-grid-commands.md#material-pass-schedule).
 - The simulation reproduces the same state for the same initial state, seed,
@@ -2339,7 +2339,7 @@ it is merged into `main`; delivery moves its file to
   is that of the owner band. The creature roster mixes the same way, by bits
   16 to 23 of the anchor draw (a byte no other part of the plan reads) against
   the same weight. Carved paths, caverns and rooms stay on the hard band;
-  the terrain version (7) marks the layout, and the codec rejects saves of any
+  the terrain version (8) marks the layout, and the codec rejects saves of any
   other version. Scope: streamed runs only; Cave Run's `transitionRows` (1 or 2 rows) is
   untouched (structure and hazard blending there belongs to
   `cave-run-biome-blend-structures`). Not blended, and still hard at the
@@ -2592,7 +2592,7 @@ it is merged into `main`; delivery moves its file to
   never feeds back into material rules (its one consumer is the character's
   liquid current push, see "Character liquid coupling"), so recording it does
   not move `rulesVersion`, but it is hashed (since digest version 21) and saved in
-  Beacon v1, Cave Run v3, run v11 and NRSW v10, so a restored session reports the
+  Beacon v1, Cave Run v3, run v11 and NRSW v11, so a restored session reports the
   same field until its first advance and the digests of a resumed run match an
   uninterrupted one unless the character was saved mid-push (see "Character
   liquid coupling"). The
@@ -2611,7 +2611,7 @@ it is merged into `main`; delivery moves its file to
   Q8 keeps the carry fractional, because a liquid moves at most one cell per
   tick and a truncating quarter-cell clamp would fire only when every move in
   the chunk went one way. One sample at the centre costs one lookup per
-  airborne tick, where sampling every body cell would cost 45 for the same
+  airborne tick, where sampling every body cell would cost 112 for the same
   chunk-resolution answer. The carry is not saved (the jump-buffer precedent):
   a restored run differs from the never-saved run by under 1 cell horizontally
   and under 1 quarter-cell vertically, and `StreamedRunSaveLimits.validateCharacter`
@@ -2619,7 +2619,7 @@ it is merged into `main`; delivery moves its file to
   the cells the push moved. Tradeoffs: the sample is one 64 x 64 chunk, so the
   push is blocky in narrow channels, and `StreamedRun` advances the character
   before the world tick, so its push lags the flow by one tick. Compatibility:
-  `SaveCodec.rulesVersion` is 39 and the canonical save formats accept only
+  `SaveCodec.rulesVersion` is 40 and the canonical save formats accept only
   that exact version, so a save recorded under an earlier one is rejected. Way
   back: revert the push and bump `rulesVersion` again. See
   [liquid flow velocity](docs/interfaces/liquid-flow-velocity.md#48-character-coupling)
@@ -2642,17 +2642,16 @@ it is merged into `main`; delivery moves its file to
   about 0.7 ms and decoded in about 30 ms on an Apple silicon development
   machine; this is not iPhone evidence. See
   [save format](docs/interfaces/save-format.md#measured-size).
-- **Generated places have room for a planned body by construction:** the
+- **Generated places have room for the character by construction:** the
   Cave Run layout is shaped by a 9 x 18 rectangle (a 7 x 16 body, 1 cell of
-  side room, 2 of headroom), larger than the 5 x 9 body that is played, so a
-  taller character needs no new worlds. The cavern layout is opened with that
+  side room, 2 of headroom). The cavern layout is opened with that
   rectangle and joined until it can step to every position at which it fits;
   a check after the fact would find narrow places without a rule for mending
   them. Material pockets, vaults, structures and the arena may intrude on it,
   so one pass on the finished cave opens a way out of the spawn shaft by the
   fewest carved positions, and the boss arena keeps off those cells. A streamed
   sanctuary's undercroft has the same 18 rows. Tradeoffs: caverns are coarser
-  and ledges rarer than the played body needs, the smallest world with a spawn
+  and ledges rarer than a smaller rectangle would leave, the smallest world with a spawn
   pad is 34 x 63, and pockets can still narrow a gallery away from the shaft.
   Authored tiles with matching edges would give the width too, but they are a
   second generator to maintain beside the noise layout. See

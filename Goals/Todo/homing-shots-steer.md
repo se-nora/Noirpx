@@ -45,7 +45,7 @@ Spellcraft).
   its path crosses the body (`CreatureTick.swift`), so without this a homing
   shot could circle its target and hit it every tick.
 - Both runs hand the simulation this tick's bodies and targets before it
-  advances, beside `ownerBodyCells`; the streamed run restores them if the tick
+  advances, beside `ownerBody`; the streamed run restores them if the tick
   throws. They are derived state: not saved, not in the digest. The projectile
   pass stays single-threaded and uses no RNG.
 - Released payloads and draw-many shots steer individually by the same rule

@@ -7,9 +7,9 @@ import XCTest
 final class StreamedRangedCreatureShotTests: XCTestCase {
     private let scenario = SandboxScenario.streamedRangedCreatureShot
     /// The first completed tick with a creature shot in the world, as measured.
-    private let firstShotTick = 23
+    private let firstShotTick = 26
     /// The completed tick on which the shot hits the character, as measured.
-    private let hitTick = 41
+    private let hitTick = 78
     private let fullHealth = PlayerVitals.baseMaxHealth * 1000
     private let rangedKinds: Set<Creature.Kind> = [.spitling, .burstback, .turretmoth]
 
@@ -54,8 +54,9 @@ final class StreamedRangedCreatureShotTests: XCTestCase {
                 hitSeen = true
                 XCTAssertLessThan(health, healthBefore)
                 XCTAssertEqual(run.vitals.lastDamageCause, .creatureProjectile)
+                let body = try XCTUnwrap(run.world.ownerBody)
                 let hitters = creatureShots(run).filter { entity in
-                    entity.lastPath.contains(where: run.world.ownerBodyCells.contains)
+                    entity.lastPath.contains(where: body.contains)
                 }
                 XCTAssertEqual(hitters.count, 1)
                 let hitter = try XCTUnwrap(hitters.first)
@@ -84,7 +85,8 @@ final class StreamedRangedCreatureShotTests: XCTestCase {
         var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         while runner.tick < hitTick { try runner.step() }
         let run = runner.run
-        let hitters = creatureShots(run).filter { $0.lastPath.contains(where: run.world.ownerBodyCells.contains) }
+        let body = try XCTUnwrap(run.world.ownerBody)
+        let hitters = creatureShots(run).filter { $0.lastPath.contains(where: body.contains) }
         let hitter = try XCTUnwrap(hitters.first)
         guard case .creature(let id, _) = hitter.owner else {
             XCTFail("the hitting shot is not a creature's")

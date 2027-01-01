@@ -42,7 +42,7 @@ changing generated cells.
   read that plan. `corridorCenterX` does not change.
 - Gentle drift (below about 0.6 column per row): thin solid ledges on
   alternating corridor sides, about 15 wide, 2 thick, with a 10-wide opening the
-  5x9 body passes, 15 to 28 rows apart, closer where the corridor drifts more.
+  7x16 body passes, 15 to 28 rows apart, closer where the corridor drifts more.
 - Steep drift: no ledges; the wall the corridor slides onto is written solid as
   a stair a walker can follow. The last ledge above opens onto it.
 - Side caverns: a thin wall lining on the opening's side down to the next ledge,

@@ -135,7 +135,7 @@ final class CaveRunBodySplashTests: DebrisSaveTestCase {
     func testLongFallThrowsMoreThanShortDropWithinCap() throws {
         let expected: [(fallCells: Int, thrown: Int)] = [(5, 8), (13, 10), (20, 12), (40, 12), (75, 12)]
         for (fallCells, thrown) in expected {
-            var run = try makeRun(BodySplashRoom(bed: .water), feet: fallCells)
+            var run = try makeRun(BodySplashRoom(bed: .water, height: 192), feet: fallCells)
             try advanceUntilThrow(&run, "fall of \(fallCells)")
             XCTAssertEqual(try recordSplash(&run).ids.count, thrown, "fall of \(fallCells)")
             XCTAssertLessThanOrEqual(thrown, maxLiveThrownDebris)
@@ -157,7 +157,7 @@ final class CaveRunBodySplashTests: DebrisSaveTestCase {
 
     /// In pools one and two rows deep, where the body reaches the floor on or
     /// right after its entry tick, each fall still hits the pool exactly once.
-    /// One row under the 5-wide body is the 5 cells that count as immersed.
+    /// One row under the body is as many cells as count as immersed.
     func testShallowPoolThrowsExactlyOnceFromEveryHeight() throws {
         var wrong: [String] = []
         for material in [Material.water, .oil] {
@@ -218,7 +218,7 @@ final class CaveRunBodySplashTests: DebrisSaveTestCase {
     /// on the same cells until all of it has landed.
     func testHardSandLandingThrowsBesideFeet() throws {
         for (feet, fall) in [(28, 25), (75, 72)] {
-            var run = try makeRun(BodySplashRoom(bed: .sand), feet: feet)
+            var run = try makeRun(BodySplashRoom(bed: .sand, height: 192), feet: feet)
             try advanceUntilThrow(&run, "fall of \(fall)")
             XCTAssertTrue(run.character.landedThisTick)
             XCTAssertEqual(run.character.lastLandingFallDistance, fall)

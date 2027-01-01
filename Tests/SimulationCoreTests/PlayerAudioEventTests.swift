@@ -7,15 +7,15 @@ final class PlayerAudioEventTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// Player body spans x 50...54, y 5...13 on a solid floor at y = 4, above the
+    /// Player body spans x 50...56, y 5...20 on a solid floor at y = 4, above the
     /// exit band so repeated ticks do not complete the level.
     private let playerPosition = CellPosition(x: 50, y: 5)
     /// Top of a one-cell-wide water column within flask reach, right of the body.
-    private let shaftTop = CellPosition(x: 55, y: 12)
+    private let shaftTop = CellPosition(x: 57, y: 16)
     /// Empty cell in the air within flask reach, left of the body.
-    private let pourTarget = CellPosition(x: 49, y: 11)
+    private let pourTarget = CellPosition(x: 49, y: 14)
 
-    /// `shafts` are the x positions of walled water columns spanning y 6...12.
+    /// `shafts` are the x positions of walled water columns spanning y 6...16.
     private func makeRun(extra: [CellPosition: Material] = [:], shafts: [Int] = []) throws -> CaveRun {
         var cells: [CellPosition: Material] = [:]
         for x in 0..<64 {
@@ -189,8 +189,8 @@ final class PlayerAudioEventTests: XCTestCase {
     // MARK: - Gold
 
     func testGoldCellsAndGoldLootInOneTickEmitOneGoldPickupWithTotal() throws {
-        var run = try makeRun(extra: [CellPosition(x: 49, y: 5): .gold, CellPosition(x: 55, y: 5): .gold])
-        run.testAppendPickup(.gold(amount: 7), at: CellPosition(x: 55, y: 6))
+        var run = try makeRun(extra: [CellPosition(x: 49, y: 5): .gold, CellPosition(x: 57, y: 5): .gold])
+        run.testAppendPickup(.gold(amount: 7), at: CellPosition(x: 57, y: 6))
         let mock = attach(to: &run)
         let goldBefore = run.runGold
 
@@ -212,7 +212,7 @@ final class PlayerAudioEventTests: XCTestCase {
 
     func testFlaskLootPickupIsSilent() throws {
         var run = try makeRun()
-        run.testAppendPickup(.flask(FlaskFill(material: .water, cells: 5)), at: CellPosition(x: 55, y: 5))
+        run.testAppendPickup(.flask(FlaskFill(material: .water, cells: 5)), at: CellPosition(x: 57, y: 5))
         let mock = attach(to: &run)
 
         try run.advance(horizontal: 0, jump: false)
@@ -225,12 +225,12 @@ final class PlayerAudioEventTests: XCTestCase {
     // MARK: - Flask
 
     func testHeldCollectPlaysAtMostEverySixTicksAndStillCollects() throws {
-        var run = try makeRun(shafts: [49, 55])
+        var run = try makeRun(shafts: [49, 57])
         let mock = attach(to: &run)
         let start = run.currentTick
         // A fresh top-of-column cell for each of the 13 ticks.
         let targets = (0..<13).map {
-            CellPosition(x: $0 < 7 ? 55 : 49, y: shaftTop.y - $0 % 7)
+            CellPosition(x: $0 < 7 ? 57 : 49, y: shaftTop.y - $0 % 7)
         }
 
         for (tick, target) in targets.enumerated() {
@@ -245,7 +245,7 @@ final class PlayerAudioEventTests: XCTestCase {
     }
 
     func testTwoCollectsInOneTickPlayOnce() throws {
-        var run = try makeRun(shafts: [55])
+        var run = try makeRun(shafts: [57])
         let mock = attach(to: &run)
 
         XCTAssertTrue(run.collectFluid(at: shaftTop))
@@ -261,7 +261,7 @@ final class PlayerAudioEventTests: XCTestCase {
         let start = run.currentTick
         // Rising targets: poured water only falls, so each one is still empty.
         let targets = (0..<13).map {
-            CellPosition(x: $0 % 2 == 0 ? 49 : 55, y: 6 + $0 / 2)
+            CellPosition(x: $0 % 2 == 0 ? 49 : 57, y: 9 + $0 / 2)
         }
 
         for (tick, target) in targets.enumerated() {
@@ -287,7 +287,7 @@ final class PlayerAudioEventTests: XCTestCase {
     }
 
     func testCollectAndPourThrottleIndependently() throws {
-        var run = try makeRun(shafts: [55])
+        var run = try makeRun(shafts: [57])
         let mock = attach(to: &run)
 
         XCTAssertTrue(run.collectFluid(at: shaftTop))
@@ -385,8 +385,8 @@ final class PlayerAudioEventTests: XCTestCase {
     // MARK: - Determinism
 
     func testAudioPlaybackDoesNotChangeDigestsOrSaveBytes() throws {
-        var heard = try makeRun(shafts: [55])
-        var silent = try makeRun(shafts: [55])
+        var heard = try makeRun(shafts: [57])
+        var silent = try makeRun(shafts: [57])
         let mock = attach(to: &heard)
         let blueprint = try XCTUnwrap(RecipeRegistry.blueprintById.values.min { $0.id < $1.id })
 

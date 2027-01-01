@@ -22,7 +22,7 @@ extension SandboxScenario {
                 SandboxShape(.solid, SandboxRect(x: 3, y: 11, width: 2, height: 3)),
                 SandboxShape(.sand, SandboxRect(x: 5, y: 11, width: 33, height: 3)),
                 // Pillar the player stands on.
-                SandboxShape(.solid, SandboxRect(x: 38, y: 11, width: 5, height: 30)),
+                SandboxShape(.solid, SandboxRect(x: 38, y: 11, width: 5, height: 26)),
                 // Water pool over a sand bed.
                 SandboxShape(.sand, SandboxRect(x: 43, y: 11, width: 37, height: 3)),
                 SandboxShape(.water, SandboxRect(x: 43, y: 14, width: 37, height: 11)),
@@ -34,7 +34,7 @@ extension SandboxScenario {
                 SandboxShape(.sand, SandboxRect(x: 93, y: 19, width: 28, height: 2)),
                 SandboxShape(.lava, SandboxRect(x: 93, y: 21, width: 28, height: 2)),
             ],
-            player: CellPosition(x: 38, y: 41)
+            player: CellPosition(x: 37, y: 37)
         ),
         inputs: [],
         camera: SandboxCamera(center: CellPosition(x: 64, y: 36), longEdgeCells: 128)

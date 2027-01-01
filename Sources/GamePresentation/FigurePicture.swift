@@ -3,20 +3,30 @@ import SimulationCore
 /// One `FigureCanvas` picture on the cell grid. `WitchLayer` and
 /// `CreatureFigureLayer` document the rules its methods follow.
 struct FigurePicture: Sendable {
+    /// The cells of a creature's picture. The witch's covers more.
     static let columnsOfCells = FigureCanvas.width / FigureCanvas.pixelsPerCell
     static let rowsOfCells = FigureCanvas.height / FigureCanvas.pixelsPerCell
 
-    var pixels = [UInt8](repeating: 0, count: FigureCanvas.byteCount)
+    /// Texels per side.
+    let side: Int
+    var pixels: [UInt8]
     private(set) var column = 0
     private(set) var row = 0
     /// Empty before the first `place`.
     private(set) var gridColumns = 0
     private(set) var gridRows = 0
 
+    private var cellsPerSide: Int { side / FigureCanvas.pixelsPerCell }
+
+    init(side: Int = FigureCanvas.width) {
+        self.side = side
+        pixels = [UInt8](repeating: 0, count: side * side * 4)
+    }
+
     /// Puts the picture whose lower left world cell is `origin` on the grid.
     mutating func place(at origin: CellPosition, cameraX: Int, cameraY: Int, columns: Int, rows: Int) {
         column = origin.x - cameraX + columns / 2
-        row = rows / 2 - 1 - (origin.y + Self.rowsOfCells - 1) + cameraY
+        row = rows / 2 - 1 - (origin.y + cellsPerSide - 1) + cameraY
         gridColumns = columns
         gridRows = rows
     }
@@ -33,16 +43,16 @@ struct FigurePicture: Sendable {
 
     /// Empties the outermost cells on all four sides.
     mutating func clearMargin() {
-        let side = FigureCanvas.pixelsPerCell
-        for y in 0..<FigureCanvas.height {
-            let isMarginRow = y < side || y >= FigureCanvas.height - side
-            clear(row: y, columns: 0..<(isMarginRow ? FigureCanvas.width : side))
-            if !isMarginRow { clear(row: y, columns: (FigureCanvas.width - side)..<FigureCanvas.width) }
+        let margin = FigureCanvas.pixelsPerCell
+        for y in 0..<side {
+            let isMarginRow = y < margin || y >= side - margin
+            clear(row: y, columns: 0..<(isMarginRow ? side : margin))
+            if !isMarginRow { clear(row: y, columns: (side - margin)..<side) }
         }
     }
 
     private mutating func clear(row: Int, columns: Range<Int>) {
-        let start = 4 * row * FigureCanvas.width
+        let start = 4 * row * side
         for byte in (start + 4 * columns.lowerBound)..<(start + 4 * columns.upperBound) { pixels[byte] = 0 }
     }
 
@@ -50,10 +60,10 @@ struct FigurePicture: Sendable {
 
     mutating func hide(column: Int, row: Int) {
         let cellX = column - self.column, cellY = row - self.row
-        guard (0..<Self.columnsOfCells).contains(cellX), (0..<Self.rowsOfCells).contains(cellY) else { return }
-        let side = FigureCanvas.pixelsPerCell
-        for y in (cellY * side)..<((cellY + 1) * side) {
-            clear(row: y, columns: (cellX * side)..<((cellX + 1) * side))
+        guard (0..<cellsPerSide).contains(cellX), (0..<cellsPerSide).contains(cellY) else { return }
+        let scale = FigureCanvas.pixelsPerCell
+        for y in (cellY * scale)..<((cellY + 1) * scale) {
+            clear(row: y, columns: (cellX * scale)..<((cellX + 1) * scale))
         }
     }
 
@@ -110,21 +120,21 @@ struct FigurePicture: Sendable {
 
     /// The grid cells the picture covers; empty when it lies outside the grid.
     private var visibleColumns: Range<Int> {
-        (column..<column + Self.columnsOfCells).clamped(to: 0..<gridColumns)
+        (column..<column + cellsPerSide).clamped(to: 0..<gridColumns)
     }
 
     private var visibleRows: Range<Int> {
-        (row..<row + Self.rowsOfCells).clamped(to: 0..<gridRows)
+        (row..<row + cellsPerSide).clamped(to: 0..<gridRows)
     }
 
     /// Replaces the RGB of every texel of a visible cell that is not empty by
     /// `result(channel, value)`.
     private mutating func blend(column: Int, row: Int, _ result: (Int, UInt8) -> UInt8) {
-        let side = FigureCanvas.pixelsPerCell
-        let left = (column - self.column) * side, top = (row - self.row) * side
-        for y in top..<(top + side) {
-            for x in left..<(left + side) {
-                let texel = 4 * (y * FigureCanvas.width + x)
+        let scale = FigureCanvas.pixelsPerCell
+        let left = (column - self.column) * scale, top = (row - self.row) * scale
+        for y in top..<(top + scale) {
+            for x in left..<(left + scale) {
+                let texel = 4 * (y * side + x)
                 guard pixels[texel + 3] != FigureCanvas.emptyAlpha else { continue }
                 for channel in 0..<3 { pixels[texel + channel] = result(channel, pixels[texel + channel]) }
             }
@@ -137,8 +147,8 @@ struct FigurePicture: Sendable {
         guard gridColumns > 0, gridRows > 0 else { return }
         precondition(width > 0 && height > 0 && image.count >= width * height * 4)
         precondition(lightMap.count >= gridColumns * gridRows * 4 && ambient.isFinite)
-        let columns = Self.pixelRange(origin: column, cells: Self.columnsOfCells, size: width, grid: gridColumns)
-        for y in Self.pixelRange(origin: row, cells: Self.rowsOfCells, size: height, grid: gridRows) {
+        let columns = Self.pixelRange(origin: column, cells: cellsPerSide, size: width, grid: gridColumns)
+        for y in Self.pixelRange(origin: row, cells: cellsPerSide, size: height, grid: gridRows) {
             for x in columns {
                 guard let texel = texel(atX: x, y: y, width: width, height: height) else { continue }
                 let alpha = pixels[4 * texel + 3]
@@ -166,10 +176,10 @@ struct FigurePicture: Sendable {
 
     func texel(atX x: Int, y: Int, width: Int, height: Int) -> Int? {
         guard let texelX = Self.texel(pixel: x, size: width, grid: gridColumns, origin: column,
-                                      count: FigureCanvas.width),
+                                      count: side),
               let texelY = Self.texel(pixel: y, size: height, grid: gridRows, origin: row,
-                                      count: FigureCanvas.height) else { return nil }
-        return texelY * FigureCanvas.width + texelX
+                                      count: side) else { return nil }
+        return texelY * side + texelX
     }
 
     /// Grid coordinate, along one axis, of the centre of an output pixel.

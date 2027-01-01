@@ -12,7 +12,7 @@ extension SandboxScenario {
         title: "Streamed sanctuary crossing",
         summary: "The character lands unhurt in the sanctuary at the first band boundary, rests, and walks out through the undercroft into the next band.",
         durationTicks: 300,
-        durationRationale: "The character is inside the room at tick 49 and lands on the hall floor at full health at tick 60, rests until the walk starts at tick 130, lands in the undercroft at tick 183 and leaves the room through its floor at tick 258; 42 more ticks show the fall continuing into the next band.",
+        durationRationale: "The character is inside the room at tick 50 and lands on the hall floor at full health at tick 60, rests until the walk starts at tick 130, lands in the undercroft at tick 183 and leaves the room through its floor at tick 257; 43 more ticks show the fall continuing into the next band.",
         seed: 0x5717_EA3D_0000_0011,
         start: .corridor(depth: 4_190),
         cameraLongEdgeCells: 160,

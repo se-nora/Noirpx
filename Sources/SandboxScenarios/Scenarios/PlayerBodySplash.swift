@@ -1,7 +1,7 @@
 import SimulationCore
 
 extension SandboxScenario {
-    /// The player drops 34 cells onto a sand bed, which throws sand up beside
+    /// The player drops 32 cells onto a sand bed, which throws sand up beside
     /// the feet, then runs right and jumps into a pool level with the sand,
     /// which throws water up. Sand bed and pool are a wall apart, so neither
     /// runs into the other.
@@ -14,7 +14,7 @@ extension SandboxScenario {
         durationTicks: 104,
         durationRationale: "The player lands on sand at tick 17 and enters the pool at 81; the thrown water is at rest at 97.",
         worldWidth: 96,
-        worldHeight: 64,
+        worldHeight: 72,
         seed: 1,
         layout: SandboxLayout(
             shapes: [
@@ -29,6 +29,6 @@ extension SandboxScenario {
             SandboxInput(tick: 55, action: .jump),
             SandboxInput(tick: 82, action: .move(0)),
         ],
-        camera: SandboxCamera(center: CellPosition(x: 48, y: 32), longEdgeCells: 112)
+        camera: SandboxCamera(center: CellPosition(x: 48, y: 36), longEdgeCells: 128)
     )
 }

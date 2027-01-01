@@ -11,7 +11,7 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
     /// The 0x5717_EA3D_0000_00xx family around the `StreamedRunTests` seed.
     private let pinnedSeeds: [UInt64] = (0..<5).map { 0x5717_EA3D_0000_0010 + UInt64($0) }
     /// FNV-1a 64 over the 7 room chunks of each seed in `pinnedSeeds` order, for
-    /// terrain version 7. The spawn pad, pocket thresholds and blend zones reach
+    /// terrain version 8. The spawn pad, pocket thresholds and blend zones reach
     /// no room chunk.
     private let expectedRoomChunkFingerprints: [UInt64] = [
         0xAFA8_4763_1D72_7B69, 0x37D0_9F45_DD42_F310, 0xC230_AD06_CC0F_37EF, 0x9CF9_356F_7579_D9CF,
@@ -181,14 +181,14 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
         print("SANCTUARY-FALL rooms=\(DailyWorld.seeds.count * (Generator.bandCount - 1)) damaging=\(damaging)")
     }
 
-    /// The undercroft is 18 rows high from side wall to side wall: the planned body
+    /// The undercroft is 18 rows high from side wall to side wall: the body
     /// walks it upright with 2 rows of headroom.
-    func testUndercroftHasPlannedBodyClearance() {
+    func testUndercroftHasBodyClearance() {
         forEachRoom { generator, room in
             let name = label(generator, room)
             let rows = CellRect(minX: room.interior.minX, minY: room.undercroftFloorTopY + 1,
                                 maxX: room.interior.maxX, maxY: room.undercroftFloorTopY + 18)
-            XCTAssertEqual(PlannedBody.height + 2, 18)
+            XCTAssertEqual(FixtureCharacter.height + 2, 18)
             XCTAssertTrue(generator.materials(in: rows).allSatisfy { $0 == .empty }, "\(name): 18 open rows")
             let ceiling = CellRect(minX: rows.minX, minY: rows.maxY + 1, maxX: rows.maxX, maxY: rows.maxY + 1)
             let above = generator.materials(in: ceiling)
@@ -198,13 +198,12 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
         }
     }
 
-    /// Both bodies get from the spawn pad through the first two rooms to 200 rows
-    /// below the second, the wider one from the nearest place inside the spawn room.
-    /// A body moves one cell at a time in four directions where no
+    /// The body gets from the spawn pad through the first two rooms to 200 rows
+    /// below the second. It moves one cell at a time in four directions where no
     /// cell it covers blocks a character: no gravity, jump or step limit, and nothing
     /// farther than 85 columns from the corridor's center. This shows room for the
     /// body, not a played run.
-    func testPlannedBodyDescendsThroughTwoBoundaries() throws {
+    func testBodyDescendsThroughTwoBoundaries() throws {
         for seed in DailyWorld.seeds {
             let generator = Generator(seed: seed)
             let bottom = generator.sanctuaries[1].crossingDepth + 35 + 200
@@ -218,17 +217,9 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
             }
             let room = BodyRoom(width: width, height: bottom + 1, open: open)
             let start = try StreamedRun.startPosition(.spawnPad, generator: generator)
-            let spawnRoomX = generator.corridorCenterX(atY: StreamedRun.spawnCenterRowY)
-            let spawnRoom = (spawnRoomX - Generator.spawnRoomHalfWidth)...(spawnRoomX + Generator.spawnRoomHalfWidth)
-            for (bodyWidth, bodyHeight) in [(PlannedBody.width, PlannedBody.height),
-                                            (FixtureCharacter.width, FixtureCharacter.height)] {
-                // Centered on a pad beside the spawn room's wall, the wider body would stand in it.
-                let centered = start.x - (bodyWidth - FixtureCharacter.width) / 2
-                let x = min(max(centered, spawnRoom.lowerBound), spawnRoom.upperBound - bodyWidth + 1)
-                XCTAssertTrue(room.reachesRow(0, from: (start.y - y(bottom)) * width + x - minX,
-                                              bodyWidth: bodyWidth, bodyHeight: bodyHeight),
-                              "seed \(seed): a \(bodyWidth)×\(bodyHeight) body is stopped")
-            }
+            XCTAssertTrue(room.reachesRow(0, from: (start.y - y(bottom)) * width + start.x - minX,
+                                          bodyWidth: FixtureCharacter.width, bodyHeight: FixtureCharacter.height),
+                          "seed \(seed): the body is stopped")
         }
     }
 
@@ -291,16 +282,19 @@ final class StreamedSanctuaryGenerationTests: XCTestCase {
             let name = label(generator, room)
             let dc = room.crossingDepth
             let cxT = corridor(generator, depth: dc - 30)
-            for depth in (dc - 35)...(dc + 44) {
+            // The body reaches up from its lowest row, so starts below the room meet it too.
+            let last = dc + 35 + FixtureCharacter.height - 1
+            for depth in (dc - 35)...(last + 1) {
                 let position = try StreamedRun.startPosition(.corridor(depth: depth), generator: generator)
                 let body = CellRect(minX: position.x, minY: position.y, maxX: position.x + FixtureCharacter.width - 1,
                                     maxY: position.y + FixtureCharacter.height - 1)
-                guard (dc - 34)...(dc + 43) ~= depth else {
-                    XCTAssertEqual(position, CellPosition(x: corridor(generator, depth: depth) - 2, y: y(depth)),
+                guard (dc - 34)...last ~= depth else {
+                    let centerX = corridor(generator, depth: depth - FixtureCharacter.height / 2)
+                    XCTAssertEqual(position, CellPosition(x: centerX - FixtureCharacter.width / 2, y: y(depth)),
                                    "\(name): depth \(depth) keeps its corridor start")
                     continue
                 }
-                XCTAssertEqual(position, CellPosition(x: cxT - 2, y: room.hallFloorTopY + 1),
+                XCTAssertEqual(position, CellPosition(x: cxT - FixtureCharacter.width / 2, y: room.hallFloorTopY + 1),
                                "\(name): depth \(depth) starts in the hall")
                 XCTAssertTrue(cells(of: body).allSatisfy { generator.material(at: $0) == .empty },
                               "\(name): depth \(depth) body")

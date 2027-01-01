@@ -20,7 +20,7 @@ extension SandboxScenario {
                 SandboxShape(.solid, SandboxRect(x: 84, y: 1, width: 3, height: 16)),
                 SandboxShape(.water, SandboxRect(x: 96, y: 44, width: 16, height: 12)),
             ],
-            player: CellPosition(x: 62, y: 48)
+            player: CellPosition(x: 61, y: 48)
         ),
         inputs: [
             SandboxInput(tick: 10, action: .paint(.empty, SandboxRect(x: 61, y: 40, width: 7, height: 8))),

@@ -12,17 +12,17 @@ final class StreamedBandBoundaryTests: XCTestCase {
     private let lowerMaterials: Set<Material> = [.ice, .gold]
     /// The first completed tick at which the band of the character's center
     /// is 4 instead of 3, as measured.
-    private let crossingTick = 143
+    private let crossingTick = 138
     /// The first completed tick at which the character has left the sanctuary
     /// through the undercroft floor, as measured.
-    private let undercroftExitTick = 270
+    private let undercroftExitTick = 273
     /// The first completed tick by which the follow camera, at the default
     /// video size, has shown a band-3 and a band-4 pocket material, as
     /// measured.
-    private let bothBiomesShownTick = 270
+    private let bothBiomesShownTick = 281
     /// The first completed tick at which the same camera has shown each pocket
     /// material of the two bands that the scenario shows at all, as measured.
-    private let firstShownTicks: [Material: Int] = [.water: 1, .slime: 88, .ice: 270, .gold: 289]
+    private let firstShownTicks: [Material: Int] = [.water: 1, .slime: 83, .ice: 281, .gold: 291]
 
     /// The materials of `targets` that lie in the follow camera's view of
     /// `run` at the scenario's long edge and the default video size.
@@ -62,7 +62,7 @@ final class StreamedBandBoundaryTests: XCTestCase {
     func testDescentCrossesTheSanctuaryAndShowsBothBiomesAtTheMeasuredTicks() throws {
         let streamed = try XCTUnwrap(scenario.streamed)
         XCTAssertEqual(scenario.runKind, .streamed)
-        XCTAssertEqual(streamed.start, .corridor(depth: 16_200))
+        XCTAssertEqual(streamed.start, .corridor(depth: 16_220))
         XCTAssertEqual(StreamedWorldGenerator.pocketMaterials(band: 3), [.water, .slime])
         XCTAssertEqual(StreamedWorldGenerator.pocketMaterials(band: 4), [.ice, .gold])
         XCTAssertTrue(scenario.durationRationale.contains(String(crossingTick)))

@@ -7,7 +7,7 @@ final class BeaconPulseTests: XCTestCase {
 
     func testPulseStopsAtWorldEdges() {
         let edge = Simulation.coordinateBounds.upperBound
-        let right = BeaconRun.tracePulse(from: .init(x: edge - 5, y: edge - 4), facing: 1) { _ in .empty }
+        let right = BeaconRun.tracePulse(from: .init(x: edge - FixtureCharacter.width, y: edge - 4), facing: 1) { _ in .empty }
         XCTAssertEqual(right.cells.count, 3)
         XCTAssertTrue(right.cells.allSatisfy { $0.x == edge })
         let left = BeaconRun.tracePulse(from: .init(x: -edge, y: 0), facing: -1) { _ in

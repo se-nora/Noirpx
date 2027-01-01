@@ -6,7 +6,7 @@ import GamePresentation
 /// `StreamedRun` vitals: Cave Run's contact and fall rules after the world
 /// tick, only resident cells hurt, a dead character neither moves nor
 /// writes, a throwing step changes nothing, and the character's body is the
-/// world's `ownerBodyCells`. Every run streams through its own
+/// world's `ownerBody`. Every run streams through its own
 /// `StreamedRunCamera`.
 final class StreamedRunVitalsTests: XCTestCase {
     private let seed = StreamedRunTests.seed
@@ -22,8 +22,8 @@ final class StreamedRunVitalsTests: XCTestCase {
         return (cell.y - chunk.y * size) * size + (cell.x - chunk.x * size)
     }
 
-    /// Paints, for the next tick, `material` into the character's 5 × 9 body and
-    /// a solid ring around it (77 cells). The ring keeps lava from flowing or
+    /// Paints, for the next tick, `material` into the character's 7 × 16 body and
+    /// a solid ring around it (162 cells). The ring keeps lava from flowing or
     /// throwing fire.
     private func paintPocket(_ material: Material, into run: inout StreamedRun) throws {
         let origin = run.character.position
@@ -54,7 +54,7 @@ final class StreamedRunVitalsTests: XCTestCase {
     }
 
     /// A `.corridor(depth: 1_000)` run at `hitPoints` with a painted shaft
-    /// under the spawn (empty inside, solid walls, an 11-cell solid slab
+    /// under the spawn (empty inside, solid walls, a 13-cell solid slab
     /// `slabDepth` rows down), advanced until the character lands on the slab.
     /// The fall distance is `slabDepth - 3` (the fall starts counting 2 rows
     /// below an airborne spawn). The corridor floor is 27 rows down; the
@@ -139,7 +139,7 @@ final class StreamedRunVitalsTests: XCTestCase {
         let caveCells = CaveRun.hazardCellCounts(origin: cave.character.position) {
             cave.simulation.materialForGameplay(at: $0)
         }
-        XCTAssertEqual(streamedCells.lava, 45)
+        XCTAssertEqual(streamedCells.lava, 112)
         XCTAssertEqual(caveCells.lava, streamedCells.lava)
         XCTAssertEqual(caveCells.acid, streamedCells.acid)
         XCTAssertEqual(caveCells.fire, streamedCells.fire)
@@ -157,7 +157,7 @@ final class StreamedRunVitalsTests: XCTestCase {
         try livingCave.advance(horizontal: 0, jump: false)
         let streamedDelta = 100_000 - living.vitals.healthThousandths
         let caveDelta = 100_000 - livingCave.healthThousandths
-        XCTAssertEqual(streamedDelta, 45 * 142)
+        XCTAssertEqual(streamedDelta, 112 * 142)
         XCTAssertEqual(caveDelta,
                        streamedDelta + CaveRun.statusDamageThousandths(potency: CaveRun.materialBurningPotency))
         XCTAssertEqual(living.vitals.lastDamageCause, .lava)
@@ -172,9 +172,9 @@ final class StreamedRunVitalsTests: XCTestCase {
         for tick in 1...2 {
             try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
             let cells = hazardCells(of: run)
-            XCTAssertEqual(cells.lava, 45, "tick \(tick)")
+            XCTAssertEqual(cells.lava, 112, "tick \(tick)")
             XCTAssertEqual(cells.acid + cells.fire, 0, "tick \(tick)")
-            XCTAssertEqual(run.vitals.healthThousandths, 100_000 - tick * 6_390, "tick \(tick)")
+            XCTAssertEqual(run.vitals.healthThousandths, 100_000 - tick * 15_904, "tick \(tick)")
             XCTAssertEqual(run.vitals.lastDamageCause, .lava)
         }
 
@@ -183,7 +183,7 @@ final class StreamedRunVitalsTests: XCTestCase {
         }
         try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         let health = run.vitals.healthThousandths
-        XCTAssertEqual(health, 100_000 - 2 * 6_390, "the removal tick deals nothing")
+        XCTAssertEqual(health, 100_000 - 2 * 15_904, "the removal tick deals nothing")
         for tick in 1...3 {
             try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
             let cells = hazardCells(of: run)
@@ -482,7 +482,7 @@ final class StreamedRunVitalsTests: XCTestCase {
         let tick = run.currentTick
         let digest = run.snapshot.digest
         let stateDigest = run.stateDigest
-        let ownerBody = run.world.ownerBodyCells
+        let ownerBody = run.world.ownerBody
         var stale: ChunkRegion?
         XCTAssertThrowsError(try run.advance(horizontal: 0, jump: false) { focus in
             var probe = camera
@@ -501,11 +501,11 @@ final class StreamedRunVitalsTests: XCTestCase {
         XCTAssertEqual(run.currentTick, tick, message, file: file, line: line)
         XCTAssertEqual(run.snapshot.digest, digest, message, file: file, line: line)
         XCTAssertEqual(run.stateDigest, stateDigest, message, file: file, line: line)
-        XCTAssertEqual(run.world.ownerBodyCells, ownerBody, message, file: file, line: line)
+        XCTAssertEqual(run.world.ownerBody, ownerBody, message, file: file, line: line)
     }
 
     /// A step whose streaming throws (here a stale visible region) leaves the
-    /// character, vitals, tick, snapshot, state digest and `ownerBodyCells` as
+    /// character, vitals, tick, snapshot, state digest and `ownerBody` as
     /// they were, while the same step with the camera's residency then moves
     /// a falling character or costs health in a lava pocket.
     func testThrowingStepChangesNoVitalsOrOwnerBody() throws {
@@ -516,32 +516,32 @@ final class StreamedRunVitalsTests: XCTestCase {
         }
         let fallingCharacter = falling.character
         assertStaleStepChangesNothing(&falling, camera: camera, "falling")
-        XCTAssertEqual(falling.world.ownerBodyCells, fallingCharacter.bodyCells)
+        XCTAssertEqual(falling.world.ownerBody, fallingCharacter.bodyRect)
         try falling.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         XCTAssertNotEqual(falling.character, fallingCharacter, "the step moves the character")
-        XCTAssertEqual(falling.world.ownerBodyCells, falling.character.bodyCells)
-        XCTAssertNotEqual(falling.world.ownerBodyCells, fallingCharacter.bodyCells)
+        XCTAssertEqual(falling.world.ownerBody, falling.character.bodyRect)
+        XCTAssertNotEqual(falling.world.ownerBody, fallingCharacter.bodyRect)
 
         var pocketCamera = StreamedRunCamera()
         var pocket = try StreamedRun(seed: seed) { pocketCamera.residency(focus: $0) }
         try paintPocket(.lava, into: &pocket)
         assertStaleStepChangesNothing(&pocket, camera: pocketCamera, "lava pocket")
         try pocket.advance(horizontal: 0, jump: false) { pocketCamera.residency(focus: $0) }
-        XCTAssertEqual(pocket.vitals.healthThousandths, 100_000 - 6_390, "the step costs lava damage")
+        XCTAssertEqual(pocket.vitals.healthThousandths, 100_000 - 15_904, "the step costs lava damage")
         XCTAssertEqual(pocket.vitals.lastDamageCause, .lava)
     }
 
-    func testOwnerBodyCellsFollowCharacter() throws {
+    func testOwnerBodyFollowsCharacter() throws {
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: seed, start: .corridor(depth: 1_000)) { camera.residency(focus: $0) }
         run.testSetHealth(100_000)
-        XCTAssertTrue(run.world.simulation.ownerBodyCells.isEmpty, "no tick has run")
+        XCTAssertNil(run.world.simulation.ownerBody, "no tick has run")
         var controller = DescentController(generator: run.world.generator)
         var positions: Set<CellPosition> = []
         for tick in 1...60 {
             let input = controller.input(for: run.character)
             try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) { camera.residency(focus: $0) }
-            XCTAssertEqual(run.world.simulation.ownerBodyCells, run.character.bodyCells, "tick \(tick)")
+            XCTAssertEqual(run.world.simulation.ownerBody, run.character.bodyRect, "tick \(tick)")
             positions.insert(run.character.position)
         }
         XCTAssertGreaterThan(positions.count, 1, "the character moved")

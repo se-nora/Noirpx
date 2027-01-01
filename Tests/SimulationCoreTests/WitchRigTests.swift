@@ -13,11 +13,12 @@ final class WitchRigTests: XCTestCase {
         "hairTip", "hemFront", "hemBack",
     ]
 
+    /// The figure 9 cells tall, times 16/9.
     private static let positions: [[Int32]] = [
-        [0, 960], [0, 1440], [16, 1728], [0, 1888], [272, 1872], [-272, 1904], [-96, 2256],
-        [206, 562], [96, 128], [111, 525], [-96, 128],
-        [80, 1160], [320, 1248], [528, 1456], [-96, 1168], [-32, 920],
-        [-224, 1424], [224, 512], [-256, 512],
+        [0, 1707], [0, 2560], [28, 3072], [0, 3356], [484, 3328], [-484, 3385], [-171, 4011],
+        [366, 999], [171, 228], [197, 933], [-171, 228],
+        [142, 2062], [569, 2219], [711, 2722], [-171, 2076], [-57, 1636],
+        [-398, 2532], [398, 910], [-455, 910],
     ]
 
     func testJointNamesAndReferencePose() {
@@ -44,10 +45,10 @@ final class WitchRigTests: XCTestCase {
 
         // Upper, middle, lower, direction sign, minimum span.
         let bendLimits = [
-            [0, 7, 8, 1, 256],
-            [0, 9, 10, 1, 256],
-            [1, 11, 12, -1, 128],
-            [1, 14, 15, -1, 128],
+            [0, 7, 8, 1, 455],
+            [0, 9, 10, 1, 455],
+            [1, 11, 12, -1, 228],
+            [1, 14, 15, -1, 228],
         ]
         XCTAssertEqual(WitchRig.rig.bendLimits.count, 4)
         XCTAssertEqual(WitchRig.rig.bendLimits.map {
@@ -74,10 +75,9 @@ final class WitchRigTests: XCTestCase {
         XCTAssertGreaterThan(free.min() ?? 0, driven.max() ?? 256)
 
         let radii = WitchRig.rig.joints.map(\.groundRadius)
-        XCTAssertEqual(radii, [208, 184, 216, 112, 48, 48, 48, 88, 128, 88, 128, 80, 80, 48, 80, 80, 80, 48, 48])
-        XCTAssertTrue(radii.allSatisfy { $0 < 256 })
-        XCTAssertEqual(radii[WitchRig.Joint.footNear.rawValue], 128)
-        XCTAssertEqual(radii[WitchRig.Joint.footFar.rawValue], 128)
+        XCTAssertEqual(radii, [370, 327, 384, 199, 85, 85, 85, 156, 228, 156, 228, 142, 142, 85, 142, 142, 142, 85, 85])
+        XCTAssertEqual(radii[WitchRig.Joint.footNear.rawValue], 228)
+        XCTAssertEqual(radii[WitchRig.Joint.footFar.rawValue], 228)
     }
 
     func testBodyAcceptsReferencePoseInBothFacings() throws {
@@ -87,8 +87,8 @@ final class WitchRigTests: XCTestCase {
             let body = try RagdollBody(rig: WitchRig.rig, pose: pose, facing: facing)
             XCTAssertEqual(body.positions, pose)
             for position in pose {
-                XCTAssertTrue((-640...640).contains(position.x), "\(facing) x \(position.x)")
-                XCTAssertTrue((0...2304).contains(position.y), "\(facing) y \(position.y)")
+                XCTAssertTrue((-896...896).contains(position.x), "\(facing) x \(position.x)")
+                XCTAssertTrue((0...4096).contains(position.y), "\(facing) y \(position.y)")
             }
             for foot in [WitchRig.Joint.footNear, .footFar] {
                 XCTAssertEqual(pose[foot.rawValue].y, WitchRig.rig.joints[foot.rawValue].groundRadius)
@@ -133,8 +133,8 @@ final class WitchRigTests: XCTestCase {
         XCTAssertEqual(mirroredWorld, translatedMirror)
 
         // The mirror keeps the joint order: the near foot stays the near foot.
-        XCTAssertEqual(mirrored[WitchRig.Joint.footNear.rawValue], FixedPoint(x: -96, y: 128))
-        XCTAssertEqual(mirrored[WitchRig.Joint.footFar.rawValue], FixedPoint(x: 96, y: 128))
+        XCTAssertEqual(mirrored[WitchRig.Joint.footNear.rawValue], FixedPoint(x: -171, y: 228))
+        XCTAssertEqual(mirrored[WitchRig.Joint.footFar.rawValue], FixedPoint(x: 171, y: 228))
     }
 
     private static func squaredLength(_ from: FixedPoint, _ to: FixedPoint) -> Int64 {
@@ -144,16 +144,16 @@ final class WitchRigTests: XCTestCase {
     }
 
     func testBoxOriginAndWorldPositions() {
-        XCTAssertEqual(WitchRig.boxOrigin(at: CellPosition(x: 0, y: 0)), FixedPoint(x: 640, y: 0))
-        XCTAssertEqual(WitchRig.boxOrigin(at: CellPosition(x: 10, y: 4)), FixedPoint(x: 3200, y: 1024))
+        XCTAssertEqual(WitchRig.boxOrigin(at: CellPosition(x: 0, y: 0)), FixedPoint(x: 896, y: 0))
+        XCTAssertEqual(WitchRig.boxOrigin(at: CellPosition(x: 10, y: 4)), FixedPoint(x: 3456, y: 1024))
         let origin = WitchRig.boxOrigin(at: CellPosition(x: -3, y: -7))
-        XCTAssertEqual(origin, FixedPoint(x: -128, y: -1792))
+        XCTAssertEqual(origin, FixedPoint(x: 128, y: -1792))
 
         let expected: [(joint: WitchRig.Joint, right: FixedPoint, left: FixedPoint)] = [
-            (.root, FixedPoint(x: -128, y: -832), FixedPoint(x: -128, y: -832)),
-            (.hatTip, FixedPoint(x: -224, y: 464), FixedPoint(x: -32, y: 464)),
-            (.footNear, FixedPoint(x: -32, y: -1664), FixedPoint(x: -224, y: -1664)),
-            (.wandTip, FixedPoint(x: 400, y: -336), FixedPoint(x: -656, y: -336)),
+            (.root, FixedPoint(x: 128, y: -85), FixedPoint(x: 128, y: -85)),
+            (.hatTip, FixedPoint(x: -43, y: 2219), FixedPoint(x: 299, y: 2219)),
+            (.footNear, FixedPoint(x: 299, y: -1564), FixedPoint(x: -43, y: -1564)),
+            (.wandTip, FixedPoint(x: 839, y: 930), FixedPoint(x: -583, y: 930)),
         ]
         let right = Self.worldPose(facing: .right, at: CellPosition(x: -3, y: -7))
         let left = Self.worldPose(facing: .left, at: CellPosition(x: -3, y: -7))
@@ -182,7 +182,7 @@ final class WitchRigTests: XCTestCase {
                     try body.drive(joint: joint.rawValue, to: pose[joint.rawValue])
                 }
                 let anchor = RagdollGeometry.cell(body.positions[0])
-                XCTAssertEqual(anchor, CellPosition(x: 2, y: 3))
+                XCTAssertEqual(anchor, CellPosition(x: 3, y: 6))
                 try body.release(from: anchor, impulse: impulse, isBlocked: isBlocked)
                 XCTAssertEqual(body.positions, pose, label)
 
@@ -248,7 +248,7 @@ final class WitchRigTests: XCTestCase {
         let count = try meter.count { Self.runHelpers(drawn: &drawn, world: &world) }
 
         XCTAssertEqual(count.callingThread, 0)
-        // Box origin (896, -256) of the last call, root at x = 0.
-        XCTAssertEqual(world[0], FixedPoint(x: 896, y: 704))
+        // Box origin (1152, -256) of the last call, root at x = 0.
+        XCTAssertEqual(world[0], FixedPoint(x: 1152, y: 1451))
     }
 }

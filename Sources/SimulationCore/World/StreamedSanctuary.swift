@@ -10,7 +10,7 @@
 /// - dc - 34 ... dc - 31: ceiling, open on the guide corridor's cells.
 /// - dc - 30 ... dc + 9: hall, empty.
 /// - dc + 10 ... dc + 13: hall floor, open on `exitX - 6 ... exitX + 6`.
-/// - dc + 14 ... dc + 31: undercroft, empty: the planned body and 2 rows of
+/// - dc + 14 ... dc + 31: undercroft, empty: the body and 2 rows of
 ///   headroom.
 /// - dc + 32 ... dc + 35: undercroft floor, open on the guide corridor's cells.
 ///
@@ -47,12 +47,12 @@ public struct StreamedSanctuary: Equatable, Sendable {
     /// Depth offsets from `crossingDepth`.
     static let ceilingRows = -34 ... -31
     static let hallFloorRows = 10...13
-    /// The undercroft between the floors holds the planned body and 2 rows of
+    /// The undercroft between the floors holds the body and 2 rows of
     /// headroom, so a loose cell on its floor does not stop her.
     static let undercroftFloorRows = undercroftExitOffset...(undercroftExitOffset + 3)
     /// Rows from the crossing depth to the row the undercroft exit column is
     /// taken at: the top row of the undercroft floor.
-    static let undercroftExitOffset = hallFloorRows.upperBound + 1 + PlannedBody.height + 2
+    static let undercroftExitOffset = hallFloorRows.upperBound + 1 + FixtureCharacter.height + 2
 
     /// The room for crossing depth `dc`, from the corridor centers at the
     /// crossing and at the undercroft floor.

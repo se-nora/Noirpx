@@ -411,12 +411,12 @@ public struct Simulation {
     var lastFlaskCollectAudioTick: UInt64? = nil
     var lastFlaskPourAudioTick: UInt64? = nil
     static let flaskAudioIntervalTicks: UInt64 = 6
-    /// The player's body cells, set by Cave Run and StreamedRun before each
+    /// The player's body, set by Cave Run and StreamedRun before each
     /// tick's projectile pass. A shot with an owner (player or creature) passes
-    /// through them unless it has friendlyFire; a world shot does not.
-    /// CreatureTick.advance tests creature-owned paths against them for
-    /// player damage. Empty means no pass-through and no player hits.
-    public var ownerBodyCells: Set<CellPosition> = []
+    /// through it unless it has friendlyFire; a world shot does not.
+    /// CreatureTick.advance tests creature-owned paths against it for
+    /// player damage. Nil means no pass-through and no player hits.
+    public var ownerBody: CellRect? = nil
     /// Active projectiles in the simulation. Advanced after material/explosion pass each tick.
     /// Readable inside the module for session-only entity state the snapshot omits.
     private(set) var projectiles: [ProjectileEntity] = []
@@ -1835,8 +1835,8 @@ public struct Simulation {
                 // Standard projectile (may be explosive, piercing, homing, etc.).
                 let owner = entity.owner
                 let isFriendlyCell: (CellPosition) -> Bool = { cell in
-                    // Friendly body cell: ownerBodyCells contains it AND the shot has an owner
-                    owner != .world && ownerBodyCells.contains(cell)
+                    // Friendly body cell: ownerBody contains it AND the shot has an owner
+                    owner != .world && ownerBody?.contains(cell) == true
                 }
                 let impact = entity.advance(canVisit: canVisit, materialAt: materialAt,
                                             blueprint: blueprint,
@@ -2136,15 +2136,15 @@ public struct Simulation {
     /// never in the player's body when it blocks the character.
     private func isRestable(_ cell: CellPosition, for material: Material, activeChunks: ChunkRegion?) -> Bool {
         self.material(at: cell) == .empty && isOpenToDebris(cell, activeChunks: activeChunks)
-            && !(material.blocksCharacter && ownerBodyCells.contains(cell))
+            && !(material.blocksCharacter && ownerBody?.contains(cell) == true)
     }
 
     /// The cells of one chunk as the search of waiting debris reads them.
     private func debrisRows(of position: ChunkPosition, activeChunks: ChunkRegion?) -> DebrisChunkRows {
         guard isOpenToDebris(position, activeChunks: activeChunks) else { return .closed }
         // The world's edge does not fall on a chunk edge.
-        let columns = Self.localCellsInBounds(chunkCoordinate: position.x)
-        let lines = Self.localCellsInBounds(chunkCoordinate: position.y)
+        let columns = Self.localCells(of: Self.coordinateBounds, chunkCoordinate: position.x)
+        let lines = Self.localCells(of: Self.coordinateBounds, chunkCoordinate: position.y)
         var rows = DebrisChunkRows.closed
         let cells = chunk(at: position)?.cells.storage
         let classes = DebrisChunkRows.classByRawValue
@@ -2163,20 +2163,22 @@ public struct Simulation {
             rows.empty[y] = empty & columns
             rows.filled[y] = filled & columns
         }
-        for cell in ownerBodyCells {
-            let (bodyChunk, index) = SimulationGrid.locate(cell)
-            guard bodyChunk == position else { continue }
-            rows.body[index / Self.chunkWidth] |= 1 << UInt64(index % Self.chunkWidth)
+        if let body = ownerBody {
+            let bodyColumns = Self.localCells(of: body.minX...body.maxX, chunkCoordinate: position.x)
+            let bodyLines = Self.localCells(of: body.minY...body.maxY, chunkCoordinate: position.y)
+            for y in 0..<Self.chunkWidth where bodyLines & (1 << UInt64(y)) != 0 {
+                rows.body[y] = bodyColumns
+            }
         }
         return rows
     }
 
     /// Bit n is set when local coordinate n of the chunks at `chunkCoordinate`
-    /// on one axis lies inside `coordinateBounds`.
-    private static func localCellsInBounds(chunkCoordinate: Int) -> UInt64 {
+    /// on one axis lies inside `range`.
+    private static func localCells(of range: ClosedRange<Int>, chunkCoordinate: Int) -> UInt64 {
         let origin = chunkCoordinate * chunkWidth
-        let first = max(coordinateBounds.lowerBound - origin, 0)
-        let last = min(coordinateBounds.upperBound - origin, chunkWidth - 1)
+        let first = max(range.lowerBound - origin, 0)
+        let last = min(range.upperBound - origin, chunkWidth - 1)
         guard first <= last else { return 0 }
         return (UInt64.max << UInt64(first)) & (UInt64.max >> UInt64(chunkWidth - 1 - last))
     }

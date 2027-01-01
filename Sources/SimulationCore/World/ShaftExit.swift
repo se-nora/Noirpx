@@ -1,6 +1,6 @@
 /// How `CaveBodyConnector.openShaftExit` left the way out of the spawn shaft.
 enum ShaftExit: Equatable {
-    /// The planned body gets from the spawn to the largest open part of the cave;
+    /// The body gets from the spawn to the largest open part of the cave;
     /// `route` is every cell (`gy * width + gx`) it sweeps on a shortest way from
     /// the spawn to the lowest place of that part.
     case alreadyOpen(route: Set<Int>)

@@ -3,7 +3,7 @@ import SimulationCore
 extension SandboxScenario {
     /// A streamed run from the spawn pad of a world whose terrain has no floor
     /// under the spawn room, with no input: the generator's pad carries the
-    /// character. Without it she would fall 725 cells and die.
+    /// character. From the middle of that room she would fall 724 cells and die.
     static let streamedStartFloor = SandboxScenario(
         id: "streamed-start-floor",
         title: "Streamed start floor",

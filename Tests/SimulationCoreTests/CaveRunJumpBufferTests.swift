@@ -29,7 +29,7 @@ final class CaveRunJumpBufferTests: XCTestCase {
     private func makeCaveFall() throws -> CaveRun {
         var cells: [CellPosition: Material] = [:]
         for x in 0..<64 { cells[CellPosition(x: x, y: 4)] = .solid }
-        return try CaveRun.authored(seed: 7, width: 64, height: 32, cells: cells,
+        return try CaveRun.authored(seed: 7, width: 64, height: 40, cells: cells,
                                     playerPosition: CellPosition(x: 30, y: 20))
     }
 

@@ -1,6 +1,11 @@
 import SimulationCore
 
-/// Draws the witch's posed joints into a 64 by 64 picture, 4 sub-pixels per cell.
+/// Draws the witch's posed joints into a 96 by 96 picture, 4 sub-pixels per cell.
+///
+/// Lengths in the drawing code are written for the figure of
+/// `WitchRig.referenceHeight`, as the rig's tables are; the shape and geometry
+/// functions of this file scale them to her box. Line weights and small details
+/// are counted in whole pixels instead and do not scale.
 ///
 /// The picture depends only on the arguments of the call. The arithmetic is
 /// integer, so every build and machine gives the same bytes.
@@ -10,11 +15,12 @@ import SimulationCore
 /// array, makes the next call allocate through copy-on-write: keep one `var` of
 /// each and pass the array `inout`.
 public struct WitchRasterizer: Sendable {
-    /// Sub-pixels per side: 16 cells, so that a lying body fits.
-    public static let width = FigureCanvas.width
-    public static let height = FigureCanvas.height
+    /// Sub-pixels per side: 24 cells, so that a body stretched out from the root
+    /// fits in every direction.
+    public static let width = 96
+    public static let height = width
     public static let pixelsPerCell = FigureCanvas.pixelsPerCell
-    public static let byteCount = FigureCanvas.byteCount
+    public static let byteCount = width * height * 4
 
     /// Alpha is a class mark, not opacity: a glow or lit pixel is drawn fully
     /// opaque with its RGB as stored. Never blend with this alpha.
@@ -23,11 +29,10 @@ public struct WitchRasterizer: Sendable {
     public static let litAlpha = FigureCanvas.litAlpha
 
     private typealias Point = FigureCanvas.Point
-    private typealias Frame = FigureCanvas.Frame
 
     /// Scratch, overwritten by every call. Points are in canvas units.
     private var points: [Point]
-    private var canvas = FigureCanvas()
+    private var canvas = FigureCanvas(side: Self.width)
     /// RGBA per `Ink` raw value. Stored, so that no call initialises a static.
     private let palette: [SIMD4<UInt8>]
 
@@ -37,7 +42,7 @@ public struct WitchRasterizer: Sendable {
     }
 
     /// Overwrites every byte of `pixels` (RGBA, row 0 on top) and returns the
-    /// lower left cell of the 16 by 16 cells the picture covers.
+    /// lower left cell of the 24 by 24 cells the picture covers.
     ///
     /// `joints` holds one world position per `WitchRig.Joint`, `pixels` has
     /// `byteCount` bytes. Parts outside the picture are clipped.
@@ -56,7 +61,7 @@ public struct WitchRasterizer: Sendable {
         drawArm(elbow: .elbowFar, hand: .handFar, sleeve: .farArm, skin: .farSkin)
         drawLeg(knee: .kneeFar, foot: .footFar, cloth: .farArm, boot: .farBoot, torso: torso)
         drawLeg(knee: .kneeNear, foot: .footNear, cloth: .hat, boot: .leather, torso: torso)
-        canvas.addCapsule(face.at(head, -115, 51), point(.hairTip), 166, 83)
+        addCapsule(face.at(head, -115, 51), point(.hairTip), 166, 83)
         paint(.hair)
         drawTorso(torso)
         drawHead(face, torso: torso)
@@ -78,10 +83,10 @@ public struct WitchRasterizer: Sendable {
         canvas.clear()
         let origin = Self.originCell(around: joints[0])
         // By name, not from `hatJoints`: the first use of that static allocates.
-        points[WitchRig.Joint.hatBase.rawValue] = FigureCanvas.point(joints[0], origin: origin)
-        points[WitchRig.Joint.hatFront.rawValue] = FigureCanvas.point(joints[1], origin: origin)
-        points[WitchRig.Joint.hatBack.rawValue] = FigureCanvas.point(joints[2], origin: origin)
-        points[WitchRig.Joint.hatTip.rawValue] = FigureCanvas.point(joints[3], origin: origin)
+        points[WitchRig.Joint.hatBase.rawValue] = canvas.point(joints[0], origin: origin)
+        points[WitchRig.Joint.hatFront.rawValue] = canvas.point(joints[1], origin: origin)
+        points[WitchRig.Joint.hatBack.rawValue] = canvas.point(joints[2], origin: origin)
+        points[WitchRig.Joint.hatTip.rawValue] = canvas.point(joints[3], origin: origin)
         drawHat(facing: facing, torso: Frame(up: Point(x: 0, y: -Point.one), facing: facing))
         canvas.drawOutline()
         canvas.writePixels(palette: palette, into: &pixels)
@@ -97,7 +102,7 @@ public struct WitchRasterizer: Sendable {
         let origin = Self.originCell(around: joints[WitchRig.Joint.root.rawValue])
         var index = 0
         while index < joints.count {
-            points[index] = FigureCanvas.point(joints[index], origin: origin)
+            points[index] = canvas.point(joints[index], origin: origin)
             index += 1
         }
         return origin
@@ -113,43 +118,44 @@ public struct WitchRasterizer: Sendable {
         points[joint.rawValue]
     }
 
-    // MARK: - Body parts, in canvas units
+    // MARK: - Body parts, in reference units
 
     private mutating func drawArm(elbow: WitchRig.Joint, hand: WitchRig.Joint, sleeve: Ramp, skin: Ramp) {
-        canvas.addCapsule(point(.chest), point(elbow), 96, 83)
+        addCapsule(point(.chest), point(elbow), 96, 83)
         paint(sleeve)
-        canvas.addCapsule(point(elbow), point(hand), 77, 64)
+        addCapsule(point(elbow), point(hand), 77, 64)
         paint(sleeve.mid)
-        canvas.addCapsule(point(hand), point(hand), 77, 77)
+        addCapsule(point(hand), point(hand), 77, 77)
         paint(skin)
     }
 
     /// The toes follow the torso, not the shin: a bent standing knee would push
-    /// a shin-perpendicular toe below the ground.
+    /// a shin-perpendicular toe below the ground. The sole lies so far below the
+    /// ankle that the outline under it is the lowest row of her box.
     private mutating func drawLeg(knee: WitchRig.Joint, foot: WitchRig.Joint, cloth: Ramp, boot: Ramp,
                                   torso: Frame) {
         let ankle = point(foot)
-        canvas.addCapsule(point(.root), point(knee), 109, 90)
+        addCapsule(point(.root), point(knee), 109, 90)
         paint(cloth)
-        canvas.addCapsule(point(knee), ankle, 83, 70)
+        addCapsule(point(knee), ankle, 83, 70)
         paint(cloth.mid)
         let shin = Point.unit(point(knee) - ankle) ?? torso.up
-        canvas.addCapsule(ankle.moved(along: shin, by: 179), ankle, 70, 70)
+        addCapsule(ankle.moved(along: shin, byReference: 179), ankle, 70, 70)
         paint(boot)
-        canvas.addCapsule(torso.at(ankle, -51, -16), torso.at(ankle, 179, -16), 54, 54)
+        addCapsule(torso.at(ankle, -51, -28), torso.at(ankle, 179, -28), 54, 54)
         paint(boot)
     }
 
     private mutating func drawTorso(_ torso: Frame) {
         let root = point(.root), chest = point(.chest)
-        canvas.addCapsule(root, chest, 192, 186)
+        addCapsule(root, chest, 192, 186)
         paint(.cloth)
-        canvas.addCapsule(torso.at(chest, -141, -19), torso.at(root, 141, 64), 38, 38)
+        addCapsule(torso.at(chest, -141, -19), torso.at(root, 141, 64), 38, 38)
         paint(.leather1)
 
         let hemDirection = Point.unit(point(.hemFront) - point(.hemBack)) ?? torso.forward
-        let back = point(.hemBack).moved(along: hemDirection, by: -48)
-        let front = point(.hemFront).moved(along: hemDirection, by: 48)
+        let back = point(.hemBack).moved(along: hemDirection, byReference: -48)
+        let front = point(.hemFront).moved(along: hemDirection, byReference: 48)
         let middle = torso.at(Point.midpoint(point(.hemBack), point(.hemFront)), 0, -38)
         let backNotch = torso.at(Point.midpoint(back, middle), 0, 96)
         let frontNotch = torso.at(Point.midpoint(middle, front), 0, 96)
@@ -162,34 +168,35 @@ public struct WitchRasterizer: Sendable {
         canvas.polygon[6] = torso.at(root, 192, 77)
         canvas.addPolygon(cornerCount: 7)
         paint(.cloth)
-        canvas.addCapsule(torso.at(root, -64, -64), torso.at(backNotch, 0, 64), 32, 32)
-        canvas.addCapsule(torso.at(root, 64, -64), torso.at(frontNotch, 0, 64), 32, 32)
+        addCapsule(torso.at(root, -64, -64), torso.at(backNotch, 0, 64), 32, 32)
+        addCapsule(torso.at(root, 64, -64), torso.at(frontNotch, 0, 64), 32, 32)
         paint(.cloth1)
 
-        canvas.addCapsule(torso.at(root, -192, 83), torso.at(root, 192, 83), 64, 64)
+        addCapsule(torso.at(root, -192, 83), torso.at(root, 192, 83), 64, 64)
         paint(.leather1)
-        stamp(torso.at(root, 32, 83), .buckle)
-        canvas.addCapsule(torso.at(root, -166, 38), torso.at(root, -192, -150), 83, 83)
+        stampBlock(torso.at(root, 32, 83), .buckle)
+        addCapsule(torso.at(root, -166, 38), torso.at(root, -192, -150), 83, 83)
         paint(.green)
-        stamp(torso.at(root, -166, 102), .leather2)
+        stampBlock(torso.at(root, -166, 102), .leather2)
     }
 
     private mutating func drawHead(_ face: Frame, torso: Frame) {
         let head = point(.head)
-        canvas.addCapsule(torso.at(point(.chest), 0, 90), head, 58, 58)
+        addCapsule(torso.at(point(.chest), 0, 90), head, 58, 58)
         paint(.skin1)
-        canvas.addCapsule(head, head, 218, 218)
+        addCapsule(head, head, 218, 218)
         paint(.skin1)
-        canvas.addCapsule(face.at(head, -32, 166), face.at(head, -192, 13), 96, 96)
+        addCapsule(face.at(head, -32, 166), face.at(head, -192, 13), 96, 96)
         paint(.hair1)
         let crown = face.at(head, -19, 32)
-        canvas.addCapsule(crown, crown, 224, 224)
-        canvas.clipShape(from: head, face, up: 58...FigureCanvas.unlimited)
+        addCapsule(crown, crown, 224, 224)
+        clipShape(from: head, face, up: 58...FigureCanvas.unlimited)
         paint(.hair)
-        stamp(face.at(head, 122, 19), .outline)
-        stamp(face.at(head, 122, -45), .outline)
-        stamp(face.at(head, 128, -90), .skin2)
-        stamp(face.at(head, 77, -128), .skin0)
+        // The eye: two blocks, 2 pixels apart so that they join.
+        stampBlock(face.at(head, 122, 27), .outline)
+        stampBlock(face.at(head, 122, -45), .outline)
+        stampBlock(face.at(head, 128, -90), .skin2)
+        stampBlock(face.at(head, 77, -128), .skin0)
     }
 
     private mutating func drawHat(facing: RagdollFacing, torso: Frame) {
@@ -203,40 +210,41 @@ public struct WitchRasterizer: Sendable {
         let middle = Point.midpoint(base, tip)
         canvas.polygon[0] = hat.at(base, -211, 38)
         canvas.polygon[1] = hat.at(middle, -134, 0)
-        canvas.polygon[2] = tip
+        // Past the joint, so that the outline of the tip reaches the top of her box.
+        canvas.polygon[2] = hat.at(tip, 0, 24)
         canvas.polygon[3] = hat.at(middle, 96, 0)
         canvas.polygon[4] = hat.at(base, 211, 38)
         canvas.addPolygon(cornerCount: 5)
         paint(.hat)
         canvas.addPolygon(cornerCount: 5)
-        canvas.clipShape(from: base, hat, up: 90...166)
+        clipShape(from: base, hat, up: 90...166)
         paint(.leather1)
-        stamp(hat.at(base, 38, 128), .buckle)
-        canvas.addCapsule(point(.hatBack), base, 64, 90)
-        canvas.addCapsule(base, point(.hatFront), 90, 64)
+        stampBlock(hat.at(base, 38, 128), .buckle)
+        addCapsule(point(.hatBack), base, 64, 90)
+        addCapsule(base, point(.hatFront), 90, 64)
         paint(.hat)
     }
 
     private mutating func drawWand(_ torso: Frame) {
         let hand = point(.handNear), tip = point(.wandTip)
         let direction = Point.unit(tip - hand) ?? torso.up
-        let butt = hand.moved(along: direction, by: -160)
-        canvas.addCapsule(butt, tip, 48, 48)
+        let butt = hand.moved(along: direction, byReference: -160)
+        addCapsule(butt, tip, 48, 48)
         paint(.wood)
-        canvas.addCapsule(butt, hand, 58, 58)
+        addCapsule(butt, hand, 58, 58)
         paint(.leather1)
     }
 
-    /// 3 by 3 pixels over everything else, without an outline.
+    /// 5 by 5 pixels over everything else, without an outline.
     private mutating func drawGlow() {
         let center = point(.wandTip)
-        var rowOffset = -1
-        while rowOffset <= 1 {
-            var columnOffset = -1
-            while columnOffset <= 1 {
+        var rowOffset = -2
+        while rowOffset <= 2 {
+            var columnOffset = -2
+            while columnOffset <= 2 {
                 let ink: Ink = switch abs(rowOffset) + abs(columnOffset) {
-                case 0: .glow2
-                case 1: .glow1
+                case 0, 1: .glow2
+                case 2: .glow1
                 default: .glow0
                 }
                 stamp(center + Point(x: columnOffset * FigureCanvas.unitsPerPixel,
@@ -245,6 +253,18 @@ public struct WitchRasterizer: Sendable {
             }
             rowOffset += 1
         }
+    }
+
+    // MARK: - Shapes, in reference units
+
+    /// `FigureCanvas.addCapsule` with radii in reference units.
+    private mutating func addCapsule(_ start: Point, _ end: Point, _ startRadius: Int, _ endRadius: Int) {
+        canvas.addCapsule(start, end, scaled(startRadius), scaled(endRadius))
+    }
+
+    /// `FigureCanvas.clipShape` with heights in reference units.
+    private mutating func clipShape(from origin: Point, _ frame: Frame, up: ClosedRange<Int>) {
+        canvas.clipShape(from: origin, frame.axes, up: scaled(up.lowerBound)...scaled(up.upperBound))
     }
 
     private mutating func paint(_ ramp: Ramp) {
@@ -258,6 +278,51 @@ public struct WitchRasterizer: Sendable {
 
     private mutating func stamp(_ point: Point, _ ink: Ink) {
         canvas.stamp(point, ink.rawValue)
+    }
+
+    /// Paints the 2 by 2 pixels whose common corner is nearest to `point`: those
+    /// from the pixel that holds the point half a pixel to its upper left.
+    private mutating func stampBlock(_ point: Point, _ ink: Ink) {
+        let side = FigureCanvas.unitsPerPixel
+        let first = point - Point(x: side / 2, y: side / 2)
+        stamp(first, ink)
+        stamp(first + Point(x: side, y: 0), ink)
+        stamp(first + Point(x: 0, y: side), ink)
+        stamp(first + Point(x: side, y: side), ink)
+    }
+}
+
+// MARK: - Geometry
+
+/// A length in reference units, in canvas units: both are 256 per cell.
+private func scaled(_ reference: Int) -> Int {
+    Int(WitchRig.scaled(Int32(reference)))
+}
+
+/// The axes of one of her body parts, for offsets in reference units.
+private struct Frame {
+    let axes: FigureCanvas.Frame
+
+    var forward: FigureCanvas.Point { axes.forward }
+    var up: FigureCanvas.Point { axes.up }
+
+    init(forward: FigureCanvas.Point, up: FigureCanvas.Point) {
+        axes = FigureCanvas.Frame(forward: forward, up: up)
+    }
+
+    init(up: FigureCanvas.Point, facing: RagdollFacing) {
+        axes = FigureCanvas.Frame(up: up, facing: facing)
+    }
+
+    func at(_ origin: FigureCanvas.Point, _ forwardOffset: Int, _ upOffset: Int) -> FigureCanvas.Point {
+        axes.at(origin, scaled(forwardOffset), scaled(upOffset))
+    }
+}
+
+private extension FigureCanvas.Point {
+    /// `moved(along:by:)` with a distance in reference units.
+    func moved(along direction: FigureCanvas.Point, byReference distance: Int) -> FigureCanvas.Point {
+        moved(along: direction, by: scaled(distance))
     }
 }
 

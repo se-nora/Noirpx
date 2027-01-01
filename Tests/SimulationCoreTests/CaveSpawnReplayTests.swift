@@ -106,8 +106,8 @@ final class CaveSpawnReplayTests: XCTestCase {
             }
         }
 
-        // Walk phase: 7 ticks of horizontal -1
-        for step in 1...7 {
+        // Walk phase: horizontal -1 until she is over the shaft
+        for step in 1...CaveSpawnTemplate.walkOffSteps {
             let tick = 60 + step
             let tick64 = UInt64(tick)
             do { try sim.advance() } catch { XCTFail("Advance failed at walk tick \(tick): \(error)"); return .insufficientDescent(0) }
@@ -122,7 +122,7 @@ final class CaveSpawnReplayTests: XCTestCase {
         var fallTicks = 0
         while fallTicks < 60 {
             fallTicks += 1
-            let tick = 67 + fallTicks
+            let tick = 60 + CaveSpawnTemplate.walkOffSteps + fallTicks
             let tick64 = UInt64(tick)
             do { try sim.advance() } catch { XCTFail("Advance failed at fall tick \(tick): \(error)"); return .insufficientDescent(0) }
             let snap = sim.snapshot

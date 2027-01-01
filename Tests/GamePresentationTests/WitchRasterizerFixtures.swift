@@ -107,7 +107,8 @@ enum WitchRasterizerFixtures {
         return Picture(pixels: pixels, origin: origin)
     }
 
+    /// `points` are written for the figure of `WitchRig.referenceHeight`.
     private static func pose(_ name: String, _ points: [(Int32, Int32)]) -> Pose {
-        Pose(name: name, joints: points.map { FixedPoint(x: $0.0, y: $0.1) })
+        Pose(name: name, joints: points.map { FixedPoint(x: WitchRig.scaled($0.0), y: WitchRig.scaled($0.1)) })
     }
 }

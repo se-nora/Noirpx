@@ -9,7 +9,7 @@ final class StreamedGoldPickupTests: XCTestCase {
     /// The tick the character stops on.
     private let stopTick = 32
     /// The tick the firebolt is cast on.
-    private let castTick = 34
+    private let castTick = 33
     /// The completed ticks on which the scuttler loses a hit point and dies, as measured.
     private let hurtTick = 61
     private let deathTick = 62

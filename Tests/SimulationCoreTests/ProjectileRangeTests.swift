@@ -6,7 +6,7 @@ import XCTest
 final class ProjectileRangeTests: XCTestCase {
 
     /// The farthest a spell flew under the former range clamp (18 cells),
-    /// which left casts expiring beside the 5×9 character in a 427-cell view.
+    /// which left casts expiring beside the character in a 427-cell view.
     private let formerRangeCap = 18
 
     private func chebyshev(_ a: CellPosition, _ b: CellPosition) -> Int {

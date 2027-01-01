@@ -5,11 +5,15 @@ import XCTest
 final class BeaconHazardTests: XCTestCase {
     private let frozen = ChunkRegion(x: 100...100, y: 100...100)
 
-    /// Walks the seed's course to the first column where the body touches the
-    /// vent, four cells before the vent's first column.
+    /// The first column at which the body reaches the vent's left column.
+    private static func contactX(of run: BeaconRun) -> Int {
+        run.course.ventX.lowerBound + 1 - FixtureCharacter.width
+    }
+
+    /// Walks the seed's course to the first column where the body touches the vent.
     private func reachVent() throws -> BeaconRun {
         var run = try BeaconRun(seed: DailyWorld.seed)
-        let contactX = run.course.ventX.lowerBound - 4
+        let contactX = Self.contactX(of: run)
         var jumped = false
         for _ in 0..<300 where run.outcome == .playing && run.character.position.x < contactX {
             let gap = !jumped && run.character.position.x >= run.course.gap.lowerBound - 5 && run.character.grounded
@@ -25,19 +29,21 @@ final class BeaconHazardTests: XCTestCase {
     func testVentContactUsesHalfOpenBodyBoundaries() throws {
         let run = try BeaconRun(seed: DailyWorld.seed)
         let vent = run.course.ventX
-        XCTAssertFalse(run.touchesVent(.init(x: vent.lowerBound - 5, y: 0)))
-        XCTAssertTrue(run.touchesVent(.init(x: vent.lowerBound - 4, y: 0)))
+        let contactX = Self.contactX(of: run)
+        XCTAssertFalse(run.touchesVent(.init(x: contactX - 1, y: 0)))
+        XCTAssertTrue(run.touchesVent(.init(x: contactX, y: 0)))
         XCTAssertTrue(run.touchesVent(.init(x: vent.upperBound, y: 6)))
         XCTAssertFalse(run.touchesVent(.init(x: vent.upperBound + 1, y: 0)))
         XCTAssertFalse(run.touchesVent(.init(x: vent.lowerBound, y: 7)))
-        XCTAssertFalse(run.touchesVent(.init(x: vent.lowerBound, y: -9)))
-        XCTAssertTrue(run.touchesVent(.init(x: vent.lowerBound, y: -8)))
+        XCTAssertFalse(run.touchesVent(.init(x: vent.lowerBound, y: -FixtureCharacter.height)))
+        XCTAssertTrue(run.touchesVent(.init(x: vent.lowerBound, y: 1 - FixtureCharacter.height)))
     }
 
     func testDamageCadenceAndFailureBeatsGoalAndPulse() throws {
         try skipUnlessSlowTier()
         var run = try reachVent()
         let vent = run.course.ventX.lowerBound
+        let contactX = Self.contactX(of: run)
         for _ in 1..<BeaconRun.damageIntervalTicks {
             try run.advance(horizontal: 0, jump: false)
             XCTAssertEqual(run.health, 2)
@@ -46,13 +52,13 @@ final class BeaconHazardTests: XCTestCase {
         XCTAssertEqual(run.health, 1)
         XCTAssertEqual(run.damageCooldown, BeaconRun.damageIntervalTicks)
         for _ in 0..<6 { try run.advance(horizontal: 1, jump: false) }
-        XCTAssertEqual(run.character.position.x, vent + 2)
+        XCTAssertEqual(run.character.position.x, contactX + 6)
         while run.damageCooldown > 1 {
             try run.advance(horizontal: 0, jump: false)
         }
         try run.paint(.fire, at: .init(x: vent + 7, y: 0))
         try run.advance(horizontal: 1, jump: false, pulse: true)
-        XCTAssertEqual(run.character.position.x, vent + 3)
+        XCTAssertEqual(run.character.position.x, contactX + 7)
         XCTAssertEqual(run.health, 0)
         XCTAssertEqual(run.outcome, .exhausted)
         XCTAssertEqual(run.lastDamageSource, .fire)

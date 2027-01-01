@@ -152,9 +152,10 @@ final class StreamedRunPermadeathHostTests: XCTestCase {
         return metadata.runIdentity
     }
 
-    /// Paints, for the worker's next tick, lava into the character's 5 × 9 body
-    /// and a solid ring around it (77 cells): 45 lava cells cost 45 × 142
-    /// thousandths a tick.
+    /// Paints, for the worker's next tick, lava into the character's 7 × 16 body
+    /// and a solid ring around it. The 162 cells exceed the
+    /// `Simulation.maxSpellCommandsPerTick` of one tick, so the top of the
+    /// pocket stays open; the lava below still kills.
     private func paintLavaPocket(_ worker: SimulationWorker, around character: FixtureCharacter) {
         let origin = character.position
         for y in (origin.y - 1)...(origin.y + FixtureCharacter.height) {

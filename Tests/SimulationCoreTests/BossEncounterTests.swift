@@ -183,12 +183,12 @@ final class BossEncounterTests: XCTestCase {
     }
 
     func testDamageNeedsTheBodyToTouchTheDangerArea() {
-        // Target at x 243: the burst covers x 237 to 253, a body is 5 wide.
-        for (x, damage) in [(232, 0), (233, 12), (253, 12), (254, 0)] {
+        // Target at x 243: the burst covers x 238 to 254, a body is 7 wide.
+        for (x, damage) in [(231, 0), (232, 12), (254, 12), (255, 0)] {
             var boss = aboutToAttack(health: 240)
             let target = CellPosition(x: 243, y: 49)
             for _ in 0..<36 { _ = boss.advance(.init(bodyOrigin: target)) }
-            XCTAssertEqual(boss.dangerRects, [CellRect(minX: 237, minY: 45, maxX: 253, maxY: 61)])
+            XCTAssertEqual(boss.dangerRects, [CellRect(minX: 238, minY: 49, maxX: 254, maxY: 65)])
             XCTAssertEqual(boss.advance(.init(bodyOrigin: CellPosition(x: x, y: 49))).playerDamage, damage, "x \(x)")
         }
     }
@@ -206,17 +206,17 @@ final class BossEncounterTests: XCTestCase {
             }
             let middle = CellPosition(x: 250, y: 49)
             let corner = CellPosition(x: 203, y: 43)
-            XCTAssertEqual(rects(0, target: middle), [CellRect(minX: 244, minY: 45, maxX: 260, maxY: 61)])
-            XCTAssertEqual(rects(0, target: corner), [CellRect(minX: 203, minY: 43, maxX: 213, maxY: 55)])
+            XCTAssertEqual(rects(0, target: middle), [CellRect(minX: 245, minY: 49, maxX: 261, maxY: 65)])
+            XCTAssertEqual(rects(0, target: corner), [CellRect(minX: 203, minY: 43, maxX: 214, maxY: 59)])
             XCTAssertEqual(rects(1, target: middle), [CellRect(minX: 203, minY: 49, maxX: 300, maxY: 55)])
             XCTAssertEqual(rects(1, target: CellPosition(x: 250, y: 84)),
                            [CellRect(minX: 203, minY: 84, maxX: 300, maxY: 90)])
             XCTAssertEqual(rects(2, target: middle), [
-                CellRect(minX: 203, minY: 43, maxX: 209, maxY: 62), CellRect(minX: 222, minY: 43, maxX: 233, maxY: 62),
-                CellRect(minX: 246, minY: 43, maxX: 257, maxY: 62), CellRect(minX: 270, minY: 43, maxX: 281, maxY: 62),
-                CellRect(minX: 294, minY: 43, maxX: 300, maxY: 62)
+                CellRect(minX: 203, minY: 43, maxX: 210, maxY: 62), CellRect(minX: 223, minY: 43, maxX: 234, maxY: 62),
+                CellRect(minX: 247, minY: 43, maxX: 258, maxY: 62), CellRect(minX: 271, minY: 43, maxX: 282, maxY: 62),
+                CellRect(minX: 295, minY: 43, maxX: 300, maxY: 62)
             ])
-            XCTAssertEqual(rects(2, target: corner).first, CellRect(minX: 203, minY: 43, maxX: 210, maxY: 62))
+            XCTAssertEqual(rects(2, target: corner).first, CellRect(minX: 203, minY: 43, maxX: 211, maxY: 62))
             XCTAssertEqual(rects(3, target: middle), arena.addSpots.map {
                 CellRect(minX: $0.x, minY: $0.y, maxX: $0.x + 2, maxY: $0.y + 2)
             })

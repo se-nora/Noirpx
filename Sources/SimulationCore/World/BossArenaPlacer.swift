@@ -90,7 +90,7 @@ struct BossArenaPlacer {
             carvable = search.carvableCells(grid, keptOut: keptOut)
             bodies = search.reach(from: spawn.1 * search.width + spawn.0,
                                   through: search.boxes(in: zip(open, carvable).map { $0 || $1 },
-                                                        width: PlannedBody.width, height: PlannedBody.height))
+                                                        width: FixtureCharacter.width, height: FixtureCharacter.height))
         }
     }
 
@@ -112,7 +112,7 @@ struct BossArenaPlacer {
     }
 
     /// False when a way open in `before` is closed in `after`: open cells from
-    /// the spawn to the goal, or the playable or the planned body from the spawn to
+    /// the spawn to the goal, or the body from the spawn to
     /// the goal or into the arena door.
     func keepsRoutes(before: [[Material]], after: [[Material]], spawn: (Int, Int), goal: (Int, Int),
                      arena: BossArena?) -> Bool {
@@ -121,23 +121,20 @@ struct BossArenaPlacer {
         return zip(had, has).allSatisfy { !$0 || $1 }
     }
 
-    /// Which of the `keepsRoutes` ways the grid has: the cells', then each body's
+    /// Which of the `keepsRoutes` ways the grid has: the cells', then the body's
     /// to the goal and to the door.
     private func routes(_ grid: [[Material]], spawn: (Int, Int), goal: (Int, Int),
                         arena: BossArena?) -> [Bool] {
         let open = search.openCells(grid)
         let spawnKey = spawn.1 * width + spawn.0
         let cellRoute = search.reach(from: spawnKey, through: open).visited[goal.1 * width + goal.0]
-        let bodies = [(FixtureCharacter.width, FixtureCharacter.height), (PlannedBody.width, PlannedBody.height)]
-        return [cellRoute] + bodies.flatMap { bodyWidth, bodyHeight in
-            bodyRoutes(open: open, spawnKey: spawnKey, goal: goal, arena: arena,
-                       bodyWidth: bodyWidth, bodyHeight: bodyHeight)
-        }
+        return [cellRoute] + bodyRoutes(open: open, spawnKey: spawnKey, goal: goal, arena: arena)
     }
 
-    /// Whether a body of this size gets from the spawn to the goal, and into the door.
-    private func bodyRoutes(open: [Bool], spawnKey: Int, goal: (Int, Int), arena: BossArena?,
-                            bodyWidth: Int, bodyHeight: Int) -> [Bool] {
+    /// Whether the body gets from the spawn to the goal, and into the door.
+    private func bodyRoutes(open: [Bool], spawnKey: Int, goal: (Int, Int), arena: BossArena?) -> [Bool] {
+        let bodyWidth = FixtureCharacter.width
+        let bodyHeight = FixtureCharacter.height
         // No body fits between the borders of a smaller grid.
         guard width >= bodyWidth + 2, height >= bodyHeight + 2 else { return [false, false] }
         let bodies = search.reach(from: spawnKey,
@@ -189,9 +186,9 @@ struct BossArenaPlacer {
     /// The body positions beside the door that fit its height: a body on one of
     /// them walks straight in.
     private func doorApproaches(of arena: BossArena) -> [Int] {
-        (0...(BossArena.doorHeight - PlannedBody.height)).map {
-            key(arena.bodyOrigin(column: -PlannedBody.width, row: BossArena.mainFloorRow + $0,
-                                 bodyWidth: PlannedBody.width))
+        (0...(BossArena.doorHeight - FixtureCharacter.height)).map {
+            key(arena.bodyOrigin(column: -FixtureCharacter.width, row: BossArena.mainFloorRow + $0,
+                                 bodyWidth: FixtureCharacter.width))
         }
     }
 
@@ -205,8 +202,8 @@ struct BossArenaPlacer {
         for corner in bodies.order {
             let gx = corner % width
             let gy = corner / width
-            for row in max(1, gy - 1)...min(height - 2, gy + PlannedBody.height) {
-                for column in max(1, gx - 1)...min(width - 2, gx + PlannedBody.width) {
+            for row in max(1, gy - 1)...min(height - 2, gy + FixtureCharacter.height) {
+                for column in max(1, gx - 1)...min(width - 2, gx + FixtureCharacter.width) {
                     let cell = row * width + column
                     guard !open[cell], !carvable[cell], !keptOut[cell] else { continue }
                     for y in max(1, row - 1)...min(height - 2, row + 1) {
@@ -252,8 +249,8 @@ struct BossArenaPlacer {
         // as the spawn shaft: they change nothing there, and can leave it.
         let passable = zip(open, carvable).map { $0 || $1 }
 
-        let bodyWidth = PlannedBody.width
-        let bodyHeight = PlannedBody.height
+        let bodyWidth = FixtureCharacter.width
+        let bodyHeight = FixtureCharacter.height
         let spawnKey = spawn.1 * width + spawn.0
         let insideDoor = key(arena.bodyOrigin(column: BossArena.wallThickness, row: BossArena.mainFloorRow,
                                               bodyWidth: bodyWidth))

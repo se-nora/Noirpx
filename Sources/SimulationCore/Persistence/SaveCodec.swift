@@ -16,7 +16,7 @@ public struct SaveCodec: Sendable {
     /// blocks, then the whole-file checksum (`SaveChecksum`).
     public static let runFormatVersion: UInt16 = 11
     /// Rules version for the canonical save format.
-    public static let rulesVersion: UInt16 = 39
+    public static let rulesVersion: UInt16 = 40
     /// Rules version used by v3 format saves.
     public static let v3RulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)
@@ -2858,7 +2858,7 @@ public struct SaveCodec: Sendable {
             let sizeX = Int(try payloadI32())
             let sizeY = Int(try payloadI32())
             // Validate both dimensions independently (not just max) to prevent
-            // negative/zero bounds from trapping in BiomeHazard.bodyCells loops.
+            // a hazard without cells (negative/zero size).
             try validateHazardSizeXY(sizeX, sizeY)
             let fallSpeed = Int(try payloadI32())
             let landed = try payloadU8() == 1

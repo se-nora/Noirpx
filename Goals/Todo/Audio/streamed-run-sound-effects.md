@@ -29,7 +29,7 @@ emits most of these events, but the worker installs the audio sink only on a
 - `StreamedRun` (`Sources/SimulationCore/Session/StreamedRun.swift`): a
   `setAudioPlayback(_:)` that forwards to the world and emits no ambient bed.
   `advance(input:residency:)` passes the moved body position, the one it
-  already uses for `ownerBodyCells`. The Cave Run passes the position before
+  already uses for `ownerBody`. The Cave Run passes the position before
   the move; the streamed run steps its body first, so it has the newer one.
 - Player hurt and death in `StreamedRun.advance`, by Cave Run's rule
   (`CaveRun.changeVitals`, `flushPlayerAudio`): one hurt when the shown health

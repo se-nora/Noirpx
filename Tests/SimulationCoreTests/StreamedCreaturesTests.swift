@@ -281,7 +281,7 @@ final class StreamedCreaturesTests: XCTestCase {
             for y in (run.spawn.y - 6)..<run.spawn.y {
                 XCTAssertTrue(try run.paint(.solid, at: CellPosition(x: x, y: y)))
             }
-            for y in run.spawn.y..<(run.spawn.y + 12) {
+            for y in run.spawn.y..<(run.spawn.y + FixtureCharacter.height + 3) {
                 let cell = CellPosition(x: x, y: y)
                 if !run.character.contains(cell) {
                     XCTAssertTrue(try run.paint(.empty, at: cell))

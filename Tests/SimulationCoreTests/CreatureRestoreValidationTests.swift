@@ -133,7 +133,7 @@ final class CreatureRestoreValidationTests: XCTestCase {
                                                     lastPathRequestTick: 0)
             }
             creature.advance(bounds: Simulation.coordinateBounds, materialAt: materialAt,
-                             characterPosition: target, characterBody: [])
+                             characterPosition: target, characterBody: .empty)
             columns = max(columns, creature.velocity.x.magnitude)
             rows = max(rows, creature.velocity.y.magnitude)
         }

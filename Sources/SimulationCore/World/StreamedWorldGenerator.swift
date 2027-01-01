@@ -55,7 +55,7 @@ public struct StreamedWorldGenerator: Sendable {
     /// `StreamedWorldGeneratorFingerprintTests`. Streamed run saves
     /// (`StreamedRunCodec`) record it and reject another version, because
     /// they store only the chunks that differ from generation.
-    public static let terrainVersion: UInt16 = 7
+    public static let terrainVersion: UInt16 = 8
 
     // World geometry in cells; depth = -1 - y.
     static let worldWidth = 16_384

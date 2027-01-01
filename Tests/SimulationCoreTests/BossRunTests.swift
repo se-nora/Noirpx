@@ -511,26 +511,42 @@ final class BossRunTests: XCTestCase {
         }
     }
 
-    func testTerrainPaintedInTheArenaCanBeErasedAndTheBossHitAgain() throws {
-        var run = try makeFight()
+    func testAShotFromTheFloorAndFromAJumpHitsTheBoss() throws {
         let blueprint = try XCTUnwrap(RecipeRegistry.blueprintById["waterjet"])
-        // A lid between the player's head and the boss, from wall to wall.
-        let lidRow = arena.originY + BossArena.mainFloorRow + FixtureCharacter.height + 1
-        let lid = (BossArena.wallThickness..<(BossArena.width - BossArena.wallThickness)).map {
-            CellPosition(x: arena.originX + $0, y: lidRow)
+        // Under the boss, and beside it with room for the whole jump.
+        for (column, ticksInTheAir) in [(48, 0), (48, 3), (25, 0), (25, 12)] {
+            var run = try makeFight(playerColumn: column)
+            let floorRow = run.character.position.y
+            for _ in 0..<ticksInTheAir {
+                try run.advance(input: CharacterInput(jump: true))
+            }
+            XCTAssertEqual(run.character.position.y > floorRow, ticksInTheAir > 0, "column \(column)")
+            try run.castSpell(blueprint: blueprint, target: try bossCenter(run))
+            for _ in 0..<30 { try run.advance(input: CharacterInput()) }
+            XCTAssertEqual(run.boss?.health, BossEncounter.maxHealth - BossEncounter.shotDamage,
+                           "column \(column), \(ticksInTheAir) ticks into a jump")
+        }
+    }
+
+    func testTerrainPaintedInTheArenaCanBeErasedAndTheBossHitAgain() throws {
+        var run = try makeFight(playerColumn: 10)
+        let blueprint = try XCTUnwrap(RecipeRegistry.blueprintById["waterjet"])
+        // A wall between the player and the boss, from the floor to the ceiling.
+        let wall = (BossArena.mainFloorRow..<(BossArena.height - BossArena.wallThickness)).map {
+            CellPosition(x: arena.originX + 30, y: arena.originY + $0)
         }
         func castAndWait() throws {
             try run.castSpell(blueprint: blueprint, target: try bossCenter(run))
             for _ in 0..<30 { try run.advance(input: CharacterInput()) }
         }
-        for position in lid { try run.testEnqueueMaterial(.solid, at: position) }
+        for position in wall { try run.testEnqueueMaterial(.solid, at: position) }
         try run.advance(input: CharacterInput())
         try castAndWait()
-        XCTAssertEqual(run.boss?.health, BossEncounter.maxHealth, "the lid stops the shot")
+        XCTAssertEqual(run.boss?.health, BossEncounter.maxHealth, "the wall stops the shot")
 
-        for position in lid { try run.testEnqueueMaterial(.empty, at: position) }
+        for position in wall { try run.testEnqueueMaterial(.empty, at: position) }
         try run.advance(input: CharacterInput())
-        XCTAssertTrue(lid.allSatisfy { run.simulation.materialForGameplay(at: $0) != .solid })
+        XCTAssertTrue(wall.allSatisfy { run.simulation.materialForGameplay(at: $0) != .solid })
         try castAndWait()
         XCTAssertEqual(run.boss?.health, BossEncounter.maxHealth - BossEncounter.shotDamage)
     }

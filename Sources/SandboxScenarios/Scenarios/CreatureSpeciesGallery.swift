@@ -25,7 +25,7 @@ extension SandboxScenario {
                 + [
                     // The low wall and the hexmage's ledge.
                     SandboxShape(.sanctuaryWall, SandboxRect(x: 82, y: 44, width: 2, height: 3)),
-                    SandboxShape(.sanctuaryWall, SandboxRect(x: 40, y: 49, width: 21, height: 1)),
+                    SandboxShape(.sanctuaryWall, SandboxRect(x: 40, y: 53, width: 21, height: 1)),
                 ]
                 + galleryDuels.map { SandboxShape(.empty, $0.chamber) }
                 + galleryDuels.compactMap(\.sand).map { SandboxShape(.sand, $0) },
@@ -40,9 +40,9 @@ extension SandboxScenario {
     /// The species that aim at the player: the hexmage on its ledge, the others
     /// on the floor, at distances that let each walk before it arrives.
     private static let galleryPlayerHunters: [SandboxCreature] = [
-        (.hexmage, 50, 50, 1),
+        (.hexmage, 50, 54, 1),
         (.chargeshade, 36, 44, 1), (.healmender, 44, 44, 1), (.cowardmite, 52, 44, 1),
-        (.splitling, 70, 44, -1), (.summoner, 73, 44, -1), (.suicidegrub, 77, 44, -1),
+        (.splitling, 72, 44, -1), (.summoner, 75, 44, -1), (.suicidegrub, 79, 44, -1),
         (.spitling, 91, 44, -1), (.burstback, 101, 44, -1), (.turretmoth, 110, 44, -1),
     ].map { (kind: Creature.Kind, x: Int, y: Int, direction: Int) in
         SandboxCreature(kind: kind, position: CellPosition(x: x, y: y), direction: direction)

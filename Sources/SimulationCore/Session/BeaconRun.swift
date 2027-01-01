@@ -64,7 +64,7 @@ public struct BeaconRun {
             for y in -1...course.sandHeight { try place(.sand, x: x, y: y) }
         }
         for x in 6...10 {
-            try place(.pitch, x: x, y: 13)
+            try place(.pitch, x: x, y: 20)
         }
     }
 

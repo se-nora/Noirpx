@@ -24,7 +24,7 @@ extension SandboxScenario {
             spells: ["timer", "firebolt", "bomb", "timer", "firebolt", "speed_up", "speed_up", "bomb"]
         ),
         inputs: [
-            SandboxInput(tick: 10, action: .castWand(aim: CellPosition(x: 120, y: 30))),
+            SandboxInput(tick: 10, action: .castWand(aim: CellPosition(x: 120, y: 28))),
         ],
         camera: SandboxCamera(center: CellPosition(x: 64, y: 32), longEdgeCells: 128)
     )

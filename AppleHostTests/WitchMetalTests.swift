@@ -129,7 +129,8 @@ final class WitchMetalTests: MetalPictureTestCase {
         _ = try await stage.draw(first)
         let hud = try stage.reference(for: first).hud
 
-        // Move the camera until her box lies under as much of the HUD as possible.
+        // Move the camera until her box lies under as much of the HUD as possible,
+        // at least one cell inside the 64 x 40 cell picture.
         let scale = 10
         func coverage(_ camera: CellPosition) -> Int {
             let left = (player.x - camera.x + 32) * scale
@@ -144,8 +145,8 @@ final class WitchMetalTests: MetalPictureTestCase {
             return count
         }
         var best = camera
-        for y in (player.y - 9)...(player.y + 18) {
-            for x in (player.x - 26)...(player.x + 31) {
+        for y in (player.y + FixtureCharacter.height - 18)...(player.y + 18) {
+            for x in (player.x + FixtureCharacter.width - 31)...(player.x + 31) {
                 let candidate = CellPosition(x: x, y: y)
                 if coverage(candidate) > coverage(best) { best = candidate }
             }

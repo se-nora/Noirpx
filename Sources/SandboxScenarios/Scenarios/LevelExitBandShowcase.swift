@@ -19,9 +19,9 @@ extension SandboxScenario {
             shapes: [
                 SandboxShape(.solid, SandboxRect(x: 1, y: 1, width: 126, height: 10)),
                 SandboxShape(.empty, SandboxRect(x: 44, y: 2, width: 40, height: 7)),
-                SandboxShape(.solid, SandboxRect(x: 52, y: 20, width: 25, height: 4)),
+                SandboxShape(.solid, SandboxRect(x: 52, y: 16, width: 25, height: 4)),
             ],
-            player: CellPosition(x: 62, y: 24)
+            player: CellPosition(x: 61, y: 20)
         ),
         inputs: [],
         camera: SandboxCamera(center: CellPosition(x: 64, y: 20), longEdgeCells: 64)

@@ -99,11 +99,9 @@ final class WandLightTests: XCTestCase {
         }
     }
 
-    /// The cave frame without the wand light is the light map from before the
-    /// wand had one. The digest pins that map at the default view; that it
-    /// equals the pre-wand bytes is inferred, not measured: the golden from
-    /// before the wand light is of a wider view and an earlier cave, matched
-    /// there, and only the view and the generated cave have changed since.
+    /// The cave frame without the wand light has its own digest, so that a change
+    /// of the wand light alone leaves it as it was. A change of the light model or
+    /// of the scene moves it together with the cave golden of `LightingMetalTests`.
     func testTheCaveWithoutTheWandLightKeepsItsEarlierBytes() throws {
         let cave = try SharedLightingCave.plain.get()
         let others = cave.scene.frame.lightSources.filter { $0.id != RenderLightSource.wandLightId }
@@ -111,7 +109,7 @@ final class WandLightTests: XCTestCase {
         let map = LightingPass.lightMap(lightSources: others, snapshot: cave.scene.snapshot,
                                         viewport: cave.scene.viewport, camera: cave.scene.camera)
         XCTAssertEqual(SHA256.hash(data: map).map { String(format: "%02x", $0) }.joined(),
-                       "d5297cddbf906fea9c82867d3f7a36c97d8a83ff437cd656e4005a84dd37a249")
+                       "473f39502e3a327786ab1a88ee4ec4d5f7d56791f76a246f3e082e3787c4b5b2")
     }
 
     // MARK: - Between two ticks
@@ -270,13 +268,16 @@ final class WandLightTests: XCTestCase {
         return try XCTUnwrap(lights.first)
     }
 
-    /// The world cell of the only pixel in the glow's centre colour.
+    /// The world cell of the middle of the glow: the only pixel in its centre
+    /// colour with that colour on all four sides.
     private static func glowCell(_ witch: RenderWitch) throws -> CellPosition {
         let picture = WitchRasterizerFixtures.draw(witch.joints, facing: witch.facing, isHatWorn: witch.isHatWorn,
                                                    isWandHeld: witch.isWandHeld)
         var cells: [CellPosition] = []
-        for row in 0..<WitchRasterizer.height {
-            for column in 0..<WitchRasterizer.width where picture.rgba(column: column, row: row) == glowCenter {
+        for row in 1..<(WitchRasterizer.height - 1) {
+            for column in 1..<(WitchRasterizer.width - 1) where [(0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)].allSatisfy({
+                picture.rgba(column: column + $0.0, row: row + $0.1) == glowCenter
+            }) {
                 cells.append(CellPosition(x: picture.origin.x + column / 4,
                                           y: picture.origin.y + (WitchRasterizer.height - 1 - row) / 4))
             }

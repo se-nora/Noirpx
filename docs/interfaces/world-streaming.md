@@ -41,7 +41,7 @@ rectangle with shared lattice values and is bit-equal to it;
 `simulationChunkContent(at:)` returns one 64 × 64 chunk with each cell in its
 start state at the ambient temperature of its tile and zero motion.
 
-`StreamedWorldGenerator.terrainVersion` (7) names the terrain this output
+`StreamedWorldGenerator.terrainVersion` (8) names the terrain this output
 belongs to. `StreamedWorldGeneratorFingerprintTests` pins an FNV-1a
 fingerprint over every plane (materials, thermal states, velocities,
 remainders) of ten sampled chunks for three seeds next to it: any change to
@@ -57,7 +57,7 @@ Layers, in priority order per cell:
 3. **Carved paths (empty):** a 97 × 64 spawn room at the top; a 25-cell-wide
    guide corridor from depth 8 to the bottom, meandering ±640 cells around
    x = 8,192 (`corridorCenterX(atY:)`, at most about 0.94 cells per row, so a
-   5 × 9 character always fits); and one 25-cell-tall gallery across the full
+   7 × 16 character always fits); and one 25-cell-tall gallery across the full
    interior width in each band (`galleryCenterY(band:atX:)`, which returns a
    cell y).
 4. **Spawn pad:** rock in `spawnPad`, one row as wide as the character
@@ -199,7 +199,7 @@ the undercroft floor.
   -30 ... +9, empty; hall floor +10 ... +13, shell except the exit hole
   `exitX` ± 6; undercroft +14 ... +31, empty; undercroft floor +32 ... +35,
   shell except the corridor's cells. `outer` is 153 × 70 cells, the hall
-  interior 145 × 40. The undercroft's 18 rows hold the 16-row planned body with
+  interior 145 × 40. The undercroft's 18 rows hold her 16-row body with
   2 rows to spare, so a loose cell on its floor does not stop her.
 - **Exit hole:** `undercroftExitX` is the corridor center at `dc` + 32. With
   s = 1 when it lies at or right of `cx`, else -1, `exitX` = cx - 56s: the
@@ -689,10 +689,11 @@ collapses for at most 120 ticks while the world goes on, until
 value throws `StreamedRunError.invalidStart`. Positions come from the
 generator alone. `.spawnPad` stands the character on the generator's planned
 `spawnPad` under the spawn room (floor row -73; see [Generator](#generator)).
-`.corridor` centers the character on the guide corridor at that depth; a body
-that would meet a sanctuary room's `outer` (depths `dc` - 34 ... `dc` + 41)
-stands on the room's hall floor instead, centered on the corridor column of
-the hall's top row.
+`.corridor` puts the character's lowest row at that depth and centers it on the
+guide corridor at the body's center row, so the whole body is inside the
+corridor however far it leans over the body's height; a body that would meet a
+sanctuary room's `outer` (depths `dc` - 34 ... `dc` + 41) stands on the room's
+hall floor instead, centered on the corridor column of the hall's top row.
 `.gallery` starts at x = 9,214, 8 cells below the band's gallery center row.
 `init` builds the world, places the character, asks `residency` once for the
 start focus and runs the priority `recenter`, so every in-world `.critical` and
@@ -720,7 +721,7 @@ Cave Run does the opposite (it ticks the material world, then moves the
 character), because it has no focus. The streamed world needs the post-move
 camera center to pick the next focus, so the character must move first; the
 character still reads a complete snapshot, the one the last step published.
-The character's body becomes the world's `ownerBodyCells` before the world
+The character's body becomes the world's `ownerBody` before the world
 ticks. After the commit a living character takes Cave Run's material contact
 damage on the new state (lava 142 and acid 236 thousandths per body cell once
 lava, acid and fire together reach 2 cells; fire a flat 33 per tick from one
@@ -734,7 +735,7 @@ whatever the generator or the store holds there. Cave Run's burning and poison
 statuses have no streamed counterpart. A dead character no longer moves;
 `residency` is still called once per step and the world keeps ticking and
 streaming around the last focus. The step is transactional: a throw leaves
-the run, its vitals and `ownerBodyCells` unchanged, and `residency` is not
+the run, its vitals and `ownerBody` unchanged, and `residency` is not
 called when the character's move throws. Per-tick displacement is at most 1
 cell across and 6 cells up or down (a 3-cell step-up plus a 3-cell velocity
 step), within `maxFocusStepPerTick` (8).
@@ -826,7 +827,7 @@ tick that already has one). Once the character is dead every writer refuses:
 stroke queues nothing. The
 run never drains the dirty or removed sets: the next tick clears them, and the
 host reads `incrementalSnapshot` from the run after each step. As in Cave Run,
-`ownerBodyCells` is the character's body each tick, so a shot with an owner
+`ownerBody` is the character's body each tick, so a shot with an owner
 (player or creature) passes through it unless it has friendly fire.
 
 **Residency mask.** The host's `SnapshotBundle.residentChunks` is
@@ -939,9 +940,9 @@ on each other count of `phasedReplayWorkerCounts` (2 and 4) in one process,
 each with a fresh camera, requires equal final state digest, vitals,
 character, resident set and store, and pins the state digest
 (`GoldenDigests`: `StreamedRunReplayTests/testTwoRunsMatchFinalState` =
-`0xa02aae923daed952`; state
+`0xbc0b177eeb97c368`; state
 digest (snapshot, health, outcome, used sanctuaries, creature population,
-debris), terrain version 7,
+debris), terrain version 8,
 load/keep gaps 4/5, priority cap 8, simulated radius 4, phased schedule, workers-independent,
 digest v24, 427 × 427 view focus clamp through `StreamedRunCamera`);
 `scripts/replay-gate.sh` cross-checks it as a fifth absolute entry.
@@ -1059,7 +1060,7 @@ among rostered kinds (50, turretmoth). A body gap above D puts the two centres
 at least D + 3 apart, so no planned creature starts within detection range of
 the player. Territory notice, which reaches any distance inside a creature's
 territory, is not bounded by D. More than D cells
-separate every spawn's body from the 5 × 9 character body at every
+separate every spawn's body from the 7 × 16 character body at every
 `StreamedRun.Start` (the Chebyshev gap, counting the cells strictly between
 them): the spawn pad, the gallery start of each band, and the corridor start at
 every accepted depth 80...32,000. More than D cells also separate every
@@ -1321,7 +1322,7 @@ what is simulated, so the digest depends on it.
 [Background pre-generation](#background-pre-generation) changes neither a
 result nor a digest. `StreamedWorldReplayTests`
 compares two workers-1 runs and runs on 2 and 4 workers every tick, and pins
-a final digest (`GoldenDigests`: terrain version 7, radii 6/8/4, cap 4, phased
+a final digest (`GoldenDigests`: terrain version 8, radii 6/8/4, cap 4, phased
 schedule, workers-independent, digest v24).
 
 A priority run is reproducible for a given seed, sequence of
@@ -1329,7 +1330,7 @@ A priority run is reproducible for a given seed, sequence of
 depends on the viewport sequence and not only on the seed, and the plan draws
 no random numbers (map iteration feeds a total-order sort, evictions are
 sorted). `StreamedWorldPriorityReplayTests` pins a second final digest
-(`GoldenDigests`: terrain version 7, load and keep gaps 4/5, priority cap 8,
+(`GoldenDigests`: terrain version 8, load and keep gaps 4/5, priority cap 8,
 simulated radius 4, view 427 × 240 through `GamePresentation`
 `FixtureViewport` and `ViewportTracker`, phased schedule, workers-independent,
 digest v24), and compares worker counts like `StreamedWorldReplayTests`. That

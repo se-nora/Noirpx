@@ -161,7 +161,7 @@ final class ChimeWardenTests: XCTestCase {
     func testPointBlankRequiresUnblockedOverlapInPulseLanes() {
         let player = CellPosition(x: 10, y: 0)
         for facing in [-1, 1] {
-            let edge = facing > 0 ? 14 : 10
+            let edge = facing > 0 ? player.x + FixtureCharacter.width - 1 : player.x
             let targetX = edge - facing * 3
             let blockX = edge - facing
             let target: (CellPosition) -> Bool = { $0.x == targetX && (2...6).contains($0.y) }
@@ -172,7 +172,7 @@ final class ChimeWardenTests: XCTestCase {
             XCTAssertTrue(BeaconRun.pulseTouchesOverlap(from: player, facing: facing,
                 materialAt: { $0.x == blockX ? .water : .empty }, targetContains: target))
             XCTAssertFalse(BeaconRun.pulseTouchesOverlap(from: player, facing: facing,
-                materialAt: { _ in .empty }, targetContains: { $0.x == edge - facing * 5 }))
+                materialAt: { _ in .empty }, targetContains: { $0.x == edge - facing * FixtureCharacter.width }))
             XCTAssertFalse(BeaconRun.pulseTouchesOverlap(from: player, facing: facing,
                 materialAt: { _ in .empty }, targetContains: { $0.y == 1 }))
         }
@@ -214,7 +214,7 @@ final class ChimeWardenTests: XCTestCase {
         }
         // The player stands against the threatening warden's left edge, one step
         // before contact.
-        let beside = CellPosition(x: run.warden.position.x - ChimeWarden.width, y: -1)
+        let beside = CellPosition(x: run.warden.position.x - FixtureCharacter.width, y: -1)
         run = BeaconRun(seed: run.seed, course: run.course, simulation: run.simulation,
                         character: FixtureCharacter(position: beside), collected: run.collected,
                         outcome: run.outcome, facing: run.facing, pulseCooldown: run.pulseCooldown,
@@ -227,7 +227,7 @@ final class ChimeWardenTests: XCTestCase {
         XCTAssertFalse(run.touchesWarden(run.character.position))
         XCTAssertEqual(run.health, BeaconRun.maximumHealth)
         XCTAssertEqual(run.damageCooldown, 0)
-        let fire = CellPosition(x: beside.x + ChimeWarden.width, y: 1)
+        let fire = CellPosition(x: beside.x + FixtureCharacter.width, y: 1)
         try run.paint(.fire, at: fire)
         try run.advance(horizontal: 1, jump: false, activeChunks: frozen)
         XCTAssertTrue(run.warden.threatening)

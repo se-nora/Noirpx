@@ -46,7 +46,7 @@ final class GeneratedShaftDescentTests: XCTestCase {
                 events.leavesTunnel = runner.tick + 1
             }
         }
-        XCTAssertEqual(events, Events(entersShaft: 10, entersTunnel: 136, leavesTunnel: 148))
+        XCTAssertEqual(events, Events(entersShaft: 12, entersTunnel: 133, leavesTunnel: 148))
         XCTAssertEqual(scenario.durationTicks, events.leavesTunnel + 30)
         XCTAssertGreaterThan(runner.run.health, 0)
     }

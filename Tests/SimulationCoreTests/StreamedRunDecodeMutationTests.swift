@@ -469,7 +469,8 @@ final class StreamedRunDecodeMutationTests: XCTestCase {
     /// documented error until it has caught up (`save-format.md`).
     func testWindowOnlySaveStopsUntilItCatchesUp() throws {
         let cameraCenter = CellPosition(x: Self.origin.x + 32, y: Self.origin.y + 1)
-        let character = FixtureCharacter(position: CellPosition(x: cameraCenter.x - 2, y: cameraCenter.y - 4),
+        let character = FixtureCharacter(position: CellPosition(x: cameraCenter.x - FixtureCharacter.width / 2,
+                                                             y: cameraCenter.y - FixtureCharacter.height / 2),
                                          grounded: false, verticalVelocity: -12, verticalRemainder: 0)
         XCTAssertEqual(character.cameraCenter, cameraCenter)
         // Empty chunks around the character, so that it keeps falling.

@@ -11,7 +11,7 @@ extension SandboxScenario {
         durationTicks: 160,
         durationRationale: "Measured in completed ticks: the unbraked fall lands at tick 29, the jump into the levitating climb starts on 37 and reaches full speed on 43, the first tick without thrust is 87, the drop reaches terminal speed on 104, the brake holds from 140 through 143 and the floor landing is on 148, leaving 12 ticks to settle.",
         worldWidth: 256,
-        worldHeight: 160,
+        worldHeight: 168,
         seed: 1,
         layout: SandboxLayout(
             shapes: [
@@ -29,6 +29,6 @@ extension SandboxScenario {
             SandboxInput(tick: 139, action: .levitate(true)),
             SandboxInput(tick: 143, action: .levitate(false)),
         ],
-        camera: SandboxCamera(center: CellPosition(x: 128, y: 80), longEdgeCells: 288)
+        camera: SandboxCamera(center: CellPosition(x: 128, y: 84), longEdgeCells: 288)
     )
 }

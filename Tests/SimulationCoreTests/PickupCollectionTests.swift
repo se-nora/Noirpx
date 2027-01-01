@@ -8,7 +8,7 @@ final class PickupCollectionTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// Player body spans x 50...54, y 1...9 on a solid floor at y = 0.
+    /// Player body spans x 50...56, y 1...16 on a solid floor at y = 0.
     private let playerPosition = CellPosition(x: 50, y: 1)
 
     private func makeFloorRun(seed: UInt64 = 7) throws -> CaveRun {
@@ -48,7 +48,7 @@ final class PickupCollectionTests: XCTestCase {
 
     func testGoldPickupCreditsRunGoldOnceAndDisappears() throws {
         var run = try makeFloorRun()
-        run.testAppendPickup(.gold(amount: 7), at: CellPosition(x: 55, y: 1))
+        run.testAppendPickup(.gold(amount: 7), at: CellPosition(x: playerPosition.x + FixtureCharacter.width, y: 1))
         run.testAppendPickup(.gold(amount: 3), at: CellPosition(x: 10, y: 1))
         XCTAssertEqual(run.runGold, 0)
 
@@ -289,7 +289,7 @@ final class PickupCollectionTests: XCTestCase {
         let dropped = WandPart(partType: .emitter, tier: 2,
                                statDeltas: WandStatDeltas(capacityDelta: -1, rechargeDelta: 40),
                                flags: [.chainCast], partId: "walk")
-        run.testAppendPickup(.wandPart(dropped), at: CellPosition(x: 55, y: 1))
+        run.testAppendPickup(.wandPart(dropped), at: CellPosition(x: playerPosition.x + FixtureCharacter.width, y: 1))
         XCTAssertEqual(run.carriedParts, [])
 
         run.advancePickups()
@@ -301,7 +301,7 @@ final class PickupCollectionTests: XCTestCase {
         var run = try makeFloorRun()
         let carried = (0..<24).map { part("held-\($0)") }
         run.testSetCarriedParts(carried)
-        run.testAppendPickup(.wandPart(part("extra")), at: CellPosition(x: 55, y: 1))
+        run.testAppendPickup(.wandPart(part("extra")), at: CellPosition(x: playerPosition.x + FixtureCharacter.width, y: 1))
         let remaining = try XCTUnwrap(run.pickups.first).remainingTicks
 
         run.advancePickups()
@@ -314,7 +314,7 @@ final class PickupCollectionTests: XCTestCase {
         var run = try makeFloorRun()
         let carried = (0..<23).map { part("held-\($0)") }
         run.testSetCarriedParts(carried)
-        run.testAppendPickup(.wandPart(part("lower-id")), at: CellPosition(x: 55, y: 1))
+        run.testAppendPickup(.wandPart(part("lower-id")), at: CellPosition(x: playerPosition.x + FixtureCharacter.width, y: 1))
         run.testAppendPickup(.wandPart(part("higher-id")), at: CellPosition(x: 49, y: 1))
 
         run.advancePickups()

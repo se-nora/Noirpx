@@ -29,7 +29,7 @@ Parent umbrella goal. Sub-goals deliver:
 - `player-body-splash`: falling into water or oil, or landing hard on sand, throws material.
 - `ragdoll-world-response`: blasts and liquid currents move her loose joints (cosmetic).
 
-Rules shared by all three: what moves material is driven by the authoritative 5x9 character box, never by ragdoll
+Rules shared by all three: what moves material is driven by the authoritative 7x16 character box, never by ragdoll
 joints. The ragdoll, hat and wand stay cosmetic: they write no cells or commands and are absent from digests and
 saves.
 

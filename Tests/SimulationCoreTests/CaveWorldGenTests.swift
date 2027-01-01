@@ -834,7 +834,7 @@ final class CaveWorldGenTests: XCTestCase {
                     }
                 }
 
-                // Planned body: ≥ 3 cells from its box to the room walls
+                // Body: ≥ 3 cells from its box to the room walls
                 let bodyLeftCol = layout.bodyLeftCol
                 let bodyRightCol = layout.bodyRightCol
                 let bodyTopRow = layout.bodyTopRow
@@ -1472,7 +1472,7 @@ final class CaveWorldGenTests: XCTestCase {
     }
 
     /// In a full-size level, at least 95% of the open space is reachable from
-    /// the spawn, and 95% of that fits the planned body with side room and
+    /// the spawn, and 95% of that fits the body with side room and
     /// headroom. In a quarter-size test world the walls of the spawn
     /// shaft can cut off a chamber that is a large part of so small a cave.
     func testCavernClearanceMeetsCharacter() {
@@ -1492,9 +1492,9 @@ final class CaveWorldGenTests: XCTestCase {
     }()
 
     /// Every open cell of a layout lies in an empty clearance rectangle, and one such
-    /// rectangle can step to all the others: a planned body fits and gets everywhere.
+    /// rectangle can step to all the others: a body fits and gets everywhere.
     func testCavernLayoutKeepsBodyClearance() {
-        let clearanceWidth = PlannedBody.width + 2, clearanceHeight = PlannedBody.height + 2
+        let clearanceWidth = FixtureCharacter.width + 2, clearanceHeight = FixtureCharacter.height + 2
         for (level, seed, width, height) in Self.layoutCases {
             let layout = caveLevelGenerator(seed: seed, level: level, width: width, height: height).cavernLayout()
             let room = BodyRoom(width: width, height: height, open: layout.open)
@@ -1561,8 +1561,8 @@ final class CaveWorldGenTests: XCTestCase {
         }
     }
 
-    /// The planned body stands at the spawn and gets down to the end of the starting shaft.
-    func testPlannedBodyFitsSpawnAndStartingShaft() throws {
+    /// The body stands at the spawn and gets down to the end of the starting shaft.
+    func testBodyFitsSpawnAndStartingShaft() throws {
         for (level, seed, width, height) in Self.layoutCases {
             let label = "level \(level) seed \(seed) \(width)×\(height)"
             let generator = caveLevelGenerator(seed: seed, level: level, width: width, height: height)
@@ -1571,7 +1571,7 @@ final class CaveWorldGenTests: XCTestCase {
             XCTAssertNotEqual(exit.first, .spawnBlocked, label)
             let layout = try XCTUnwrap(CaveSpawnTemplate.layout(width: width, height: height))
             let room = BodyRoom(world) { !$0.blocksCharacter }
-            let fits = room.fits(bodyWidth: PlannedBody.width, bodyHeight: PlannedBody.height)
+            let fits = room.fits(bodyWidth: FixtureCharacter.width, bodyHeight: FixtureCharacter.height)
             let spawn = layout.spawnCell.1 * width + layout.spawnCell.0
             XCTAssertTrue(fits[spawn], "\(label): no room at the spawn")
             // The shaft is open over its whole width down to its end.

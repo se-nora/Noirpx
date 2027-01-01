@@ -1,7 +1,9 @@
 /// The witch's ragdoll: joints, rig data, reference pose and coordinates.
 ///
 /// Positions are Q8 with y up. The reference pose is relative to the box origin,
-/// the bottom centre of the character box, and faces right. Near and far mean the
+/// the bottom centre of the character box, and faces right. The tables here and
+/// in `WitchMotion` are written for a figure 9 cells tall; `scaled` brings them
+/// to the height of the box. Near and far mean the
 /// viewer's side, so a joint keeps its name when she turns.
 public enum WitchRig {
     /// Raw value = index in the rig, in poses and in `RagdollBody.positions`.
@@ -28,7 +30,16 @@ public enum WitchRig {
     /// The tip of a hat that is off her head: it yields, so the hat can lie still.
     private static let detachedTipStiffness: Int32 = 64
 
-    /// In joint order.
+    /// Cells of height the joint table and the pose tables are written for.
+    static let referenceHeight = 9
+
+    /// A length of the tables in Q8 of the world.
+    public static func scaled(_ reference: Int32) -> Int32 {
+        Int32(IntegerMath.roundedDivide(Int64(reference) * Int64(FixtureCharacter.height),
+                                        by: Int64(referenceHeight)))
+    }
+
+    /// In joint order, in units of `referenceHeight`.
     private static let rows: [JointRow] = [
         JointRow(joint: .root, x: 0, y: 960, isDriven: true, groundRadius: 208),
         JointRow(joint: .chest, x: 0, y: 1440, isDriven: true, groundRadius: 184),
@@ -43,7 +54,7 @@ public enum WitchRig {
         JointRow(joint: .footFar, x: -96, y: 128, isDriven: true, groundRadius: 128),
         JointRow(joint: .elbowNear, x: 80, y: 1160, isDriven: true, groundRadius: 80),
         JointRow(joint: .handNear, x: 320, y: 1248, isDriven: true, groundRadius: 80),
-        JointRow(joint: .wandTip, x: 528, y: 1456, isDriven: true, groundRadius: 48),
+        JointRow(joint: .wandTip, x: 400, y: 1531, isDriven: true, groundRadius: 48),
         JointRow(joint: .elbowFar, x: -96, y: 1168, isDriven: true, groundRadius: 80),
         JointRow(joint: .handFar, x: -32, y: 920, isDriven: true, groundRadius: 80),
         JointRow(joint: .hairTip, x: -224, y: 1424, isDriven: false, groundRadius: 80),
@@ -56,9 +67,9 @@ public enum WitchRig {
             return try RagdollRig(
                 joints: rows.map { row in
                     RagdollRig.JointDefinition(
-                        name: name(row.joint), referencePosition: FixedPoint(x: row.x, y: row.y),
+                        name: name(row.joint), referencePosition: referencePose[row.joint.rawValue],
                         inverseMass: row.isDriven ? drivenInverseMass : freeInverseMass,
-                        groundRadius: row.groundRadius)
+                        groundRadius: scaled(row.groundRadius))
                 },
                 // The soft rods come first, so the rigid rods correct after them
                 // in every solver pass.
@@ -104,7 +115,9 @@ public enum WitchRig {
     }()
 
     /// Q8, relative to the box origin, facing right, in joint order.
-    public static let referencePose: [FixedPoint] = rows.map { FixedPoint(x: $0.x, y: $0.y) }
+    public static let referencePose: [FixedPoint] = rows.map {
+        FixedPoint(x: scaled($0.x), y: scaled($0.y))
+    }
 
     /// Joints that follow a pose while she lives, in joint order. The others are free.
     public static let drivenJoints: [Joint] = rows.filter(\.isDriven).map(\.joint)
@@ -192,6 +205,6 @@ public enum WitchRig {
                                   _ direction: RagdollBendDirection,
                                   minimumSpan: Int32) -> RagdollRig.BendLimitDefinition {
         RagdollRig.BendLimitDefinition(upper: name(upper), middle: name(middle), lower: name(lower),
-                                       direction: direction, minimumSpan: minimumSpan)
+                                       direction: direction, minimumSpan: scaled(minimumSpan))
     }
 }

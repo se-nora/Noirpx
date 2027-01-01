@@ -10,7 +10,7 @@ public struct WitchBody: Equatable, Sendable {
     private static let maximumCellsAcross = 1 + 1
     private static let maximumCellsVertical = FixtureCharacter.maximumStepHeight + 3 + 1
     /// The most steps a collapse takes.
-    public static let maximumCollapseSteps = 120
+    public static let maximumCollapseSteps = 180
     /// Q8 per tick and cell of height, backwards: topples a body that dies
     /// standing still.
     static let collapseTipPerCell: Int32 = 24

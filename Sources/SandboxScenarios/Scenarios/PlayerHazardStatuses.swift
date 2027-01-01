@@ -1,15 +1,15 @@
 import SimulationCore
 
 extension SandboxScenario {
-    /// The player starts on a wall floor with five acid cells in the bottom row
+    /// The player starts on a wall floor with seven acid cells in the bottom row
     /// of the body, walks out of the acid trench and keeps losing health to
     /// the poison it left with.
     static let playerHazardStatuses = SandboxScenario(
         id: "player-hazard-statuses",
         title: "Acid poison outlasts contact",
         summary: "Acid poisons the player; stepping out of the trench stops the contact damage but the poison keeps draining health.",
-        durationTicks: 266,
-        durationRationale: "Acid poisons the player from tick 1; the player steps out of the trench at tick 13; poison drains health until tick 251; the clip ends 15 ticks later, at tick 266.",
+        durationTicks: 264,
+        durationRationale: "Acid poisons the player from tick 1; the player steps out of the trench at tick 11; poison drains health until tick 249; the clip ends 15 ticks later, at tick 264.",
         worldWidth: 96,
         worldHeight: 48,
         seed: 1,

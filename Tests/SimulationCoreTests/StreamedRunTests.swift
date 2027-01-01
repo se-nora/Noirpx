@@ -75,7 +75,26 @@ final class StreamedRunTests: XCTestCase {
         }
         let corridor = try StreamedRun(seed: Self.seed, start: .corridor(depth: 80)) { camera.residency(focus: $0) }
         XCTAssertEqual(corridor.spawn.y, -81)
-        XCTAssertEqual(corridor.spawn.x + 2, corridor.world.generator.corridorCenterX(atY: -81))
+        XCTAssertEqual(corridor.spawn.x + FixtureCharacter.width / 2,
+                       corridor.world.generator.corridorCenterX(atY: -81 + FixtureCharacter.height / 2))
+    }
+
+    /// At every start depth the whole body stands within the corridor's own
+    /// cells, however far the corridor leans over the body's height.
+    func testCorridorBodyFitsTheCorridorAtEveryStartDepth() {
+        let generator = StreamedWorldGenerator(seed: Self.seed)
+        for depth in StreamedRun.corridorStartDepths {
+            let y = -1 - depth
+            let minX = StreamedRun.corridorCenterX(forBodyAt: y, generator: generator) - FixtureCharacter.width / 2
+            let maxX = minX + FixtureCharacter.width - 1
+            for row in y..<(y + FixtureCharacter.height) {
+                let centerX = generator.corridorCenterX(atY: row)
+                guard centerX - minX <= StreamedWorldGenerator.corridorHalfWidth,
+                      maxX - centerX <= StreamedWorldGenerator.corridorHalfWidth else {
+                    return XCTFail("depth \(depth): body columns \(minX)...\(maxX), corridor center \(centerX) at y \(row)")
+                }
+            }
+        }
     }
 
     // MARK: - Biome name

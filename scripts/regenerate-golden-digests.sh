@@ -85,11 +85,11 @@ import Foundation
 internal struct GoldenDigests {
     static let table: [String: UInt64] = [
         "CreatureDefensesTests/testDeterministicReplayGoldenDigest": $creature_val,
-        // Streamed run: state digest (snapshot + health + outcome + used sanctuaries + creature population + debris state), 100,000 HP script, terrain version 7, load/keep gaps 4/5, priority cap 8, simulated radius 4, focus clamped for a 427 x 427 view through GamePresentation StreamedRunCamera (FixtureViewport + ViewportTracker critical/high bands), phased schedule, workers-independent, digest v24.
+        // Streamed run: state digest (snapshot + health + outcome + used sanctuaries + creature population + debris state), 100,000 HP script, terrain version 8, load/keep gaps 4/5, priority cap 8, simulated radius 4, focus clamped for a 427 x 427 view through GamePresentation StreamedRunCamera (FixtureViewport + ViewportTracker critical/high bands), phased schedule, workers-independent, digest v24.
         "StreamedRunReplayTests/testTwoRunsMatchFinalState": $run_val,
-        // Priority-driven streamed world: terrain version 7, load/keep gaps 4/5, priority cap 8, simulated radius 4, view 427 × 240 through GamePresentation FixtureViewport + ViewportTracker (tracker band drift changes it: see testTrackerBandsMatchPriorityGaps), phased schedule, workers-independent, digest v24.
+        // Priority-driven streamed world: terrain version 8, load/keep gaps 4/5, priority cap 8, simulated radius 4, view 427 × 240 through GamePresentation FixtureViewport + ViewportTracker (tracker band drift changes it: see testTrackerBandsMatchPriorityGaps), phased schedule, workers-independent, digest v24.
         "StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick": $priority_val,
-        // Streamed world: terrain version 7, wanted/keep/simulated radii 6/8/4,
+        // Streamed world: terrain version 8, wanted/keep/simulated radii 6/8/4,
         // install cap 4, phased schedule, workers-independent, digest v24.
         "StreamedWorldReplayTests/testTwoRunsMatchEveryTick": $streamed_val,
         "WorldTests/testFixtureReplayAndGoldenDigest": $world_val,

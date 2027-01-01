@@ -3,11 +3,11 @@ import WorldTestSupport
 import XCTest
 
 /// The way out of the spawn shaft: the template ends its shaft at any opening two
-/// rows tall, so the generator carves on until the planned body can leave it.
+/// rows tall, so the generator carves on until the body can leave it.
 final class CaveShaftExitTests: XCTestCase {
     /// On the daily worlds the finished cave has an open way out of the shaft, unless
     /// nothing that may be carved leads there.
-    func testShaftExitLetsPlannedBodyLeave() {
+    func testShaftExitLetsBodyLeave() {
         for seed in DailyWorld.seeds {
             for (width, height) in [(256, 128), (1024, 512)] {
                 let label = "seed \(seed) \(width)×\(height)"
@@ -28,7 +28,7 @@ final class CaveShaftExitTests: XCTestCase {
                 }
                 XCTAssertEqual(exit.cells, carved, label)
                 assertEmpty(exit.route, in: world, label)
-                XCTAssertTrue(bodyReachesExitBand(world, bodyWidth: PlannedBody.width, bodyHeight: PlannedBody.height), label)
+                XCTAssertTrue(bodyReachesExitBand(world, bodyWidth: FixtureCharacter.width, bodyHeight: FixtureCharacter.height), label)
             }
         }
     }
@@ -69,7 +69,7 @@ final class CaveShaftExitTests: XCTestCase {
         Set(rows.flatMap { row in columns.map { row * Self.width + $0 } })
     }
 
-    /// Whether the planned body gets from the spawn into the large room.
+    /// Whether the body gets from the spawn into the large room.
     private func leadsToTheLargeRoom(_ grid: [[Material]]) -> Bool {
         leads(grid, toColumn: 120, row: 20)
     }
@@ -77,7 +77,7 @@ final class CaveShaftExitTests: XCTestCase {
     private func leads(_ grid: [[Material]], toColumn column: Int, row: Int) -> Bool {
         let room = BodyRoom(width: Self.width, height: Self.height, open: grid.flatMap { $0.map { $0 == .empty } })
         let reached = room.reach(from: Self.spawn.1 * Self.width + Self.spawn.0,
-                                 through: room.fits(bodyWidth: PlannedBody.width, bodyHeight: PlannedBody.height))
+                                 through: room.fits(bodyWidth: FixtureCharacter.width, bodyHeight: FixtureCharacter.height))
         return reached[row * Self.width + column]
     }
 
@@ -88,7 +88,7 @@ final class CaveShaftExitTests: XCTestCase {
         XCTAssertTrue(leadsToTheLargeRoom(grid))
         // Straight across: 89 columns of rock, one body tall.
         guard case .carved(let carved, let route) = exit else { return XCTFail("\(exit)") }
-        XCTAssertEqual(carved.count, 89 * PlannedBody.height)
+        XCTAssertEqual(carved.count, 89 * FixtureCharacter.height)
         // The route is the whole sweep: from the spawn's own box into the large room.
         XCTAssertTrue(carved.isSubset(of: route))
         XCTAssertTrue(route.isSuperset(of: cells(columns: 12...18, rows: 20...35)))
@@ -141,7 +141,7 @@ final class CaveShaftExitTests: XCTestCase {
 
     func testShaftExitLeavesTheGridWhenTheSpawnIsBlocked() {
         var original = twoRooms()
-        original[Self.spawn.1 + PlannedBody.height - 1][Self.spawn.0 + PlannedBody.width - 1] = .solid
+        original[Self.spawn.1 + FixtureCharacter.height - 1][Self.spawn.0 + FixtureCharacter.width - 1] = .solid
         var grid = original
         XCTAssertEqual(connector.openShaftExit(grid: &grid, spawn: Self.spawn, keepOut: []), .spawnBlocked)
         XCTAssertEqual(grid, original)

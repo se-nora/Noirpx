@@ -49,13 +49,13 @@ final class GeneratedRangedCreatureTests: XCTestCase {
 
     /// Seed 253 on level 6, a generated Cave Run with no perk and an idle player
     /// (`advance(horizontal: 0, jump: false)` every tick): a generated
-    /// burstback hits the player with its shot at tick 29.
-    /// Health is full through tick 28. At tick 29 the drop is one burstback
+    /// burstback hits the player with its shot at tick 27.
+    /// Health is full through tick 26. At tick 27 the drop is one burstback
     /// shot (`shotHitPoints * 1000` thousandths, cause `.creatureProjectile`), and
     /// the only projectile whose path crosses the body this tick is a
     /// burstback's. The hit is the first damage of any kind.
-    func testSeed253Level6BurstbackShootsPlayerByTick29() throws {
-        let hitTick: UInt64 = 29
+    func testSeed253Level6BurstbackShootsPlayerByTick27() throws {
+        let hitTick: UInt64 = 27
         var run = try CaveRun(seed: 253, level: 6)
         XCTAssertTrue(run.activePerks.isEmpty)
         let fullHealth = run.healthThousandths
@@ -76,9 +76,10 @@ final class GeneratedRangedCreatureTests: XCTestCase {
         XCTAssertEqual(run.lastDamageCause, .creatureProjectile)
         XCTAssertTrue(run.activePerks.isEmpty)
 
+        let body = try XCTUnwrap(run.simulation.ownerBody)
         let hitters = run.simulation.projectiles.filter { entity in
             guard case .creature(_, let kind) = entity.owner, kind == .burstback else { return false }
-            return entity.lastPath.contains(where: run.simulation.ownerBodyCells.contains)
+            return entity.lastPath.contains(where: body.contains)
         }
         XCTAssertEqual(hitters.count, 1, "exactly one burstback projectile crossed the body at tick \(hitTick)")
         XCTAssertEqual(healthBefore - run.healthThousandths, species(for: .burstback).shotHitPoints * 1000)

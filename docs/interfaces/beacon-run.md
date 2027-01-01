@@ -37,7 +37,7 @@ Materials update before the character. After movement, a lower-left character
 y of -20 or below loses, taking precedence over damage and marker checks. Otherwise,
 the vent and health rules below run before marker checks; lethal damage also
 takes precedence over a simultaneous goal. If alive,
-overlap of the 5 × 9 body with each generated 5 × 12 marker collects it.
+overlap of the 7 × 16 body with each generated 5 × 12 marker collects it.
 Overlap with the generated gate wins only once both flags are
 set; visiting early does not automatically win later. Markers are not cells and
 cannot be painted away.
@@ -71,7 +71,7 @@ fixture and sensor are evaluated every gameplay tick, including if their chunk
 is frozen; frozen material itself still obeys the active-region rules.
 
 The character starts with three health. Fire cells and burning oil damage when
-they overlap the 5 × 9 body. Burning pitch damages on overlap or when it shares
+they overlap the 7 × 16 body. Burning pitch damages on overlap or when it shares
 a horizontal or vertical cell edge with the body; corner-only contact is safe.
 This additional pitch boundary makes the blocking material dangerous without
 requiring penetration. Nonburning hot pitch or oil and ordinary water are safe.

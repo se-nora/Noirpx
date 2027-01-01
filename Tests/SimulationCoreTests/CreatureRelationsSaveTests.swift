@@ -175,7 +175,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
 
     func testFlagValuesAndRulesVersion() {
         XCTAssertEqual(SaveCodec.creatureRelationsBlockFlag, 0x0008)
-        XCTAssertEqual(SaveCodec.rulesVersion, 39)
+        XCTAssertEqual(SaveCodec.rulesVersion, 40)
     }
 
     func testBlockLayoutIsCountThenAscendingEntries() throws {
@@ -333,21 +333,22 @@ final class CreatureRelationsSaveTests: XCTestCase {
         // block's throw count adds one byte, 0. Re-recorded after lava
         // containment changed the fixture's world: its hash was
         // 1_022_665_589_484_930_658; seed 42 did not move. Re-recorded for
-        // rulesVersion 38 (caves with room for the planned body): both runs'
+        // rulesVersion 38 (caves with room for a 7 x 16 body): both runs'
         // worlds moved, so both byte counts and hashes moved.
         // Re-recorded for save format 11 and digest version 24 (temperature,
         // latent heat and turn count per cell instead of heat): each saved
         // cell adds 3 bytes, and ice no longer melts beside old slime, which
-        // moves cells in both runs.
+        // moves cells in both runs. Re-recorded for rulesVersion 40 (the witch's
+        // body is 7 x 16 cells).
         let pins: [(run: CaveRun, byteCount: Int, hash: UInt64)] = [
-            (fixture, 920_904, 3_340_720_772_185_330_474),
-            (seed42, 954_434, 3_935_453_084_427_785_010)
+            (fixture, 920_904, 12_608_390_176_332_699_410),
+            (seed42, 954_434, 7_497_883_903_396_421_337)
         ]
         for pin in pins {
             var bytes = formatSevenProjection(try codec.encodeRun(try saveState(of: pin.run)))
             XCTAssertEqual(bytes.count, pin.byteCount)
             XCTAssertEqual(flagsWord(bytes), 0)
-            XCTAssertEqual(rulesWord(bytes), 39)
+            XCTAssertEqual(rulesWord(bytes), 40)
             bytes[8] = 0
             bytes[9] = 0
             XCTAssertEqual(fnv1a64(bytes), pin.hash)
@@ -545,14 +546,14 @@ final class CreatureRelationsSaveTests: XCTestCase {
     // MARK: - Streamed runs
 
     func testStreamedSaveFormatIsUnchangedAndDropsCreatureRelations() throws {
-        XCTAssertEqual(StreamedRunCodec.formatVersion, 10)
+        XCTAssertEqual(StreamedRunCodec.formatVersion, 11)
         XCTAssertEqual(StreamedRunCodec.magic, [0x4E, 0x52, 0x53, 0x57])
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: StreamedRunTests.seed) { camera.residency(focus: $0) }
         let streamedCodec = StreamedRunCodec()
         let without = try streamedCodec.encode(run, wands: .streamedRunStart(seed: run.seed))
         let origin = run.character.position
-        XCTAssertNotEqual(run.testAddCreature(kind: .crawler, position: CellPosition(x: origin.x + 6, y: origin.y)), 0)
+        XCTAssertNotEqual(run.testAddCreature(kind: .crawler, position: CellPosition(x: origin.x + FixtureCharacter.width + 1, y: origin.y)), 0)
         XCTAssertFalse(run.creatures.isEmpty)
         let with = try streamedCodec.encode(run, wands: .streamedRunStart(seed: run.seed))
         XCTAssertEqual(with, without, "a streamed save carries no creature state, relations included")

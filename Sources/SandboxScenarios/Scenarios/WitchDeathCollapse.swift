@@ -7,8 +7,8 @@ extension SandboxScenario {
         id: "witch-death-collapse",
         title: "Witch dies in lava and collapses",
         summary: "The witch stands in shallow lava until it kills her; her body falls over and comes to rest.",
-        durationTicks: 216,
-        durationRationale: "Measured in completed ticks: the lava kills her at 122, and her body comes to rest at 208. "
+        durationTicks: 176,
+        durationRationale: "Measured in completed ticks: the lava kills her at 91, and her body comes to rest at 168. "
             + "Eight more ticks (four video frames) show her lying still.",
         worldWidth: 128,
         worldHeight: 72,

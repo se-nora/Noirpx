@@ -19,10 +19,10 @@ extension SandboxScenario {
             shapes: [
                 SandboxShape(.solid, SandboxRect(x: 1, y: 1, width: 126, height: 10)),
                 // Left wall, the ledge the player stands on, and the roof.
-                SandboxShape(.solid, SandboxRect(x: 1, y: 11, width: 2, height: 30)),
+                SandboxShape(.solid, SandboxRect(x: 1, y: 11, width: 2, height: 33)),
                 SandboxShape(.solid, SandboxRect(x: 3, y: 11, width: 31, height: 10)),
-                SandboxShape(.solid, SandboxRect(x: 1, y: 36, width: 33, height: 5)),
-                SandboxShape(.crystal, SandboxRect(x: 30, y: 21, width: 4, height: 15)),
+                SandboxShape(.solid, SandboxRect(x: 1, y: 39, width: 33, height: 5)),
+                SandboxShape(.crystal, SandboxRect(x: 30, y: 21, width: 4, height: 18)),
                 // Pool flush with the ledge, held by the right wall.
                 SandboxShape(.water, SandboxRect(x: 34, y: 11, width: 90, height: 10)),
                 SandboxShape(.solid, SandboxRect(x: 124, y: 11, width: 3, height: 10)),

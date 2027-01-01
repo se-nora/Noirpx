@@ -24,9 +24,9 @@ final class PlayerOverlayTests: XCTestCase {
         for material in Material.allCases {
             let expected: (burning: Int, cold: Int)
             switch material {
-            case .fire: expected = (45, 45)
-            case .oil: expected = (45, 0)
-            case .pitch: expected = (73, 0)
+            case .fire: expected = (112, 112)
+            case .oil: expected = (112, 0)
+            case .pitch: expected = (158, 0)
             default: expected = (0, 0)
             }
             XCTAssertEqual(count(material, isBurning: true), expected.burning, "burning \(material)")
@@ -36,18 +36,18 @@ final class PlayerOverlayTests: XCTestCase {
         func isPitchMark(_ x: Int, _ y: Int) -> Bool {
             PlayerOverlay.isMarkCell(material: .pitch, isBurning: true, worldX: x, worldY: y, player: player)
         }
-        for (x, y) in [(-3, -2), (3, -2), (-3, 8), (3, 8)] {
+        for (x, y) in [(-3, -2), (5, -2), (-3, 15), (5, 15)] {
             XCTAssertFalse(isPitchMark(x, y), "corner (\(x), \(y))")
         }
-        for (x, y) in [(-3, 3), (3, 3), (0, -2), (0, 8)] {
+        for (x, y) in [(-3, 3), (5, 3), (0, -2), (0, 15)] {
             XCTAssertTrue(isPitchMark(x, y), "edge (\(x), \(y))")
         }
     }
 
     func testOriginRoundsTheCameraTarget() {
-        XCTAssertEqual(PlayerOverlay.origin(cameraTarget: SIMD2(0, 3)), CellPosition(x: -2, y: -1))
-        XCTAssertEqual(PlayerOverlay.origin(cameraTarget: SIMD2(0.5, 2.5)), CellPosition(x: -1, y: -1))
-        XCTAssertEqual(PlayerOverlay.origin(cameraTarget: SIMD2(-0.5, -2.5)), CellPosition(x: -3, y: -7))
+        XCTAssertEqual(PlayerOverlay.origin(cameraTarget: SIMD2(0, 3)), CellPosition(x: -3, y: -5))
+        XCTAssertEqual(PlayerOverlay.origin(cameraTarget: SIMD2(0.5, 2.5)), CellPosition(x: -2, y: -5))
+        XCTAssertEqual(PlayerOverlay.origin(cameraTarget: SIMD2(-0.5, -2.5)), CellPosition(x: -4, y: -11))
         for position in [player, CellPosition(x: 17, y: 40), CellPosition(x: -31, y: -8)] {
             let center = FixtureCharacter(position: position).cameraCenter
             XCTAssertEqual(PlayerOverlay.origin(cameraTarget: SIMD2(Float(center.x), Float(center.y))), position)
@@ -109,32 +109,35 @@ final class PlayerOverlayTests: XCTestCase {
     /// A neighbour in the player's box counts as the robe that covers it, not
     /// as the scene colour the cell buffer holds there.
     func testNeighborsInThePlayersBoxCountAsHerRobe() {
-        // 9 x 13 pixels: the box is columns 2...6 and rows 2...10.
+        // 11 x 20 pixels: the box is columns 2...8 and rows 2...17.
         let boxed = CellPosition(x: 10, y: 20)
+        let camera = FixtureCharacter(position: boxed).cameraCenter
+        let width = 11, height = 20
         func color(x: Int, y: Int, player: CellPosition, surround: UInt32) -> UInt32 {
-            var pixels = [UInt32](repeating: surround, count: 9 * 13)
-            PlayerOverlay.drawMarks([.init(index: y * 9 + x, parity: 0)], player: player, cameraX: 12, cameraY: 25,
-                                    into: &pixels, width: 9, height: 13)
-            return pixels[y * 9 + x]
+            var pixels = [UInt32](repeating: surround, count: width * height)
+            PlayerOverlay.drawMarks([.init(index: y * width + x, parity: 0)], player: player, cameraX: camera.x,
+                                    cameraY: camera.y, into: &pixels, width: width, height: height)
+            return pixels[y * width + x]
         }
-        for (x, y) in [(3, 3), (5, 3), (4, 6), (3, 9), (5, 9)] {
+        for (x, y) in [(3, 3), (7, 3), (5, 9), (3, 16), (7, 16)] {
             XCTAssertEqual(color(x: x, y: y, player: boxed, surround: bright), white, "inside at \(x), \(y)")
             XCTAssertEqual(color(x: x, y: y, player: CellPosition(x: 100, y: 100), surround: bright), black,
                            "box elsewhere at \(x), \(y)")
         }
         // Outside the box with one neighbour in it, on each side: that one is
         // the robe, the bright others decide for black.
-        for (x, y) in [(1, 6), (7, 6), (4, 1), (4, 11)] {
+        for (x, y) in [(1, 9), (9, 9), (5, 1), (5, 18)] {
             XCTAssertEqual(color(x: x, y: y, player: boxed, surround: bright), black, "beside at \(x), \(y)")
             XCTAssertEqual(color(x: x, y: y, player: boxed, surround: black), white, "beside at \(x), \(y)")
         }
         // The same with only the neighbour in the box left unmarked.
-        for (x, y, inside) in [(1, 6, 1), (7, 6, -1), (4, 1, 9), (4, 11, -9)] {
-            let mark = y * 9 + x
-            let others = [-1, 1, -9, 9].filter { $0 != inside }.map { PlayerOverlay.Mark(index: mark + $0, parity: 0) }
-            var pixels = [UInt32](repeating: bright, count: 9 * 13)
-            PlayerOverlay.drawMarks(others + [.init(index: mark, parity: 0)], player: boxed, cameraX: 12, cameraY: 25,
-                                    into: &pixels, width: 9, height: 13)
+        for (x, y, inside) in [(1, 9, 1), (9, 9, -1), (5, 1, width), (5, 18, -width)] {
+            let mark = y * width + x
+            let others = [-1, 1, -width, width].filter { $0 != inside }
+                .map { PlayerOverlay.Mark(index: mark + $0, parity: 0) }
+            var pixels = [UInt32](repeating: bright, count: width * height)
+            PlayerOverlay.drawMarks(others + [.init(index: mark, parity: 0)], player: boxed, cameraX: camera.x,
+                                    cameraY: camera.y, into: &pixels, width: width, height: height)
             XCTAssertEqual(pixels[mark], white, "robe beside \(x), \(y)")
         }
     }
@@ -156,7 +159,7 @@ final class PlayerOverlayTests: XCTestCase {
     }
 
     private func assertPathsAgree(cameraOffset: Int) throws {
-        let marked = [CellPosition(x: 0, y: 2), CellPosition(x: 1, y: 5), CellPosition(x: 3, y: 3)]
+        let marked = [CellPosition(x: 0, y: 2), CellPosition(x: 1, y: 5), CellPosition(x: 5, y: 3)]
         let acid = CellPosition(x: 0, y: 0)
         let lava = CellPosition(x: 2, y: 6)
         let cells: [(position: CellPosition, material: Material, isBurning: Bool)] = [

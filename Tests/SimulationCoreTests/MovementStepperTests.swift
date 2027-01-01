@@ -99,7 +99,7 @@ final class MovementStepperTests: XCTestCase {
 
         let next = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                                 bounds: bounds, materialAt: flatFloor,
-                                characterPosition: farPlayer, state: .wander)
+                                aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(next, CellPosition(x: 11, y: 1))
         XCTAssertEqual(direction, 1)
     }
@@ -113,7 +113,7 @@ final class MovementStepperTests: XCTestCase {
 
         let next = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                                 bounds: bounds, materialAt: flatFloor,
-                                characterPosition: farPlayer, state: .wander)
+                                aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(next, pos) // Stays in place
         XCTAssertEqual(direction, -1) // Reversed
     }
@@ -128,7 +128,7 @@ final class MovementStepperTests: XCTestCase {
 
         let next = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                                 bounds: bounds, materialAt: floorWithGap,
-                                characterPosition: farPlayer, state: .wander)
+                                aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(next, pos)
         XCTAssertEqual(direction, -1)
     }
@@ -142,7 +142,7 @@ final class MovementStepperTests: XCTestCase {
 
         let next = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                                 bounds: bounds, materialAt: floorWithGap,
-                                characterPosition: farPlayer, state: .chase)
+                                aim: CreatureAim(characterPosition: farPlayer), state: .chase)
         XCTAssertEqual(next, pos)
         XCTAssertEqual(direction, 1) // Does NOT reverse in chase
     }
@@ -156,7 +156,7 @@ final class MovementStepperTests: XCTestCase {
 
         let next = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                                 bounds: bounds, materialAt: flatFloor,
-                                characterPosition: player, state: .chase)
+                                aim: CreatureAim(characterPosition: player), state: .chase)
         XCTAssertEqual(next, CellPosition(x: 11, y: 1))
         XCTAssertEqual(direction, 1) // Turns toward player
     }
@@ -204,56 +204,56 @@ final class MovementStepperTests: XCTestCase {
         for _ in 1..<4 {
             pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                                bounds: bounds, materialAt: flatFloor,
-                               characterPosition: farPlayer, state: .wander)
+                               aim: CreatureAim(characterPosition: farPlayer), state: .wander)
             XCTAssertEqual(pos.y, 1, "Should stay on ground during cadence")
         }
 
         // Tick 4: phase == hopInterval -> launch! y += 1
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: flatFloor,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos.y, 2, "Launch: y+1")
         XCTAssertEqual(phase, -5, "Phase = -jumpArc.count+1 = -6+1 = -5")
 
         // Tick 5: mid-hop, idx = 6 + (-5) = 1 -> y += 1 (apex +2 total)
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: flatFloor,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos.y, 3, "Apex: y+1 from launch")
         XCTAssertEqual(phase, -4)
 
         // Tick 6: idx = 2 -> y += 0 (hold at apex)
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: flatFloor,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos.y, 3, "Hold at apex")
         XCTAssertEqual(phase, -3)
 
         // Tick 7: idx = 3 -> y += -1 (descend)
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: flatFloor,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos.y, 2, "Descend: y-1")
         XCTAssertEqual(phase, -2)
 
         // Tick 8: idx = 4 -> y += -1 (back to ground level)
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: flatFloor,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos.y, 1, "Back to ground level")
         XCTAssertEqual(phase, -1)
 
         // Tick 9: idx = 5 -> y += 0 (settle)
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: flatFloor,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos.y, 1, "Settle")
         XCTAssertEqual(phase, 0, "Phase reset to 0 on landing")
 
         // Next tick back to counting
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: flatFloor,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos.y, 1)
         XCTAssertEqual(phase, 1)
     }
@@ -267,37 +267,37 @@ final class MovementStepperTests: XCTestCase {
         // Launch tick: x += 1
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: flatFloor,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos.x, 11, "Moves horizontally on launch")
 
         // Apex tick 1: x += 1
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: flatFloor,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos.x, 12, "Moves horizontally at apex")
 
         // Hold at apex: x += 1
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: flatFloor,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos.x, 13, "Moves horizontally at apex hold")
 
         // Descend: x += 1
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: flatFloor,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos.x, 14, "Moves horizontally on descend")
 
         // Back to ground: x += 1
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: flatFloor,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos.x, 15, "Moves horizontally on return")
 
         // Settle: x += 1
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: flatFloor,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos.x, 16, "Moves horizontally on settle")
         XCTAssertEqual(phase, 0)
     }
@@ -310,12 +310,12 @@ final class MovementStepperTests: XCTestCase {
 
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: flatFloor,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos.x, 10, "No horizontal movement when direction=0")
 
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: flatFloor,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos.x, 10)
     }
 
@@ -327,7 +327,7 @@ final class MovementStepperTests: XCTestCase {
 
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: flatFloor,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos.y, 4, "Falls one cell")
         XCTAssertEqual(phase, 0, "Phase reset on fall")
     }
@@ -344,44 +344,44 @@ final class MovementStepperTests: XCTestCase {
         // Launch
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: floorEndingAt,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos, CellPosition(x: 5, y: 2))
 
         // Apex
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: floorEndingAt,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos, CellPosition(x: 6, y: 3))
 
         // Hold
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: floorEndingAt,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos, CellPosition(x: 7, y: 3))
 
         // Descend
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: floorEndingAt,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos, CellPosition(x: 8, y: 2))
 
         // Back to ground level (but no floor!)
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: floorEndingAt,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos, CellPosition(x: 9, y: 1))
 
         // Settle - no floor at x=9, y=1 -> falls next tick
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: floorEndingAt,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos, CellPosition(x: 10, y: 1))
         XCTAssertEqual(phase, 0)
 
         // Next tick: unsupported at y=1, x=10 -> falls
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: floorEndingAt,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos.y, 0, "Falls after landing over void")
     }
 
@@ -397,37 +397,37 @@ final class MovementStepperTests: XCTestCase {
         // Launch from solid ground
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: floorWithGap,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos, CellPosition(x: 3, y: 2)) // +1, +1
 
         // Apex 1
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: floorWithGap,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos, CellPosition(x: 4, y: 3))
 
         // Hold at apex
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: floorWithGap,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos, CellPosition(x: 5, y: 3))
 
         // Descend
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: floorWithGap,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos, CellPosition(x: 6, y: 2))
 
         // Back to ground
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: floorWithGap,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos, CellPosition(x: 7, y: 1))
 
         // Settle - now on solid ground at x=7 (body covers 7,8,9 - floor at 7,8,9 is solid)
         pos = stepper.step(into: pos, direction: &direction, movementPhase: &phase,
                            bounds: bounds, materialAt: floorWithGap,
-                           characterPosition: farPlayer, state: .wander)
+                           aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         XCTAssertEqual(pos, CellPosition(x: 8, y: 1))
         XCTAssertEqual(phase, 0)
     }
@@ -445,10 +445,10 @@ final class MovementStepperTests: XCTestCase {
         for _ in 0..<50 {
             pos1 = stepper.step(into: pos1, direction: &dir1, movementPhase: &phase1,
                                 bounds: bounds, materialAt: flatFloor,
-                                characterPosition: farPlayer, state: .wander)
+                                aim: CreatureAim(characterPosition: farPlayer), state: .wander)
             pos2 = stepper.step(into: pos2, direction: &dir2, movementPhase: &phase2,
                                 bounds: bounds, materialAt: flatFloor,
-                                characterPosition: farPlayer, state: .wander)
+                                aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         }
 
         XCTAssertEqual(pos1, pos2)
@@ -469,10 +469,10 @@ final class MovementStepperTests: XCTestCase {
         for _ in 0..<50 {
             pos1 = stepper.step(into: pos1, direction: &dir1, movementPhase: &phase1,
                                 bounds: bounds, materialAt: floorWithGap,
-                                characterPosition: farPlayer, state: .wander)
+                                aim: CreatureAim(characterPosition: farPlayer), state: .wander)
             pos2 = stepper.step(into: pos2, direction: &dir2, movementPhase: &phase2,
                                 bounds: bounds, materialAt: floorWithGap,
-                                characterPosition: farPlayer, state: .wander)
+                                aim: CreatureAim(characterPosition: farPlayer), state: .wander)
         }
 
         XCTAssertEqual(pos1, pos2)

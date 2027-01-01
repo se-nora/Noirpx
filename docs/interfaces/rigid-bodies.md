@@ -127,7 +127,7 @@ No RNG consumed; deterministic from `power`, `center`, body position.
 
 ### Character Contact Impulse (enqueued by `CaveRun` for next tick)
 
-After `FixtureCharacter.advance`, `CaveRun` checks overlap between character AABB (5×9 cells) and body AABBs. For each overlap, enqueues `RigidBodyCommand.applyImpulse` for `tick+1` with impulse directed away from character center, fixed magnitude (256 Q8 = 1 cell/tick).
+After `FixtureCharacter.advance`, `CaveRun` checks overlap between character AABB (7×16 cells) and body AABBs. For each overlap, enqueues `RigidBodyCommand.applyImpulse` for `tick+1` with impulse directed away from character center, fixed magnitude (256 Q8 = 1 cell/tick).
 
 ## RigidBodySnapshot
 

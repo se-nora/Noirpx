@@ -135,36 +135,36 @@ public enum WitchRig {
 
 ### Coordinates
 
-The box origin is the bottom centre of the 5 by 9 character box: `(256 * position.x + 640, 256 * position.y)`. The reference pose is Q8 relative to it, with y up, facing right. Facing left mirrors x about the root. Near and far mean the viewer's side, so the near limbs stay near when she turns.
+The box origin is the bottom centre of the 7 by 16 character box: `(256 * position.x + 896, 256 * position.y)`. The reference pose is Q8 relative to it, with y up, facing right. The rows of the rig and the pose tables describe a figure 9 cells tall (2304 units); `WitchRig.scaled` turns them into Q8 of the box, times 16/9, rounded to the nearest. Facing left mirrors x about the root. Near and far mean the viewer's side, so the near limbs stay near when she turns.
 
 ### Joints
 
-Driven joints follow a pose while she lives; the free ones hang from them. Free joints are lighter (inverse mass 4, driven joints 1). Ground radii stay below 256, and the feet use 128, so their soles meet the bottom of the box.
+Driven joints follow a pose while she lives; the free ones hang from them. Free joints are lighter (inverse mass 4, driven joints 1). The feet use a ground radius of 228, so their soles meet the bottom of the box. The radii of `root`, `chest` and `head` are above 256, so a raise at once can carry one of their rods over a floating cell ([Collision](#collision)).
 
 | # | Name | x, y | Mode | Ground radius |
 |---|---|---|---|---|
-| 0 | `root` (pelvis) | 0, 960 | driven | 208 |
-| 1 | `chest` (both shoulders) | 0, 1440 | driven | 184 |
-| 2 | `head` | 16, 1728 | driven | 216 |
-| 3 | `hatBase` | 0, 1888 | driven | 112 |
-| 4 | `hatFront` | 272, 1872 | driven | 48 |
-| 5 | `hatBack` | -272, 1904 | driven | 48 |
-| 6 | `hatTip` | -96, 2256 | free | 48 |
-| 7 | `kneeNear` | 206, 562 | driven | 88 |
-| 8 | `footNear` (ankle) | 96, 128 | driven | 128 |
-| 9 | `kneeFar` | 111, 525 | driven | 88 |
-| 10 | `footFar` | -96, 128 | driven | 128 |
-| 11 | `elbowNear` | 80, 1160 | driven | 80 |
-| 12 | `handNear` | 320, 1248 | driven | 80 |
-| 13 | `wandTip` | 528, 1456 | driven | 48 |
-| 14 | `elbowFar` | -96, 1168 | driven | 80 |
-| 15 | `handFar` | -32, 920 | driven | 80 |
-| 16 | `hairTip` | -224, 1424 | free | 80 |
-| 17 | `hemFront` | 224, 512 | free | 48 |
-| 18 | `hemBack` | -256, 512 | free | 48 |
+| 0 | `root` (pelvis) | 0, 1707 | driven | 370 |
+| 1 | `chest` (both shoulders) | 0, 2560 | driven | 327 |
+| 2 | `head` | 28, 3072 | driven | 384 |
+| 3 | `hatBase` | 0, 3356 | driven | 199 |
+| 4 | `hatFront` | 484, 3328 | driven | 85 |
+| 5 | `hatBack` | -484, 3385 | driven | 85 |
+| 6 | `hatTip` | -171, 4011 | free | 85 |
+| 7 | `kneeNear` | 366, 999 | driven | 156 |
+| 8 | `footNear` (ankle) | 171, 228 | driven | 228 |
+| 9 | `kneeFar` | 197, 933 | driven | 156 |
+| 10 | `footFar` | -171, 228 | driven | 228 |
+| 11 | `elbowNear` | 142, 2062 | driven | 142 |
+| 12 | `handNear` | 569, 2219 | driven | 142 |
+| 13 | `wandTip` | 711, 2722 | driven | 85 |
+| 14 | `elbowFar` | -171, 2076 | driven | 142 |
+| 15 | `handFar` | -57, 1636 | driven | 142 |
+| 16 | `hairTip` | -398, 2532 | free | 142 |
+| 17 | `hemFront` | 398, 910 | free | 85 |
+| 18 | `hemBack` | -455, 910 | free | 85 |
 
 - **Rods:** 22 rigid rods (stiffness 256) make the body, hat, limbs and wand, and 4 soft rods (stiffness 8, first in rig order) hold `hatTip` from `hatFront` and `hatBack`, `hairTip` from `chest`, and `hemFront` from `hemBack`.
-- **Bend limits:** both knees bend forward (minimum span 256) and both elbows backward (minimum span 128); the `elbowNear` to `wandTip` rod holds the wand, as the wrist has no limit.
+- **Bend limits:** both knees bend forward (minimum span 455) and both elbows backward (minimum span 228); the `elbowNear` to `wandTip` rod holds the wand, as the wrist has no limit.
 - **Tuning:** gravity 64, 4 sub-steps, 8 iterations, damping 4, friction 32, speed cap 4096. Terminal fall speed is 772 Q8 per tick.
 - **Hat rig:** `hatRig` holds the four `hatJoints` alone, all free, with the reference positions, inverse masses, ground radii and tuning they have on her. A rod joins every two of them: the three between `hatBase`, `hatFront` and `hatBack` are rigid, and the three to `hatTip` have stiffness 64. The tip yields under the hat's weight, so that the hat can come to lie still.
 
@@ -178,7 +178,7 @@ The writers fill a buffer of the caller with one position per joint, do not allo
 
 To turn a body, call `writePose(body.positions, from: old, to: new, into: &buffer)`, then `body.place(buffer, facing: new)`, then `drive` every joint of `drivenJoints` again: `place` frees all joints and clears their velocity, so no joint picks up speed from turning.
 
-The root of a standing witch is in cell `(position.x + 2, position.y + 3)`, a usable anchor for `release`.
+The root of a standing witch is in cell `(position.x + 3, position.y + 6)`, a usable anchor for `release`.
 
 ## Witch pose
 
@@ -188,11 +188,11 @@ The root of a standing witch is in cell `(position.x + 2, position.y + 3)`, a us
 public struct WitchMotion: Equatable, Sendable {
     public enum State: CaseIterable, Sendable { case idle, run, rising, falling, levitating }
     public private(set) var state: State            // starts idle
-    public private(set) var phase: Int              // gait phase, 0 to 4095; starts 416
+    public private(set) var phase: Int              // gait phase, 0 to 4095; starts 400
     public private(set) var facing: RagdollFacing   // starts right
     public internal(set) var impulseDip: Int        // the step-up and landing part of the dip
     public var isBlending: Bool { get }
-    public var rootDip: Int { get }                 // 0 to 320
+    public var rootDip: Int { get }                 // 0 to 320, in units of the pose tables
     public init()
     public mutating func reset()
     public mutating func advance(_ input: WitchMotionInput)
@@ -232,14 +232,16 @@ public struct WitchMotionInput: Equatable, Sendable {
 
 ### Gait
 
-- One cycle is 4096 Q8 of distance. The phase advances 256 on each grounded `run` tick (one cell at most, whatever `dx` is) and holds otherwise. A gait that starts from a settled idle sets it to 416, where the near foot already is.
-- The far leg is 2048 ahead of the near leg. A leg is in stance while its phase is 0 to 1024 and swings for the rest.
+The gait, the dips and the anchors are in units of the pose tables: 144 of them are one cell.
+
+- One cycle is 4096 units of distance, 28.4 cells. The phase advances 144 on each grounded `run` tick (one cell at most, whatever `dx` is) and holds otherwise. A gait that starts from a settled idle sets it to 400, where the near foot already is.
+- The far leg is 2048 ahead of the near leg. A leg is in stance while its phase is 0 to 992 and swings for the rest.
 
 ### Dip, blend and facing
 
 - The root sits `rootDip` below its reference height of 960: the state's own dip (the gait's 0 to 192, levitating 48) plus `impulseDip`, clamped to 0 to 320.
-- `impulseDip` decays by 40 per tick, then gains 256 per cell stepped up and 20 per unit of landing impact speed, and is capped at 220.
-- A state change blends the dip, feet and hands over 4 ticks. A foot moves at most 288 Q8 per axis and tick, which holds the blend open for up to 6 ticks. When the gait starts from a settled idle the near foot follows the gait at once.
+- `impulseDip` decays by 40 per tick, then gains 144 per cell stepped up and 20 per unit of landing impact speed, and is capped at 220.
+- A state change blends the dip, feet and hands over 4 ticks. A foot moves at most 288 units per axis and tick, which holds the blend open for up to 6 ticks. When the gait starts from a settled idle the near foot follows the gait at once.
 - `writePose` draws no foot higher than 288 below the root, so a dip never folds a leg past its minimum span.
 - `writePose` applies the facing: facing left mirrors x about the root.
 
@@ -256,10 +258,10 @@ After a teleport call `reset()` and place the body anew.
 
 ### Foot lock
 
-While the gait is shown and she moves 1 cell per tick either way, a stance ankle's world position changes by at most 1 Q8 per tick, including the near foot's first stance from idle. Exceptions:
+While the gait is shown and she moves 1 cell per tick either way, a stance ankle's world position changes by at most 2 Q8 per tick, including the near foot's first stance from idle. Exceptions:
 
 - A stance foot can slide for up to 6 ticks after a jump or fall lands in a run, and when she runs again before the blend to idle has ended.
-- Turning while running mirrors the pose, so a stance foot jumps in world x on that tick: a near foot at root-relative x 352 moves 704 Q8.
+- Turning while running mirrors the pose, so a stance foot jumps in world x on that tick: a near foot at root-relative x 882, the front of its stance, moves 1764 Q8.
 - On step-ups and while walking down steps the feet move vertically with the box, 256 Q8 per cell.
 - On each airborne tick of a step down the gait phase holds while she moves 1 cell in x, so the feet also move 256 Q8 in world x: 2 such ticks for a 1-cell step, 4 for a 3-cell step.
 
@@ -283,7 +285,7 @@ public struct WitchBody: Equatable, Sendable {
     public private(set) var hat: DetachedPiece  // on her head, or off and on its own
     public var isHatWorn: Bool { get }          // !hat.isFree
     public internal(set) var isWandHeld: Bool   // true; no run changes it
-    public static let maximumCollapseSteps = 120
+    public static let maximumCollapseSteps = 180
     public private(set) var collapseSteps: Int       // 0 until she collapses
     public private(set) var isCollapseFinished: Bool // nothing moves until the body is placed anew
     public var positions: [FixedPoint] { get }  // world Q8, in WitchRig.Joint order
@@ -409,7 +411,7 @@ public var isCollapseFinished: Bool { get }  // witchBody.isCollapseFinished
 | Buried | The body `isBuried`: any one joint is trapped. A covered tip of her hair or hat is enough, and ends the collapse on its first step with her nearly upright. |
 | No pose | The body was only placed and never posed, or no cell is open to release it from. It does not move. |
 | Out of the world | The root's cell is below the lowest row of the level, or of the streamed world. |
-| Limit | `maximumCollapseSteps` = 120 steps. |
+| Limit | `maximumCollapseSteps` = 180 steps. |
 
 The collapse is as cosmetic as the living body: it changes no rule, tick result, digest or save. It uses integers only, no random number and no clock, and two runs with equal ticks collapse alike. A step allocates nothing while the body is uniquely held.
 
@@ -423,7 +425,7 @@ The collapse is as cosmetic as the living body: it changes no rule, tick result,
 
 ```swift
 public struct WitchRasterizer: Sendable {
-    public static let width = 64, height = 64, pixelsPerCell = 4
+    public static let width = 96, height = 96, pixelsPerCell = 4
     public static let byteCount = width * height * 4
     public static let emptyAlpha: UInt8 = 0, glowAlpha: UInt8 = 128, litAlpha: UInt8 = 255
     public init()
@@ -438,11 +440,11 @@ public struct WitchRasterizer: Sendable {
 - **Input:** one world position per `WitchRig.Joint`, already mirrored for the facing, as `RenderWitch.joints` holds them. The hat joints are ignored without the hat, `wandTip` without the wand. The call stops the program when `joints` or `pixels` has another size.
 - **Hat alone:** `rasterizeHat` draws the hat that is off her head, from its joints in `WitchRig.hatJoints` order, with the shape, colours and outline it has on her. Buffer, origin, alpha, clipping and allocation are as below, with the cell of `hatBase` in place of the root's; joints that lie on each other fall back to upright.
 - **Buffer:** RGBA, row by row, row 0 on top. Every byte is overwritten; an empty pixel is four zeros.
-- **Origin:** the returned cell is the lower left of the 16 by 16 cells the picture covers, 8 cells left of and below the root's cell. Pixel (column, row) covers a quarter cell from x `origin.x + column / 4` and y `origin.y + (63 - row) / 4`. Moving every joint by whole cells changes only the origin.
+- **Origin:** the returned cell is the lower left of the 24 by 24 cells the picture covers, 12 cells left of and below the root's cell. Pixel (column, row) covers a quarter cell from x `origin.x + column / 4` and y `origin.y + (95 - row) / 4`. Moving every joint by whole cells changes only the origin.
 - **Alpha is a class mark, not opacity:** 0 is empty, 128 is glow and 255 is lit. A glow pixel is drawn fully opaque with its RGB as stored. Never blend with this alpha.
-- **Glow:** a held wand puts a block of 3 by 3 glow pixels, and no others, around the pixel of `wandTip`. That pixel lies in the floored cell of the joint.
+- **Glow:** a held wand puts a block of 5 by 5 glow pixels, and no others, around the pixel of `wandTip`. That pixel lies in the floored cell of the joint.
 - **Clipping:** every unstretched pose fits. Parts outside the picture are cut off, joints anywhere in `Int32` are accepted, and joints that lie on each other fall back to the direction of the torso, or to upright.
-- **Floor:** the figure has an outline of 1 sub-pixel. Standing, its lowest row is the one directly above the box bottom. When she lies, the picture reaches into the floor: 2 sub-pixels, outline included, in the tested pose on her back. This overlap is accepted: a raised picture would not sit on her joints.
+- **Floor:** the figure has an outline of 1 sub-pixel. Standing, its lowest row is the one directly above the box bottom. When she lies, the picture reaches into the floor, outline included: 3 sub-pixels in the hand-written pose on her back, at most 2 where she rests after a collapse. This overlap is accepted: a raised picture would not sit on her joints.
 - **Allocation:** a call allocates nothing while the rasteriser and the pixel array are each uniquely held. Copying the `WitchRasterizer`, or keeping a copy of the pixel array, makes the next call allocate through copy-on-write. Keep one `var` of each and pass the array `inout`.
 
 ## Witch layer
@@ -513,7 +515,7 @@ extension RenderFrame {
 - On level ground these raises have no limit, so a joint that holds still on a flat floor gets to its ground radius, whatever happened to it before; only a ceiling or a rod ends the raise early. Ground is level where neither neighbouring column is lower: both have a blocked cell at the height of the ground cell under the joint, as part of the floor or of a wall.
 - Anywhere else, on a pillar or in the last column before a drop, the raises lift a joint by at most its ground radius in all. That count starts anew after `init`, `place`, `release`, the first `drive` of a free body, and when a resting body wakes. A joint on the lip of a column can slip back after every raise. **Once its raises are used up it stays below its ground radius there**, so that the body can rest.
 - Release and push-out raise the joints they move to their ground radius at once, as far as the ceiling allows.
-- A move that would lay a clear rod across a blocked cell is refused, so a rod comes to rest on a post. This holds for joints moving less than 1 cell per tick. **Faster rods may skip a floating cell.** So may the raise at once by a release or a push-out with a `groundRadius` of 256 or more. Keep the radius below 256 where that matters.
+- A move that would lay a clear rod across a blocked cell is refused, so a rod comes to rest on a post. This holds for joints moving less than 1 cell per tick. **Faster rods may skip a floating cell.** So may the raise at once by a release or a push-out with a `groundRadius` of 256 or more. Keep the radius below 256 where that matters; the witch's root, chest and head do not.
 - A rod that already lies across a blocked cell, for example because a driven joint pulled it there, does not hold its joints back until it is clear again.
 
 ### Push-out

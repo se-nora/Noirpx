@@ -157,8 +157,9 @@ public struct CaveRun {
     /// hurts once. Not saved or digested.
     private var playerHitProjectileIds: [UInt64] = []
 
-    /// Chebyshev reach, in cells from the character center, for fluid interaction.
-    public static let flaskReach = 3
+    /// Chebyshev reach, in cells from the character's center cell, for collecting, pouring,
+    /// painting and digging: one column beside the body on each side.
+    public static let flaskReach = FixtureCharacter.width / 2 + 1
     /// Most distinct materials the palette holds; a new material beyond this is not stored.
     public static let paletteMaxDistinctMaterials = 8
     /// Most cells the palette stores for one material.
@@ -914,39 +915,32 @@ public struct CaveRun {
     /// Collected cells are removed (enqueued as `.empty` for the next tick)
     /// and `runGold` is incremented once per cell.
     private mutating func collectGold() {
-        func materialAt(_ pos: CellPosition) -> Material {
-            simulation.materialForGameplay(at: pos)
-        }
-        let body = character.bodyCells
-        var goldToCollect: [CellPosition] = []
+        let gold = goldCellsInReach()
+        guard !gold.isEmpty else { return }
 
-        let magnetRadius = goldCollectRadius
-        // Collect within Chebyshev distance `magnetRadius`
-        for cell in body {
-            for dx in -magnetRadius...magnetRadius {
-                for dy in -magnetRadius...magnetRadius {
-                    if dx == 0 && dy == 0 { continue }
-                    let neighbor = CellPosition(x: cell.x + dx, y: cell.y + dy)
-                    guard Simulation.coordinateBounds.contains(neighbor.x),
-                          Simulation.coordinateBounds.contains(neighbor.y) else { continue }
-                    if materialAt(neighbor) == .gold {
-                        goldToCollect.append(neighbor)
-                    }
-                }
-            }
-        }
-
-        let uniqueGold = Set(goldToCollect)
-        guard !uniqueGold.isEmpty else { return }
-
-        runGold += uniqueGold.count
-        pendingPlayerAudio.goldCells += uniqueGold.count
+        runGold += gold.count
+        pendingPlayerAudio.goldCells += gold.count
 
         let (tick, overflow) = simulation.currentTick.addingReportingOverflow(1)
         guard !overflow else { return }
-        for cell in uniqueGold {
+        for cell in gold {
             try? simulation.enqueue(SimulationCommand(tick: tick, position: cell, material: .empty))
         }
+    }
+
+    /// The gold cells within Chebyshev distance `goldCollectRadius` of the
+    /// character's body, row-major (y, then x ascending).
+    private func goldCellsInReach() -> [CellPosition] {
+        let radius = goldCollectRadius
+        let body = character.bodyRect
+        var cells: [CellPosition] = []
+        for y in (body.minY - radius)...(body.maxY + radius) where Simulation.coordinateBounds.contains(y) {
+            for x in (body.minX - radius)...(body.maxX + radius) where Simulation.coordinateBounds.contains(x) {
+                let cell = CellPosition(x: x, y: y)
+                if simulation.materialForGameplay(at: cell) == .gold { cells.append(cell) }
+            }
+        }
+        return cells
     }
 
     /// Advances one tick. Order: collect gold on current snapshot → material tick →
@@ -984,11 +978,11 @@ public struct CaveRun {
         //     before material physics can move gold cells (e.g. falling).
         collectGold()
 
-        // 2. Material tick — set owner body cells for friendly fire gating before
+        // 2. Material tick — set the owner body for friendly fire gating before
         //     the projectile pass runs inside Simulation.advance, which also
         //     applies the throws of the last move.
         let previousSplash = simulation.debrisState.queuedThrows
-        simulation.ownerBodyCells = Set(character.bodyCells)
+        simulation.ownerBody = character.bodyRect
         simulation.tickPassHook?(.runLogic)
         try simulation.advance(activeChunks: activeChunks, characterPosition: character.position)
 
@@ -998,7 +992,7 @@ public struct CaveRun {
             let hazardResult = advanceBiomeHazards(
                 hazards: &biomeHazards,
                 materialAt: { simulation.materialForGameplay(at: $0) },
-                characterBody: character.bodyCells,
+                characterBody: character.bodyRect,
                 worldBounds: Simulation.coordinateBounds
             )
             biomeHazards.removeAll { hazardResult.landedRemovalIDs.contains($0.id) }
@@ -1133,6 +1127,7 @@ public struct CaveRun {
     /// Steps the witch rig after the character's move, against the cells of the completed material tick,
     /// and then her hat, which that tick's blasts can blow off.
     mutating func stepWitchBody(before: FixtureCharacter, after: FixtureCharacter, horizontal: Int) {
+        let simulation = simulation   // one copy a tick; a closure over self copies it for every cell
         witchBody.advance(before: before, after: after, horizontal: horizontal,
                           isBlocked: { simulation.materialForGameplay(at: $0).blocksCharacter })
         let cells = worldCells   // reads self, so it cannot be read in the closure
@@ -1148,6 +1143,7 @@ public struct CaveRun {
     public mutating func advanceCollapse() {
         guard outcome == .died else { return }
         let floorY = world.extents.minY
+        let simulation = simulation   // as in `stepWitchBody`
         witchBody.collapse(floorY: floorY,
                            isBlocked: { simulation.materialForGameplay(at: $0).blocksCharacter })
     }
@@ -2146,7 +2142,7 @@ public struct CaveRun {
     /// Its surroundings have the temperature `ambientCelsius` everywhere.
     /// - Throws: `SimulationError.worldGenerationFailed` when width or height is
     ///   outside 8...1024 (never clamped); `SimulationError.positionOutOfBounds`
-    ///   for a non-empty cell outside the world or a player body (5×9 from
+    ///   for a non-empty cell outside the world or a player body (7×16 from
     ///   `playerPosition`) that does not fit inside it.
     public static func authored(seed: UInt64, width: Int, height: Int,
                                 cells: [CellPosition: Material],
@@ -2367,7 +2363,7 @@ public struct CaveRun {
             throw SaveError.flaskTotalCountOutOfRange(total: totalFlaskCount, capacity: state.flaskCapacity)
         }
         // Biome hazard sizes: validate both dimensions independently to prevent
-        // negative/zero bounds from trapping in BiomeHazard.bodyCells loops.
+        // a hazard without cells (negative/zero size).
         for hazardState in state.biomeHazards {
             let sizeX = hazardState.size.x
             let sizeY = hazardState.size.y

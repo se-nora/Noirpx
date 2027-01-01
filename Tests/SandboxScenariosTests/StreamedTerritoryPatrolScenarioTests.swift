@@ -26,8 +26,8 @@ final class StreamedTerritoryPatrolScenarioTests: XCTestCase {
     private let patrolOffset = 9
     private let plainWanderOffset = -9
     /// Its Chebyshev distance from the character's center on those ticks.
-    private let wanderGap = 148
-    private let walkGap = 140
+    private let wanderGap = 149
+    private let walkGap = 141
 
     /// The scuttler wanders from tick 120 and patrols for the rest of the time
     /// box: it never chases, stays more than 128 cells from the standing
@@ -106,7 +106,7 @@ final class StreamedTerritoryPatrolScenarioTests: XCTestCase {
         for _ in wanderTick...walkTick {
             _ = plain.advance(bounds: Simulation.coordinateBounds,
                               materialAt: { run.contactMaterial(at: $0) },
-                              characterPosition: run.character.position, characterBody: [])
+                              characterPosition: run.character.position, characterBody: .empty)
         }
         XCTAssertEqual(patroller.position.x - start.position.x, patrolOffset)
         XCTAssertEqual(plain.position.x - start.position.x, plainWanderOffset, "without its territory it walks left")

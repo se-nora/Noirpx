@@ -42,15 +42,10 @@ public struct BiomeHazard: Equatable, Sendable {
         self.damage = damage
     }
 
-    /// Body cells occupied by this hazard.
-    public var bodyCells: Set<CellPosition> {
-        var cells: Set<CellPosition> = []
-        for dy in 0..<size.y {
-            for dx in 0..<size.x {
-                cells.insert(CellPosition(x: position.x + dx, y: position.y + dy))
-            }
-        }
-        return cells
+    /// The cells occupied by this hazard, as a rectangle.
+    public var bodyRect: CellRect {
+        CellRect(minX: position.x, minY: position.y,
+                 maxX: position.x + size.x - 1, maxY: position.y + size.y - 1)
     }
 
     /// Returns the cell directly below the hazard body (for floor detection).
@@ -64,13 +59,13 @@ public struct BiomeHazard: Equatable, Sendable {
 /// - Parameters:
 ///   - hazards: In-out array of hazards (mutated in place: positions, landed flag).
 ///   - materialAt: Lookup for the final stamped world material at a grid cell.
-///   - characterBody: Set of character body cells for collision detection.
+///   - characterBody: The character's body for collision detection, nil for none.
 ///   - worldBounds: World Y coordinate bounds for clamping.
 /// - Returns: Tick result with landed IDs and player damage events.
 public func advanceBiomeHazards(
     hazards: inout [BiomeHazard],
     materialAt: (CellPosition) -> Material,
-    characterBody: Set<CellPosition>,
+    characterBody: CellRect?,
     worldBounds: ClosedRange<Int>
 ) -> BiomeHazardTickResult {
     var result = BiomeHazardTickResult()
@@ -85,8 +80,7 @@ public func advanceBiomeHazards(
         hazards[index].position = CellPosition(x: h.position.x, y: newY)
 
         // Collision with character body: deal damage and mark landed.
-        let body = hazards[index].bodyCells
-        if !body.isDisjoint(with: characterBody) {
+        if let characterBody, hazards[index].bodyRect.intersects(characterBody) {
             hazards[index].landed = true
             result.landedRemovalIDs.append(h.id)
             result.playerDamage.append((hazardID: h.id, damage: h.damage))

@@ -111,8 +111,8 @@ final class CaveRunTests: XCTestCase {
             if let issue = checkBodyOverlapAndHarmful(run: run, tick: t, phase: "idle") { return (issue, run.world.spawn.y - run.character.position.y) }
         }
 
-        // Walk phase: 7 ticks of horizontal -1
-        for t in 1...7 {
+        // Walk phase: horizontal -1 until she is over the shaft
+        for t in 1...CaveSpawnTemplate.walkOffSteps {
             try run.advance(horizontal: -1, jump: false)
             if run.outcome != .playing { return (.died, run.world.spawn.y - run.character.position.y) }
             if let issue = checkBodyOverlapAndHarmful(run: run, tick: 60 + t, phase: "walk") { return (issue, run.world.spawn.y - run.character.position.y) }
@@ -126,12 +126,12 @@ final class CaveRunTests: XCTestCase {
             if run.outcome == .died {
                 return (.died, run.world.spawn.y - run.character.position.y)
             }
-            if let issue = checkBodyOverlapAndHarmful(run: run, tick: 67 + fallTicks, phase: "fall") { return (issue, run.world.spawn.y - run.character.position.y) }
+            if let issue = checkBodyOverlapAndHarmful(run: run, tick: 60 + CaveSpawnTemplate.walkOffSteps + fallTicks, phase: "fall") { return (issue, run.world.spawn.y - run.character.position.y) }
             if run.character.grounded {
                 // Grounded but not fell → descended
                 let descent = run.world.spawn.y - run.character.position.y
                 if let expected = expectedMinDescent, descent >= expected {
-                    if let issue = checkBodyOverlapAndHarmful(run: run, tick: 67 + fallTicks, phase: "fall") { return (issue, descent) }
+                    if let issue = checkBodyOverlapAndHarmful(run: run, tick: 60 + CaveSpawnTemplate.walkOffSteps + fallTicks, phase: "fall") { return (issue, descent) }
                     return (.descended(descent), descent)
                 }
                 return (.descended(descent), descent)
@@ -187,7 +187,7 @@ final class CaveRunTests: XCTestCase {
             var recorded: [InputSnapshot] = []
             var recordA = ScriptedCaveRunRecord()
             for tick in 1...50 {
-                let snapshot = InputSnapshot(horizontal: tick <= 7 ? -1 : 0)
+                let snapshot = InputSnapshot(horizontal: tick <= CaveSpawnTemplate.walkOffSteps ? -1 : 0)
                 XCTAssertTrue(recorder.record(snapshot: snapshot, tick: UInt64(tick)))
                 recorded.append(snapshot)
                 try runA.advance(input: snapshot.characterInput)
@@ -274,7 +274,7 @@ final class CaveRunTests: XCTestCase {
 
         func runRecord(seed: UInt64) throws -> ScriptedCaveRunRecord {
             try scriptedCaveRun(seed: seed, width: width, height: height, ticks: 20,
-                                recordDigests: true) { $0 <= 7 ? -1 : 0 }
+                                recordDigests: true) { $0 <= CaveSpawnTemplate.walkOffSteps ? -1 : 0 }
         }
 
         let recordA = try runRecord(seed: 1)
@@ -299,7 +299,7 @@ final class CaveRunTests: XCTestCase {
 
         func runRecord(seed: UInt64) throws -> ScriptedCaveRunRecord {
             try scriptedCaveRun(seed: seed, width: width, height: height, ticks: 120,
-                                recordDigests: true) { $0 <= 7 ? -1 : 0 }
+                                recordDigests: true) { $0 <= CaveSpawnTemplate.walkOffSteps ? -1 : 0 }
         }
 
         let recordA = try runRecord(seed: 1)
@@ -316,7 +316,7 @@ final class CaveRunTests: XCTestCase {
         try assertPhasedReplayAgrees(key: "CaveRunTests/testPhasedReplayQuick_128x64") { schedule in
             try [1, 42].flatMap { seed in
                 try scriptedCaveRun(seed: UInt64(seed), width: 128, height: 64, ticks: 20, schedule: schedule,
-                                    recordDigests: true) { $0 <= 7 ? -1 : 0 }.replayTrace
+                                    recordDigests: true) { $0 <= CaveSpawnTemplate.walkOffSteps ? -1 : 0 }.replayTrace
             }
         }
     }
@@ -329,7 +329,7 @@ final class CaveRunTests: XCTestCase {
     func testPhasedReplayCrossSeed_256x128() throws {
         try assertPhasedReplayAgrees(key: "CaveRunTests/testPhasedReplayCrossSeed_256x128") { schedule in
             try scriptedCaveRun(seed: 1, width: 256, height: 128, ticks: 120, schedule: schedule,
-                                recordDigests: true) { $0 <= 7 ? -1 : 0 }.replayTrace
+                                recordDigests: true) { $0 <= CaveSpawnTemplate.walkOffSteps ? -1 : 0 }.replayTrace
         }
     }
 
@@ -342,7 +342,7 @@ final class CaveRunTests: XCTestCase {
         try skipUnlessSlowTier()
         try assertPhasedReplayAgrees(key: "CaveRunTests/testCrossSeed42_256x128PhasedSlow") { schedule in
             try scriptedCaveRun(seed: 42, width: 256, height: 128, ticks: 120, schedule: schedule,
-                                recordDigests: true) { $0 <= 7 ? -1 : 0 }.replayTrace
+                                recordDigests: true) { $0 <= CaveSpawnTemplate.walkOffSteps ? -1 : 0 }.replayTrace
         }
     }
 
@@ -412,7 +412,7 @@ final class CaveRunTests: XCTestCase {
             if let issue = checkBodyOverlapAndHarmful(run: mutated.run, tick: t, phase: "idle") { return (issue, mutated.run.world.spawn.y - mutated.run.character.position.y) }
         }
         // Walk phase
-        for t in 1...7 {
+        for t in 1...CaveSpawnTemplate.walkOffSteps {
             try? mutated.run.advance(horizontal: -1, jump: false)
             if mutated.run.outcome != .playing { return (.died, mutated.run.world.spawn.y - mutated.run.character.position.y) }
             if let issue = checkBodyOverlapAndHarmful(run: mutated.run, tick: 60 + t, phase: "walk") { return (issue, mutated.run.world.spawn.y - mutated.run.character.position.y) }
@@ -425,10 +425,10 @@ final class CaveRunTests: XCTestCase {
             if mutated.run.outcome == .died {
                 return (.died, mutated.run.world.spawn.y - mutated.run.character.position.y)
             }
-            if let issue = checkBodyOverlapAndHarmful(run: mutated.run, tick: 67 + fallTicks, phase: "fall") { return (issue, mutated.run.world.spawn.y - mutated.run.character.position.y) }
+            if let issue = checkBodyOverlapAndHarmful(run: mutated.run, tick: 60 + CaveSpawnTemplate.walkOffSteps + fallTicks, phase: "fall") { return (issue, mutated.run.world.spawn.y - mutated.run.character.position.y) }
             if mutated.run.character.grounded {
                 let descent = mutated.run.world.spawn.y - mutated.run.character.position.y
-                if let issue = checkBodyOverlapAndHarmful(run: mutated.run, tick: 67 + fallTicks, phase: "fall") { return (issue, descent) }
+                if let issue = checkBodyOverlapAndHarmful(run: mutated.run, tick: 60 + CaveSpawnTemplate.walkOffSteps + fallTicks, phase: "fall") { return (issue, descent) }
                 return (.descended(descent), descent)
             }
         }
@@ -436,7 +436,7 @@ final class CaveRunTests: XCTestCase {
     }
 
     func testPlugMutation() throws {
-        // Plug: make 7 band cells at row pf-10 solid
+        // Plug: make the shaft's cells at row pf-10 solid
         var mutated = try makeMutatedRun { cells, layout in
             let pf = layout.padFloorRow
             let plugRow = pf - 10
@@ -505,7 +505,7 @@ final class CaveRunTests: XCTestCase {
             if let issue = checkBodyOverlapAndHarmful(run: run, tick: t, phase: "idle") { XCTFail("Body overlap/harmful during idle: \(issue)"); return }
         }
         // Walk phase
-        for t in 1...7 {
+        for t in 1...CaveSpawnTemplate.walkOffSteps {
             try run.advance(horizontal: -1, jump: false)
             if run.outcome != .playing { break }
             if let issue = checkBodyOverlapAndHarmful(run: run, tick: 60 + t, phase: "walk") { XCTFail("Body overlap/harmful during walk: \(issue)"); return }
@@ -519,7 +519,7 @@ final class CaveRunTests: XCTestCase {
                 XCTFail("Narrow shaft should cause descended(0), got fell")
                 return
             }
-            if let issue = checkBodyOverlapAndHarmful(run: run, tick: 67 + fallTicks, phase: "fall") { XCTFail("Body overlap/harmful during fall: \(issue)"); return }
+            if let issue = checkBodyOverlapAndHarmful(run: run, tick: 60 + CaveSpawnTemplate.walkOffSteps + fallTicks, phase: "fall") { XCTFail("Body overlap/harmful during fall: \(issue)"); return }
             if run.character.grounded {
                 let descent = run.world.spawn.y - run.character.position.y
                 XCTAssertEqual(descent, 0, "Narrow shaft should cause descent 0, got \(descent)")
@@ -590,8 +590,8 @@ final class CaveRunTests: XCTestCase {
     func testPaintBlockingInsideCharacterRejected() throws {
         var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let charPos = run.character.position
-        // Paint solid inside character body (5x9)
-        let bodyPos = CellPosition(x: charPos.x + 2, y: charPos.y + 4)
+        // Paint solid inside character body
+        let bodyPos = CellPosition(x: charPos.x + FixtureCharacter.width / 2, y: charPos.y + FixtureCharacter.height / 2)
         let tickBefore = run.simulation.snapshot.tick
         let digestBefore = run.simulation.snapshot.digest
         try run.paint(.solid, at: bodyPos)
@@ -990,11 +990,9 @@ final class CaveRunTests: XCTestCase {
         var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let spawn = run.world.spawn
 
-        // Paint gunpowder adjacent to spawn. Character body occupies [spawn.x..spawn.x+4] × [spawn.y..spawn.y+8].
-        // Place gunpowder at spawn.x + 5, spawn.y (distance 1 from nearest body cell at spawn.x+4).
-        // Paint fire adjacent to gunpowder to trigger explosion.
-        let gunpowderPos = CellPosition(x: spawn.x + 5, y: spawn.y)
-        let firePos = CellPosition(x: spawn.x + 6, y: spawn.y)
+        // Gunpowder in the column beside the body, and fire next to it to set it off.
+        let gunpowderPos = CellPosition(x: spawn.x + FixtureCharacter.width, y: spawn.y)
+        let firePos = CellPosition(x: gunpowderPos.x + 1, y: spawn.y)
 
         try run.paint(.gunpowder, at: gunpowderPos)
         try run.paint(.fire, at: firePos)
@@ -1012,9 +1010,9 @@ final class CaveRunTests: XCTestCase {
         var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let spawn = run.world.spawn
 
-        // The body's right edge is spawn.x + 4, so spawn.x + 7 is 3 cells away.
-        let gunpowderPos = CellPosition(x: spawn.x + 7, y: spawn.y)
-        let firePos = CellPosition(x: spawn.x + 8, y: spawn.y)
+        // 3 cells from the body's right edge, spawn.x + FixtureCharacter.width - 1.
+        let gunpowderPos = CellPosition(x: spawn.x + FixtureCharacter.width + 2, y: spawn.y)
+        let firePos = CellPosition(x: gunpowderPos.x + 1, y: spawn.y)
 
         try run.paint(.gunpowder, at: gunpowderPos)
         try run.paint(.fire, at: firePos)
@@ -1029,8 +1027,8 @@ final class CaveRunTests: XCTestCase {
         let spawn = run.world.spawn
 
         // 4 cells from the body's right edge, one past the blast radius.
-        let gunpowderPos = CellPosition(x: spawn.x + 8, y: spawn.y)
-        let firePos = CellPosition(x: spawn.x + 9, y: spawn.y)
+        let gunpowderPos = CellPosition(x: spawn.x + FixtureCharacter.width + 3, y: spawn.y)
+        let firePos = CellPosition(x: gunpowderPos.x + 1, y: spawn.y)
 
         try run.paint(.gunpowder, at: gunpowderPos)
         try run.paint(.fire, at: firePos)
@@ -1047,8 +1045,8 @@ final class CaveRunTests: XCTestCase {
         var run = try CaveRun(seed: DailyWorld.seed, width: 256, height: 128)
         let spawn = run.world.spawn
 
-        let gunpowderPos = CellPosition(x: spawn.x + 5, y: spawn.y)
-        let firePos = CellPosition(x: spawn.x + 6, y: spawn.y)
+        let gunpowderPos = CellPosition(x: spawn.x + FixtureCharacter.width, y: spawn.y)
+        let firePos = CellPosition(x: gunpowderPos.x + 1, y: spawn.y)
 
         try run.paint(.gunpowder, at: gunpowderPos)
         try run.paint(.fire, at: firePos)
@@ -1084,8 +1082,8 @@ final class CaveRunTests: XCTestCase {
             outcome: CaveRun.Outcome.playing, simulation: simulation, fallLimit: fallLimit
         )
 
-        // Phase 1: Walk off the spawn pad (7 ticks horizontal -1) to get into falling state
-        for _ in 1...7 {
+        // Phase 1: Walk off the spawn pad to get into falling state
+        for _ in 1...CaveSpawnTemplate.walkOffSteps {
             try run.advance(horizontal: -1, jump: false)
             if run.outcome != CaveRun.Outcome.playing {
                 XCTFail("Unexpected outcome during walk-off: \(run.outcome)")

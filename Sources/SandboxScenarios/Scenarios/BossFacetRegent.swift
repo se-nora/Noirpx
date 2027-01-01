@@ -34,7 +34,7 @@ extension SandboxScenario {
     )
 
     /// Where the boss body's middle rests once it has drifted over the player.
-    private static let facetRegentCenter = CellPosition(x: 35, y: 29)
+    private static let facetRegentCenter = CellPosition(x: 35, y: 32)
 
     /// Ten firebolts, one every four ticks: one phase's worth of health.
     private static func facetRegentVolley(from start: Int) -> [SandboxInput] {

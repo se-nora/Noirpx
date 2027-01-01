@@ -38,18 +38,18 @@ final class WitchMotionTests: XCTestCase {
     }
 
     func testGaitStartsFromIdle() {
-        let phases = [672, 928, 1184, 1440]
-        let rootHeights: [Int32] = [917, 885, 878, 936]
+        let phases = [544, 688, 832, 976]
+        let rootHeights: [Int32] = [1623, 1552, 1497, 1476]
         let table: [(WitchRig.Joint, [(Int32, Int32)])] = [
-            (.kneeNear, [(113, 483), (-104, 449), (-134, 450), (-60, 492)]),
-            (.footNear, [(-160, 128), (-416, 128), (-504, 198), (-461, 293)]),
-            (.kneeFar, [(251, 545), (353, 608), (423, 726), (428, 799)]),
-            (.footFar, [(-52, 215), (33, 295), (174, 354), (408, 352)]),
-            (.elbowNear, [(70, 1114), (76, 1084), (93, 1082), (116, 1149)]),
-            (.handNear, [(311, 1201), (318, 1165), (338, 1154), (365, 1208)]),
-            (.wandTip, [(518, 1410), (533, 1365), (560, 1347), (595, 1391)]),
-            (.elbowFar, [(-141, 1146), (-189, 1147), (-229, 1182), (-246, 1265)]),
-            (.handFar, [(-48, 907), (-106, 905), (-198, 928), (-306, 1016)]),
+            (.kneeNear, [(338, 901), (224, 788), (43, 700), (-220, 709)]),
+            (.footNear, [(-85, 228), (-341, 228), (-597, 228), (-853, 228)]),
+            (.kneeFar, [(437, 955), (603, 1029), (738, 1195), (798, 1481)]),
+            (.footFar, [(-117, 384), (-23, 537), (130, 681), (396, 793)]),
+            (.elbowNear, [(117, 1972), (107, 1899), (119, 1847), (172, 1840)]),
+            (.handNear, [(544, 2128), (535, 2050), (551, 1988), (612, 1959)]),
+            (.wandTip, [(686, 2631), (684, 2551), (713, 2485), (796, 2448)]),
+            (.elbowFar, [(-240, 2023), (-309, 1996), (-382, 2009), (-444, 2073)]),
+            (.handFar, [(-60, 1605), (-107, 1588), (-215, 1586), (-444, 1618)]),
         ]
         for facing in Self.facings {
             let sign = Int32(facing.sign)
@@ -75,29 +75,30 @@ final class WitchMotionTests: XCTestCase {
             var motion = WitchMotion()
             var cellX = 0
             var pose = Self.step(&motion, Self.input(facing: facing))
-            XCTAssertEqual(motion.phase, 416)
+            XCTAssertEqual(motion.phase, 400)
             XCTAssertEqual(pose[WitchRig.Joint.footNear.rawValue],
-                           FixedPoint(x: Int32(96 * direction), y: 128))
+                           FixedPoint(x: Int32(171 * direction), y: 228))
             var plantedTicks = 0
-            for tick in 1...32 {
+            for tick in 1...256 {
                 let previousPose = pose
                 let previousPhase = motion.phase
                 let previousX = 256 * cellX
                 cellX += direction
                 pose = Self.step(&motion, Self.input(dx: direction, facing: facing))
                 for leg in legs {
-                    guard (previousPhase + leg.offset) & 4095 <= 1024,
-                          (motion.phase + leg.offset) & 4095 <= 1024 else { continue }
+                    guard (previousPhase + leg.offset) & 4095 <= 992,
+                          (motion.phase + leg.offset) & 4095 <= 992 else { continue }
                     let before = previousPose[leg.joint.rawValue]
                     let after = pose[leg.joint.rawValue]
-                    XCTAssertLessThanOrEqual(abs(256 * cellX + Int(after.x) - previousX - Int(before.x)), 1,
+                    XCTAssertLessThanOrEqual(abs(256 * cellX + Int(after.x) - previousX - Int(before.x)), 2,
                                              "\(leg.joint) tick \(tick) \(facing)")
                     XCTAssertLessThanOrEqual(abs(after.y - before.y), 1, "\(leg.joint) tick \(tick) \(facing)")
                     plantedTicks += 1
                 }
             }
-            // Two cycles, two legs, and four stance samples (160...928) per stance.
-            XCTAssertEqual(plantedTicks, 12)
+            // Nine whole cycles visit every multiple of 16 once per leg; 54 of them
+            // (0...848) start a tick that stays in the stance.
+            XCTAssertEqual(plantedTicks, 108)
         }
     }
 
@@ -116,7 +117,7 @@ final class WitchMotionTests: XCTestCase {
             let start = Self.running(facing: facing)
             for seed in Self.seeds {
                 var expected: WitchMotion?
-                for cells in 1...3 {
+                for cells in 2...3 {
                     for impact in 0...12 {
                         var motion = start
                         motion.impulseDip = seed
@@ -147,8 +148,11 @@ final class WitchMotionTests: XCTestCase {
     func testImpulseDecays() {
         for facing in Self.facings {
             let full = [220, 180, 140, 100, 60, 20, 0]
-            let stepUp = Self.input(dx: Int(facing.sign), dy: 1, facing: facing)
-            XCTAssertEqual(Self.impulseDips(after: stepUp, count: 7, facing: facing), full)
+            for cells in 1...3 {
+                let stepUp = Self.input(dx: Int(facing.sign), dy: cells, facing: facing)
+                XCTAssertEqual(Self.impulseDips(after: stepUp, count: 7, facing: facing),
+                               cells == 1 ? [144, 104, 64, 24, 0, 0, 0] : full)
+            }
             for impact in [11, 12] {
                 let landing = Self.input(groundedBefore: false, facing: facing, landingImpact: impact)
                 XCTAssertEqual(Self.impulseDips(after: landing, count: 7, facing: facing), full)
@@ -468,7 +472,7 @@ final class WitchMotionTests: XCTestCase {
             for joint in WitchPoseGeometry.drivenIndices {
                 let movedX = (pose[joint].x - pose[root].x) - (before[joint].x - before[root].x)
                 let movedY = (pose[joint].y - pose[root].y) - (before[joint].y - before[root].y)
-                if abs(movedX) > 384 || abs(movedY) > 384 {
+                if abs(movedX) > 683 || abs(movedY) > 683 {
                     fail("\(WitchRig.rig.jointNames[joint]) moved (\(movedX),\(movedY))")
                 }
             }
@@ -519,7 +523,7 @@ final class WitchMotionTests: XCTestCase {
         }
 
         mutating func run() {
-            var starts: [(kind: Kind, phase: Int, walker: Walker)] = [(.idle, 416, settled(.idle, phase: 416))]
+            var starts: [(kind: Kind, phase: Int, walker: Walker)] = [(.idle, 400, settled(.idle, phase: 400))]
             for kind in Kind.allCases where kind != .idle {
                 for index in 0..<16 {
                     let phase = 160 + 256 * index
@@ -622,7 +626,7 @@ final class WitchMotionTests: XCTestCase {
             for joint in WitchPoseGeometry.drivenIndices {
                 let movedX = (poseAfter[joint].x - poseAfter[root].x) - (before[joint].x - before[root].x)
                 let movedY = (poseAfter[joint].y - poseAfter[root].y) - (before[joint].y - before[root].y)
-                if abs(movedX) > 384 || abs(movedY) > 384 {
+                if abs(movedX) > 683 || abs(movedY) > 683 {
                     fail("\(WitchRig.rig.jointNames[joint]) moved (\(movedX),\(movedY)) from dip "
                         + "\(seeds[seed]), step \(input.stepUpCells), impact \(input.landingImpact)")
                 }

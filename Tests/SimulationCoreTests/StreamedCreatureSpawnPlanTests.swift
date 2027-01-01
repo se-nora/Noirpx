@@ -231,8 +231,8 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
         if shallowest <= deepest {
             for depth in shallowest...deepest {
                 let y = -1 - depth
-                starts.append(startBody(CellPosition(x: generator.corridorCenterX(atY: y) - FixtureCharacter.width / 2,
-                                                     y: y)))
+                let centerX = generator.corridorCenterX(atY: y + FixtureCharacter.height / 2)
+                starts.append(startBody(CellPosition(x: centerX - FixtureCharacter.width / 2, y: y)))
             }
         }
         return starts
@@ -547,7 +547,7 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
 
     /// Above the shallowest corridor start (row -81) and below the deepest
     /// (row -32,001) no corridor row is in range: the top chunk gives nil for
-    /// bodies from row -21 up (the shallowest start row plus the character
+    /// bodies from row -14 up (the shallowest start row plus the character
     /// height plus the safe distance) and still agrees with the oracle (the
     /// pad may exclude); the bottom chunk gives nil everywhere and excludes
     /// nothing.
@@ -555,9 +555,9 @@ final class StreamedCreatureSpawnPlanTests: XCTestCase {
         let generator = Generator(seed: seed)
         let top = ChunkPosition(x: generator.corridorCenterX(atY: -32) / chunkSize, y: -1)
         let topExclusion = StartExclusion(generator: generator, chunk: top)
-        // Shallowest start row -81 (depth 80), plus the character height 9 and
-        // the safe distance 50 (D): -81 + 9 + 50 = -22.
-        let lastRowWithRange = -22
+        // Shallowest start row -81 (depth 80), plus the character height and
+        // the safe distance 50 (D).
+        let lastRowWithRange = -81 + FixtureCharacter.height + 50
         for size in Self.bodySizes {
             for y in (chunkRect(top).minY + 1)...(chunkRect(top).maxY - size.height + 1) {
                 let range = topExclusion.corridorCenterRange(bodyMinY: y, height: size.height)

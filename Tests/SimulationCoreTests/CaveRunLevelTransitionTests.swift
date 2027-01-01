@@ -557,24 +557,23 @@ final class CaveRunLevelTransitionTests: XCTestCase {
     /// Counts, for the daily seeds per biome level at 1024×512, whether a body can move from the
     /// spawn to any position whose bottom row is in the exit band through cells that do not block
     /// the character (4-neighbour moves; no jump or fall rules, so an upper bound on walkability).
-    /// The planned body can wherever the last exit pass found or carved a way.
+    /// The body can wherever the last exit pass found or carved a way.
     func testReachabilityMeasurement() throws {
         try skipUnlessSlowTier()
         let seeds = DailyWorld.seeds
-        let bodies = [(FixtureCharacter.width, FixtureCharacter.height), (PlannedBody.width, PlannedBody.height)]
+        let (bodyWidth, bodyHeight) = (FixtureCharacter.width, FixtureCharacter.height)
         print("REACHABILITY (1024x512, open body path from spawn to bottom row <= band)")
-        print("level | biome | " + bodies.map { "\($0.0)x\($0.1)" }.joined(separator: " | "))
+        print("level | biome | \(bodyWidth)x\(bodyHeight)")
         for level in 1...8 {
-            var reached = bodies.map { _ in 0 }
+            var reached = 0
             for seed in seeds {
                 let (world, exit) = caveLevelGenerator(seed: seed, level: level, width: 1024, height: 512)
                     .generateExitInspected()
-                let reaches = bodies.map { bodyReachesExitBand(world, bodyWidth: $0.0, bodyHeight: $0.1) }
-                for index in bodies.indices where reaches[index] { reached[index] += 1 }
-                XCTAssertTrue(reaches[1] || exit.last == .noRoute, "level \(level), seed \(seed): \(String(describing: exit.last))")
+                let reaches = bodyReachesExitBand(world, bodyWidth: bodyWidth, bodyHeight: bodyHeight)
+                if reaches { reached += 1 }
+                XCTAssertTrue(reaches || exit.last == .noRoute, "level \(level), seed \(seed): \(String(describing: exit.last))")
             }
-            print("\(level) | \(CaveBiomeRoster.biomeName(forLevel: level)) | "
-                + reached.map { "\($0)/\(seeds.count)" }.joined(separator: " | "))
+            print("\(level) | \(CaveBiomeRoster.biomeName(forLevel: level)) | \(reached)/\(seeds.count)")
         }
     }
 

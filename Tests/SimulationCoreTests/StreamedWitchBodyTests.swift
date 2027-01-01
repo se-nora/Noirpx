@@ -67,7 +67,7 @@ final class StreamedWitchBodyTests: XCTestCase {
         for x in (spawn.x + FixtureCharacter.width)...(spawn.x + 36) {
             let top = x >= spawn.x + 10 ? spawn.y + 2 : spawn.y - 1
             for y in (spawn.y - 1)...top { ground.append(CellPosition(x: x, y: y)) }
-            for y in (top + 1)...(spawn.y + 24) { air.append(CellPosition(x: x, y: y)) }
+            for y in (top + 1)...(spawn.y + FixtureCharacter.height + 15) { air.append(CellPosition(x: x, y: y)) }
         }
         for (material, cells) in [(Material.solid, ground), (.empty, air)] {
             try paint(material, cells, in: &run)
@@ -145,11 +145,11 @@ final class StreamedWitchBodyTests: XCTestCase {
         let walkY = (window.y.lowerBound + 1) * size + size / 2
         let fallX = window.x.lowerBound * size + size / 2
         var lane: [CellPosition] = []
-        for x in (rightEdge - 16)..<rightEdge {
-            for y in (walkY - 2)...(walkY + 11) { lane.append(CellPosition(x: x, y: y)) }
+        for x in (rightEdge - 20)..<rightEdge {
+            for y in (walkY - 2)...(walkY + FixtureCharacter.height + 2) { lane.append(CellPosition(x: x, y: y)) }
         }
-        for x in (fallX - 3)...(fallX + 7) {
-            for y in lowerEdge...(lowerEdge + 24) { lane.append(CellPosition(x: x, y: y)) }
+        for x in (fallX - 5)...(fallX + FixtureCharacter.width + 4) {
+            for y in lowerEdge...(lowerEdge + 31) { lane.append(CellPosition(x: x, y: y)) }
         }
         // Rock first, in and around the lanes, so that no sand or liquid runs
         // into a lane while the rest of it is cleared.
@@ -163,27 +163,27 @@ final class StreamedWitchBodyTests: XCTestCase {
         for cell in lane {
             XCTAssertFalse(StreamedRun.blocksWitchBody(cell, in: run.world), "\(cell)")
         }
-        for y in (walkY - 2)...(walkY + 11) {
+        for y in (walkY - 2)...(walkY + FixtureCharacter.height + 2) {
             let outside = CellPosition(x: rightEdge, y: y)
             XCTAssertFalse(isResident(outside, in: run))
             XCTAssertTrue(StreamedRun.blocksWitchBody(outside, in: run.world), "\(outside)")
         }
-        for x in (fallX - 3)...(fallX + 7) {
+        for x in (fallX - 5)...(fallX + FixtureCharacter.width + 4) {
             let outside = CellPosition(x: x, y: lowerEdge - 1)
             XCTAssertFalse(isResident(outside, in: run))
             XCTAssertTrue(StreamedRun.blocksWitchBody(outside, in: run.world), "\(outside)")
         }
 
         // Until the box centre is four cells past the edge.
-        let walk = (0...13).map { CellPosition(x: rightEdge - 12 + $0, y: walkY) }
+        let walk = (0...13).map { CellPosition(x: rightEdge - 10 - FixtureCharacter.width / 2 + $0, y: walkY) }
         XCTAssertEqual(walk[13].x + FixtureCharacter.width / 2, rightEdge + 3)
         assertFreeJointsStayResident(along: walk, horizontal: 1, in: &run)
-        let fall = (0...10).map { CellPosition(x: fallX, y: lowerEdge + 12 - 2 * $0) }
+        let fall = (0...10).map { CellPosition(x: fallX, y: lowerEdge + 16 - FixtureCharacter.height / 2 - 2 * $0) }
         XCTAssertEqual(fall[10].y + FixtureCharacter.height / 2, lowerEdge - 4)
         assertFreeJointsStayResident(along: fall, horizontal: 0, in: &run)
 
         // A turn mirrors joints past the edge; the same step brings them back.
-        let atEdge = FixtureCharacter(position: CellPosition(x: rightEdge - 3, y: walkY))
+        let atEdge = FixtureCharacter(position: CellPosition(x: rightEdge - 1 - FixtureCharacter.width / 2, y: walkY))
         run.witchBody.place(at: atEdge.position)
         run.stepWitchBody(before: atEdge, after: atEdge, horizontal: 0)
         XCTAssertEqual(run.witchBody.facing, .right)
@@ -207,7 +207,7 @@ final class StreamedWitchBodyTests: XCTestCase {
         // A floor to walk on: the spawn pad alone ends in a fall.
         let lane = (spawn.x - 8)...(spawn.x + 24)
         try paint(.solid, lane.map { CellPosition(x: $0, y: spawn.y - 1) }, in: &run)
-        try paint(.empty, lane.flatMap { x in (spawn.y..<(spawn.y + 12)).map { CellPosition(x: x, y: $0) } }, in: &run)
+        try paint(.empty, lane.flatMap { x in (spawn.y..<(spawn.y + FixtureCharacter.height + 3)).map { CellPosition(x: x, y: $0) } }, in: &run)
         run.testSetHealth(1)
         XCTAssertNotEqual(run.testAddCreature(
             kind: .crawler, position: CellPosition(x: spawn.x + FixtureCharacter.width + 4, y: spawn.y)), 0)

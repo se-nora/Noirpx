@@ -378,7 +378,7 @@ struct BiomeRegistryTests {
         // and for digest version 23 (saved debris), which moves only the version word.
         // Re-pinned for the wider biome creature rosters (no version change): the run
         // is level 1, whose creatures changed (was 3_478_975_482_513_364_251).
-        // Re-pinned for rulesVersion 38, whose caves have room for the planned body
+        // Re-pinned for rulesVersion 38, whose caves have room for a 7 x 16 body
         // (was 18_295_344_010_634_402_497).
         // Re-pinned for digest version 24, which replaces the cell heat with the
         // thermal fields and turn counters (was 10_872_131_349_994_802_657).

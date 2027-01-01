@@ -40,8 +40,7 @@ final class GoldPickupTests: XCTestCase {
     func testCharacterCollectsGoldOnContact() throws {
         var run = try makeRun()
         // Place gold at orthogonal adjacency to character's right body edge.
-        // FixtureCharacter body width=5, so right edge is at position.x + 2.
-        // Orthogonal adjacency = position.x + 3.
+        // Inside her body, in its lowest row.
         let goldPos = CellPosition(x: run.character.position.x + 3, y: run.character.position.y)
 
         try run.testEnqueueMaterial(.gold, at: goldPos)
@@ -178,8 +177,7 @@ final class GoldPickupTests: XCTestCase {
         func runWithGold(seed: UInt64) throws -> (gold: Int, digest: UInt64) {
             var run = try CaveRun(seed: seed, width: 256, height: 128)
             // Add some gold cells directly adjacent to character (right side).
-            // FixtureCharacter body width=5, right edge at position.x + 2.
-            // Orthogonal adjacency = position.x + 3.
+            // Inside her body, in its lowest row.
             let goldPos = CellPosition(x: run.character.position.x + 3,
                                        y: run.character.position.y)
             try run.testEnqueueMaterial(.gold, at: goldPos)

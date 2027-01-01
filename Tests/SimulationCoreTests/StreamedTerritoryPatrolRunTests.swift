@@ -179,7 +179,7 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
             XCTAssertEqual(memberTerritory != nil, index < 4, "index \(index)")
             var stepped = creature
             stepped.state = .wander
-            let target = stepped.patrolTarget(territory: memberTerritory, characterPosition: character)
+            let target = stepped.patrolTarget(territory: memberTerritory, aim: CreatureAim(characterPosition: character))
             XCTAssertEqual(target != nil, index < 4, "index \(index)")
             // Facing away from its waypoint, only a patrolling creature turns.
             if let target { stepped.direction = target.x > stepped.center.x ? -1 : 1 }
@@ -187,10 +187,10 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
             for tick in 1...600 {
                 stepped.advance(bounds: StreamedWorld.worldCells.minX...StreamedWorld.worldCells.maxX,
                                 materialAt: { $0.y == row - 1 ? .solid : .empty },
-                                characterPosition: character, characterBody: [], territory: memberTerritory)
+                                characterPosition: character, characterBody: .empty, territory: memberTerritory)
                 twin.advance(bounds: StreamedWorld.worldCells.minX...StreamedWorld.worldCells.maxX,
                              materialAt: { $0.y == row - 1 ? .solid : .empty },
-                             characterPosition: character, characterBody: [], territory: nil)
+                             characterPosition: character, characterBody: .empty, territory: nil)
                 guard index == 4 else { continue }
                 XCTAssertEqual(stepped, twin, "tick \(tick)")
                 XCTAssertEqual(stepped.patrolStep, 0, "tick \(tick)")
@@ -262,7 +262,7 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
         // Unchanged through the interrupt, then steered again.
         let interruptStart = first.members[interruptStartTick - 2]
         XCTAssertEqual(interruptStart.state, .wander)
-        XCTAssertNotNil(interruptStart.patrolTarget(territory: territory, characterPosition: farCharacter.position))
+        XCTAssertNotNil(interruptStart.patrolTarget(territory: territory, aim: CreatureAim(characterPosition: farCharacter.position)))
         for tick in interruptStartTick..<interruptStartTick + interruptTicks {
             let stepped = first.members[tick - 1]
             XCTAssertEqual(stepped.state, .wander, "tick \(tick)")
@@ -353,7 +353,7 @@ final class StreamedTerritoryPatrolRunTests: XCTestCase {
             let stepped = first.members[tick - 1]
             XCTAssertEqual(stepped.state, .chase, "tick \(tick)")
             XCTAssertEqual(stepped.patrolStep, beforeChase.patrolStep, "tick \(tick)")
-            XCTAssertNil(stepped.patrolTarget(territory: territory, characterPosition: farCharacter.position),
+            XCTAssertNil(stepped.patrolTarget(territory: territory, aim: CreatureAim(characterPosition: farCharacter.position)),
                          "tick \(tick)")
         }
 

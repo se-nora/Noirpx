@@ -399,7 +399,7 @@ final class RenderGraphTests: XCTestCase {
         let (snapshot, frame, viewport, character) = try makeTestFrame(seed: 0xDEAD_BEEF_CAFE_BABE)
         let camera = makeCamera(viewport: viewport, character: character)
 
-        // The 5x9 box of the character is at camera target center - (2, 4).
+        // The box of the character is at camera target center - (3, 8).
         let frameCameraTarget = CellPosition(
             x: Int(frame.camera.targetCenter.x.rounded()),
             y: Int(frame.camera.targetCenter.y.rounded())
@@ -408,8 +408,8 @@ final class RenderGraphTests: XCTestCase {
         let charY = frameCameraTarget.y - FixtureCharacter.height / 2
 
         // Overlap position: center of the character box (world coordinates)
-        let overlapX = charX + 2
-        let overlapY = charY + 4
+        let overlapX = charX + FixtureCharacter.width / 2
+        let overlapY = charY + FixtureCharacter.height / 2
 
         // Inject a projectile at the overlap position
         let projPosition = FixedPoint.fromCells(x: overlapX, y: overlapY)

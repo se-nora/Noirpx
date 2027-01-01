@@ -81,8 +81,8 @@ final class BossArenaGenerationTests: XCTestCase {
         XCTAssertEqual(plain.doorCells.first, CellPosition(x: 100, y: -218))
         XCTAssertEqual(mirrored.doorCells.first, CellPosition(x: 201, y: -218))
 
-        XCTAssertEqual(plain.bossHome, CellPosition(x: 143, y: -205))
-        XCTAssertEqual(mirrored.bossHome, CellPosition(x: 144, y: -205))
+        XCTAssertEqual(plain.bossHome, CellPosition(x: 143, y: -202))
+        XCTAssertEqual(mirrored.bossHome, CellPosition(x: 144, y: -202))
         XCTAssertEqual(plain.addSpots.map(\.x), [120, 176, 136, 160])
         XCTAssertEqual(mirrored.addSpots.map(\.x), [181, 125, 165, 141])
         XCTAssertEqual(Set((plain.addSpots + mirrored.addSpots).map(\.y)), [-218])
@@ -105,22 +105,35 @@ final class BossArenaGenerationTests: XCTestCase {
         }
     }
 
+    func testAWitchStandingUnderTheBossDoesNotOverlapIt() {
+        for mirrored in [false, true] {
+            let arena = BossArena(originX: -50, originY: -227, mirrored: mirrored)
+            let standing = arena.bodyOrigin(column: 48, row: BossArena.mainFloorRow, bodyWidth: FixtureCharacter.width)
+            XCTAssertTrue(arena.containsBody(origin: standing))
+            let boss = BossEncounter(arena: arena).bodyRect
+            XCTAssertTrue(boss.minX <= standing.x && standing.x + FixtureCharacter.width - 1 <= boss.maxX,
+                          "she stands under the boss, mirrored \(mirrored)")
+            XCTAssertGreaterThanOrEqual(boss.minY, standing.y + FixtureCharacter.height, "mirrored \(mirrored)")
+            XCTAssertLessThanOrEqual(boss.maxY, arena.interiorRect.maxY, "mirrored \(mirrored)")
+        }
+    }
+
     func testContainsBodyNeedsTheWholeBodyInside() {
         let plain = BossArena(originX: 0, originY: 0, mirrored: false)
         // Standing just inside the door, one column earlier, and under the roof.
         XCTAssertTrue(plain.containsBody(origin: CellPosition(x: 3, y: 9)))
         XCTAssertFalse(plain.containsBody(origin: CellPosition(x: 2, y: 9)))
-        XCTAssertTrue(plain.containsBody(origin: CellPosition(x: 40, y: 44)))
-        XCTAssertFalse(plain.containsBody(origin: CellPosition(x: 40, y: 45)))
+        XCTAssertTrue(plain.containsBody(origin: CellPosition(x: 40, y: 53 - FixtureCharacter.height)))
+        XCTAssertFalse(plain.containsBody(origin: CellPosition(x: 40, y: 54 - FixtureCharacter.height)))
         // The exit well and the far wall.
-        XCTAssertTrue(plain.containsBody(origin: CellPosition(x: 96, y: 3)))
-        XCTAssertFalse(plain.containsBody(origin: CellPosition(x: 97, y: 3)))
+        XCTAssertTrue(plain.containsBody(origin: CellPosition(x: 101 - FixtureCharacter.width, y: 3)))
+        XCTAssertFalse(plain.containsBody(origin: CellPosition(x: 102 - FixtureCharacter.width, y: 3)))
         XCTAssertFalse(plain.containsBody(origin: CellPosition(x: 88, y: 3)))
         XCTAssertFalse(plain.containsBody(origin: CellPosition(x: 40, y: 8)))
 
         let mirrored = BossArena(originX: 0, originY: 0, mirrored: true)
-        XCTAssertTrue(mirrored.containsBody(origin: CellPosition(x: 96, y: 9)))
-        XCTAssertFalse(mirrored.containsBody(origin: CellPosition(x: 97, y: 9)))
+        XCTAssertTrue(mirrored.containsBody(origin: CellPosition(x: 101 - FixtureCharacter.width, y: 9)))
+        XCTAssertFalse(mirrored.containsBody(origin: CellPosition(x: 102 - FixtureCharacter.width, y: 9)))
         XCTAssertTrue(mirrored.containsBody(origin: CellPosition(x: 3, y: 3)))
         XCTAssertFalse(mirrored.containsBody(origin: CellPosition(x: 2, y: 3)))
         XCTAssertFalse(mirrored.containsBody(origin: CellPosition(x: 11, y: 3)))
@@ -439,7 +452,7 @@ final class BossArenaGenerationTests: XCTestCase {
 
     // MARK: - Shaft exit
 
-    /// With an arena in the level the planned body still gets down into the exit band,
+    /// With an arena in the level the body still gets down into the exit band,
     /// or the last pass says that no route is left.
     func testBossArenaKeepsShaftExitOpen() throws {
         let levels = isSlowTestTierEnabled() ? Array(1...8) : [8]
@@ -449,7 +462,7 @@ final class BossArenaGenerationTests: XCTestCase {
                 let (world, exit) = Self.generator(base: base, level: level, includesBossArena: true).generateExitInspected()
                 let arena = try XCTUnwrap(world.arena, label)
                 XCTAssertTrue(exit.last == .noRoute
-                    || bodyReachesExitBand(world, bodyWidth: PlannedBody.width, bodyHeight: PlannedBody.height), label)
+                    || bodyReachesExitBand(world, bodyWidth: FixtureCharacter.width, bodyHeight: FixtureCharacter.height), label)
                 XCTAssertNotNil(exit.last, label)
                 if case .carved(let cells, _) = exit.first, !exit.arenaRetried {
                     XCTAssertTrue(cells.isDisjoint(with: gridCells(arena)), "\(label): the arena lies over the exit")
@@ -522,7 +535,7 @@ final class BossArenaGenerationTests: XCTestCase {
                             open: grid.flatMap { $0.map { !$0.blocksCharacter } })
         XCTAssertTrue(room.reachesRow(Self.worldHeight / CaveRun.completionBandFraction,
                                       from: level.spawn.1 * Self.worldWidth + level.spawn.0,
-                                      bodyWidth: PlannedBody.width, bodyHeight: PlannedBody.height), "\(exit)")
+                                      bodyWidth: FixtureCharacter.width, bodyHeight: FixtureCharacter.height), "\(exit)")
     }
 
     /// The body position just past the door, feet on the main floor.

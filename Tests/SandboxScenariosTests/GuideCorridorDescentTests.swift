@@ -8,7 +8,7 @@ final class GuideCorridorDescentTests: XCTestCase {
     private let scenario = SandboxScenario.guideCorridorDescent
     /// The first completed tick at which the depth (-1 - y) of the
     /// character's bottom row is at least 600, as measured.
-    private let depth600Tick = 186
+    private let depth600Tick = 188
     /// Chunk installs after the start, up to and including `depth600Tick`.
     private let installsByDepth600 = 90
 

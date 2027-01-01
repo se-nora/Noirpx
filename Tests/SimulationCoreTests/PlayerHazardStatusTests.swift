@@ -4,14 +4,14 @@
 import XCTest
 
 final class PlayerHazardStatusTests: XCTestCase {
-    /// Player position in the authored worlds; the body is x 20...24, y 10...18,
+    /// Player position in the authored worlds; the body is x 20...26, y 10...25,
     /// standing on the floor at y 9, above the exit band so the level never completes.
     private let spawn = CellPosition(x: 20, y: 10)
 
     private var bodyRows: Range<Int> { spawn.y..<(spawn.y + FixtureCharacter.height) }
 
     /// A body cell: the middle column, a few rows up.
-    private var bodyCell: CellPosition { CellPosition(x: spawn.x + 2, y: spawn.y + 1) }
+    private var bodyCell: CellPosition { CellPosition(x: spawn.x + FixtureCharacter.width / 2, y: spawn.y + 1) }
 
     /// A world with an indestructible floor (y 0...9) plus `cells`, which win over the floor.
     private func makeRun(_ cells: [CellPosition: Material] = [:]) throws -> CaveRun {
@@ -28,8 +28,8 @@ final class PlayerHazardStatusTests: XCTestCase {
         var cells: [CellPosition: Material] = [:]
         for y in spawn.y...35 {
             cells[CellPosition(x: 17, y: y)] = .sanctuaryWall
-            cells[CellPosition(x: 27, y: y)] = .sanctuaryWall
-            for x in 18...26 { cells[CellPosition(x: x, y: y)] = material }
+            cells[CellPosition(x: 29, y: y)] = .sanctuaryWall
+            for x in 18...28 { cells[CellPosition(x: x, y: y)] = material }
         }
         return try makeRun(cells)
     }
@@ -472,7 +472,7 @@ final class PlayerHazardStatusTests: XCTestCase {
 
     func testSubmergedLavaKillStaysLavaAndDoesNotRefreshBurning() throws {
         var run = try makeTank(.lava)
-        try advance(&run, ticks: 15)
+        try advance(&run, ticks: 6)
         XCTAssertEqual(run.outcome, .playing)
         let burning = try XCTUnwrap(run.playerStatuses[.burning])
         XCTAssertEqual(burning, effect(.burning, 179, 5, .materialLava))

@@ -214,31 +214,33 @@ final class CaveLavaContainmentTests: XCTestCase {
     private func containPinchedPassage(corridorHeight: Int)
         -> (usedFallback: Bool, grid: [[Material]], lava: (Int, Int)) {
         let width = 30
-        let height = 14
+        let chamberTop = FixtureCharacter.height + 2
+        let height = chamberTop + 3
         var grid = rock(width: width, height: height)
-        for gy in 1...11 {
+        for gy in 1...chamberTop {
             for gx in 1...28 where gx <= 8 || gx >= 21 || gy <= corridorHeight { grid[gy][gx] = .empty }
         }
         let lava = (14, corridorHeight + 1)
         grid[lava.1][lava.0] = .lava
         let placer = BossArenaPlacer(generator: CaveWorldGenerator(seed: DailyWorld.seed, width: width, height: height))
         let usedFallback = generator.containLava(grid: &grid, width: width, height: height, keepEmpty: []) {
-            placer.keepsRoutes(before: $0, after: $1, spawn: (2, 1), goal: (24, 1), arena: nil)
+            placer.keepsRoutes(before: $0, after: $1, spawn: (2, 1), goal: (29 - FixtureCharacter.width, 1),
+                               arena: nil)
         }
         return (usedFallback, grid, lava)
     }
 
     func testAWallThatWouldCloseTheWayTurnsTheLavaToRockInstead() {
-        let result = containPinchedPassage(corridorHeight: 9)
+        let result = containPinchedPassage(corridorHeight: FixtureCharacter.height)
         XCTAssertTrue(result.usedFallback)
         XCTAssertEqual(result.grid[result.lava.1][result.lava.0], .solid)
-        for gy in 1...9 {
+        for gy in 1...FixtureCharacter.height {
             for gx in 9...20 { XCTAssertEqual(result.grid[gy][gx], .empty, "corridor (\(gx), \(gy))") }
         }
     }
 
     func testAWayAlreadyClosedDoesNotStopTheWall() {
-        let result = containPinchedPassage(corridorHeight: 8)
+        let result = containPinchedPassage(corridorHeight: FixtureCharacter.height - 1)
         XCTAssertFalse(result.usedFallback)
         XCTAssertEqual(result.grid[result.lava.1][result.lava.0], .lava)
         XCTAssertEqual(result.grid[result.lava.1 - 1][result.lava.0], .solid)

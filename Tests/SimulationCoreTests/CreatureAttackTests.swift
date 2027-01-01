@@ -12,11 +12,8 @@ final class CreatureAttackTests: XCTestCase {
         cell.y == -1 ? .solid : .empty
     }
 
-    private func playerBody() -> Set<CellPosition> {
-        let p = CellPosition(x: 10, y: 0)
-        return Set((0..<2).flatMap { dy in
-            (0..<2).map { dx in CellPosition(x: p.x + dx, y: p.y + dy) }
-        })
+    private func playerBody() -> BodyShape {
+        .box(CellRect(minX: 10, minY: 0, maxX: 11, maxY: 1))
     }
 
     private func spawnCreature(_ kind: Creature.Kind, at position: CellPosition) -> Creature {
@@ -81,10 +78,11 @@ final class CreatureAttackTests: XCTestCase {
         let playerPos = CellPosition(x: 30, y: 0)
 
         // Solid rock on the LOS path between creature and player blocks LOS.
-        // Creature body covers y=0,1; wall at y=2 does not overlap.
+        // Creature body covers y=0,1; the wall from y=2 up to the row the
+        // sight line ends in, her centre, does not overlap.
         func blockingFloor(_ cell: CellPosition) -> Material {
             if cell.y == -1 { return .solid }
-            if cell.y == 2, (5...25).contains(cell.x) { return .solid }
+            if (2...FixtureCharacter.height / 2).contains(cell.y), (5...25).contains(cell.x) { return .solid }
             return .empty
         }
 
@@ -224,7 +222,8 @@ final class CreatureAttackTests: XCTestCase {
 
     func testSuicideBlastExplodesAndDies() {
         var creature = spawnCreature(.suicidegrub, at: CellPosition(x: 0, y: 0))
-        let playerPos = CellPosition(x: 3, y: 0) // within 4 cells
+        let playerPos = CellPosition(x: 3, y: 0) // within 2 cells of the centre
+        let body = BodyShape.box(FixtureCharacter(position: playerPos).bodyRect)
 
         // Wind up for suicidegrub.windUpTicks = 4 ticks (fires on 5th advance)
         for tick in 0..<5 {
@@ -232,7 +231,7 @@ final class CreatureAttackTests: XCTestCase {
                 bounds: Simulation.coordinateBounds,
                 materialAt: flatFloor,
                 characterPosition: playerPos,
-                characterBody: playerBody()
+                characterBody: body
             )
             if tick == 4 {
                 // Wind-up complete: explosion spawns and creature dies

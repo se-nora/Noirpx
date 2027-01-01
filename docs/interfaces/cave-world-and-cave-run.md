@@ -14,9 +14,8 @@ fills depressions, sealed water pools are walled in solid, and small
 (row 0 = lowest world y); the words "deep" and "shallow" are avoided.
 Connectivity repair is described as natural-pipeline behavior only.
 
-**Planned body.** Generated places have room for a 7×16 body
-(`PlannedBody.width`, `PlannedBody.height`), larger than the 5×9 body that is
-played, so the world does not change when the character grows.
+**Body.** Generated places have room for the character's 7×16 body
+(`FixtureCharacter.width`, `FixtureCharacter.height`).
 
 **Pad and shaft contract.** When the template fits (`width >= 34 && height >= 63`),
 a fixed pad and shaft are stamped after the material passes and connectivity
@@ -28,8 +27,8 @@ keeps the exit's whole route open and the second adds nothing but rock in place
 of acid. Geometry (grid coordinates, row increasing upward):
 
 - `padFloorRow = h - 30`.
-- Planned body: cols 19–25, rows `padFloorRow+1...padFloorRow+16`; the spawn is
-  its bottom-left cell, which is also the played body's.
+- Body: cols 19–25, rows `padFloorRow+1...padFloorRow+16`; the spawn is
+  its bottom-left cell.
 - Support: row `padFloorRow`, cols 19–25 (solid).
 - Room interior: cols 8–28, rows `padFloorRow+1...padFloorRow+22`.
 - Shaft band: cols 8–16.
@@ -42,7 +41,7 @@ of acid. Geometry (grid coordinates, row increasing upward):
   down to `capRow = max(padFloorRow - 47, 2)`. The first opening gives an open
   cave end; otherwise a solid cap is placed at `capRow`. Descent is at least 32
   cells at 256×128.
-- Shaft exit (`CaveBodyConnector.openShaftExit`): when the planned body cannot
+- Shaft exit (`CaveBodyConnector.openShaftExit`): when the body cannot
   get from the spawn to the largest part of the cave it can move in, the way
   that enters the fewest closed positions is carved. The lowest 16 rows of the
   flank walls may open for it; the rest of the shaft, the room, vaults, the
@@ -474,8 +473,8 @@ CaveRun.init(seed: UInt64, width: Int = 1024, height: Int = 512, biomeConfig: Ca
   liquids, pitch, wood and ice do not. A leaking or touched cell becomes rock.
   Beside a cell that must stay open (the spawn and its shaft, the route of the
   shaft exit, vaults, the arena, the goal) the lava becomes rock instead. Where
-  the new walls would close the way from the spawn to the goal (open cells, the
-  played body or the planned one) or to the arena door, every leaking lava cell of the world
+  the new walls would close the way from the spawn to the goal (open cells or
+  the body) or to the arena door, every leaking lava cell of the world
   becomes rock and no wall is added. Fire that lava starts on its surface can
   still reach burnables above or diagonal to the pool, and gunpowder further
   away; acid and magic liquid can open a wall from outside
@@ -494,7 +493,7 @@ the noise-corridor, rectangular-chamber, walled-shaft, and side-branch passes.
   at least 68% of the world is open before materials are placed.
 - **Shaping**: two cellular-automata majority passes, removal of free-floating rock
   under 48 cells, then a morphological opening by 9×18. Every open cell therefore lies
-  in an empty 9×18 rectangle (7×16 planned body, 1 cell each side, 2 cells of headroom).
+  in an empty 9×18 rectangle (7×16 body, 1 cell each side, 2 cells of headroom).
 - **Descents**: one (two at width ≥ 512) meandering descents 12–15 cells wide, built from
   segments 32–48 cells tall that share at least 9 columns over 18 rows, without walls. Skipped when no band has ≥ 34 rows, or the
   world is under 40 rows or too narrow. Interiors stay clear of all material passes.
@@ -506,7 +505,7 @@ the noise-corridor, rectangular-chamber, walled-shaft, and side-branch passes.
   have flat ground. A ledge is added only with 23 rows of headroom, and only when every open cell around it
   stays in a 9×18 rectangle and no way of that rectangle is cut; this is the one step after
   the opening that adds rock. In a world of at least 20×38 cells the finished layout
-  therefore has room for the planned body everywhere, in one connected part.
+  therefore has room for the body everywhere, in one connected part.
 - **Supports**: sand, ice, slime, gold, lava, and pockets sit on rock below them (`gy - 1`;
   rows ascend). A later pass removes loose material left over open space and terrain
   tiers cut off from all rock (see [Terrain tiers](materials-reactions.md#terrain-tiers-identifiers-21-29)).
@@ -867,7 +866,7 @@ it. In template cells (`u` right, `v` up, mirroring flips `u`):
 | Main floor | feet row `v = 9` for `u < 83` |
 | Step | feet row `v = 6` for `u 83..<89` |
 | Exit well | feet row `v = 3` for `u 89..<101` |
-| Boss home | 17 x 13 body, bottom-left `(43, 22)` |
+| Boss home | 17 x 13 body, bottom-left `(43, 25)`, right above the head of a character on the main floor |
 | Add spots | `u` = 20, 76, 36, 60 at `v = 9` |
 | Reward | `(52, 9)` |
 
@@ -880,7 +879,7 @@ every column with both mirrors. A candidate keeps clear of vaults, structure
 rooms, the spawn pad's room, the spawn shaft and its walls, the landing cells,
 the carved shaft exit and the goal. When no place is left, the shaft exit alone
 is given up, and the last exit pass carves around the placed arena. When the
-planned body cannot reach the door from the spawn, or the goal is no longer
+body cannot reach the door from the spawn, or the goal is no longer
 connected to the spawn, the placer carves a connector that avoids protected cells
 and the neighbours of dangerous materials. When those seal the spawn off from
 every candidate, those over the shaft exit included, the ones around the space the
@@ -963,7 +962,7 @@ showcase scenarios (`SandboxRunner`) use it.
   `exitBoundaryRow` publishes that row (4 in a 72-row world) until completion latches.
 - Fail-closed: width or height outside 8...1024 throws
   `SimulationError.worldGenerationFailed` (never clamped); a non-empty cell
-  outside the world, or a player body (5 × 9 from `playerPosition`) that does
+  outside the world, or a player body (7 × 16 from `playerPosition`) that does
   not fit inside it, throws `SimulationError.positionOutOfBounds`.
 - `attachBoss(arena:)` adds a dormant boss to an authored run whose `cells`
   already hold the arena, and throws `SimulationError.bossArenaPlacementFailed`
@@ -1047,7 +1046,7 @@ tick ends after step 7):
     player, in that order; the fire-immunity perk blocks all three. Death
     returns here. A player who survives the damage is then burning (fire or
     lava) or poisoned (acid) when the same cells touch the body. Next, a
-    `.water` cell in the 5x9 body (cells outside `Simulation.coordinateBounds`
+    `.water` cell in the 7x16 body (cells outside `Simulation.coordinateBounds`
     are skipped) removes burning and applies wet through
     `StatusSlots.applyWaterContact()`, the same step creatures use. Then a wet
     player with ice in the row under the body is frozen. Water and ice apply
@@ -1316,7 +1315,7 @@ and `lockedTargetId` in the creature relations block
   turretmoth from level 5), so these shots occur in generated runs there and
   wherever a ranged creature is placed explicitly.
 - **Materials.** `hazardCellCounts` counts the lava, acid and fire cells in the
-  5 x 9 body rectangle. Lava and acid hurt when lava, acid and fire cells
+  7 x 16 body rectangle. Lava and acid hurt when lava, acid and fire cells
   together number at least `minDamagingCells` = 2; fire hurts from one cell.
   Lava, acid and fire are applied in that order, so the cause of death of the
   raw step is the one that crosses 0; a player who survives the raw hit and
@@ -1356,7 +1355,7 @@ and `lockedTargetId` in the creature relations block
   The material statuses are applied in step 10 in the order fire, lava, acid,
   water, then ice, and the fire-immunity perk blocks the first three but not
   wet, frozen or stunned. The row under the body is `y = position.y - 1` over
-  the body's five columns. Wet applied in a tick reads 119 after it, because
+  the body's seven columns. Wet applied in a tick reads 119 after it, because
   the countdown follows. A creature's wet reads 120, because creatures count
   down first. A wet player touching fire starts burning and stays wet (the
   creature rule in `Creature.applyDamage`).

@@ -80,7 +80,7 @@ final class StreamedSaveSlotMetadataTests: XCTestCase {
         XCTAssertEqual(atSpawn.saveDate, date)
         XCTAssertEqual(atSpawn.fileSize, 1_234)
         XCTAssertEqual(atSpawn.runKind, .streamed)
-        XCTAssertEqual(atSpawn.formatVersion, 10)
+        XCTAssertEqual(atSpawn.formatVersion, 11)
         XCTAssertEqual(atSpawn.formatVersion, StreamedRunCodec.formatVersion)
         XCTAssertEqual(atSpawn.level, 0)
         XCTAssertEqual(atSpawn.runGold, 0)

@@ -84,7 +84,7 @@ final class StreamedTerritoryPatrolTests: XCTestCase {
                       terrain: Terrain = Terrain()) {
         creature.advance(bounds: bounds, materialAt: terrain.material,
                          characterPosition: character(above: creature, distance: distance),
-                         characterBody: [], territory: territory)
+                         characterBody: .empty, territory: territory)
     }
 
     /// Steps until a tick on the creature's movement cadence.
@@ -105,7 +105,7 @@ final class StreamedTerritoryPatrolTests: XCTestCase {
     }
 
     private func patrolTarget(_ creature: Creature, distance: Int, territory: TerritoryComponent?) -> CellPosition? {
-        creature.patrolTarget(territory: territory, characterPosition: character(above: creature, distance: distance))
+        creature.patrolTarget(territory: territory, aim: CreatureAim(characterPosition: character(above: creature, distance: distance)))
     }
 
     // MARK: - Constants
@@ -496,10 +496,10 @@ final class StreamedTerritoryPatrolTests: XCTestCase {
         XCTAssertGreaterThan(characterCenter.x - member.center.x, Creature.patrolMinPlayerDistance)
         for tick in 1...300 {
             member.advance(bounds: bounds, materialAt: Terrain().material, characterPosition: characterPosition,
-                           characterBody: [], territory: territory)
+                           characterBody: .empty, territory: territory)
             XCTAssertTrue(member.state == .chase || member.state == .attack, "tick \(tick): \(member.state)")
             XCTAssertEqual(member.patrolStep, 0, "tick \(tick)")
-            XCTAssertNil(member.patrolTarget(territory: territory, characterPosition: characterPosition), "tick \(tick)")
+            XCTAssertNil(member.patrolTarget(territory: territory, aim: CreatureAim(characterPosition: characterPosition)), "tick \(tick)")
         }
     }
 

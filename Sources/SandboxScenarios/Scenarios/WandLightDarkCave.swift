@@ -15,10 +15,10 @@ extension SandboxScenario {
         seed: 1,
         layout: SandboxLayout(
             shapes: [
-                // Floor and ceiling, 15 cells apart: the glow reaches both. The
+                // Floor and ceiling, 22 cells apart: the glow reaches both. The
                 // ceiling ends below the rows the playback panel covers.
                 SandboxShape(.solid, SandboxRect(x: 1, y: 1, width: 118, height: 10)),
-                SandboxShape(.solid, SandboxRect(x: 1, y: 26, width: 118, height: 32)),
+                SandboxShape(.solid, SandboxRect(x: 1, y: 33, width: 118, height: 25)),
             ],
             player: CellPosition(x: 20, y: 11)
         ),

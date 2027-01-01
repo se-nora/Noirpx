@@ -96,7 +96,8 @@ final class LevitationTests: XCTestCase {
     // MARK: - Ceiling
 
     func testCeilingCollisionClampsVelocity() throws {
-        let ceiling = (-2...2).map { (CellPosition(x: $0, y: 12), Material.solid) }
+        let ceilingY = FixtureCharacter.height + 3
+        let ceiling = (0..<FixtureCharacter.width).map { (CellPosition(x: $0 - 2, y: ceilingY), Material.solid) }
         var simulation = Simulation(seed: 42)
         for x in -30...30 {
             try simulation.enqueue(.init(tick: 1, position: .init(x: x, y: -2), material: .solid))
@@ -115,8 +116,8 @@ final class LevitationTests: XCTestCase {
             try character.advance(snapshot: snapshot, horizontal: 0, jump: false, heldJump: true)
         }
         // Now at or near ceiling. The tick that hit ceiling clamped verticalVelocity to 0.
-        // Character height 9, top at y+8. Ceiling at y=12 means top at 11 is clear, 12 blocked.
-        // When vertical integration tries to move into y=12, blocked(dx:0,dy:+1) clamps verticalVelocity ≤ 0.
+        // Her top row stops one below the ceiling, at body row 3.
+        // When vertical integration tries to move into the ceiling, blocked(dx:0,dy:+1) clamps verticalVelocity ≤ 0.
         XCTAssertLessThanOrEqual(character.verticalVelocity, 0, "Ceiling collision clamps verticalVelocity ≤ 0")
         // After hitting the ceiling, heldJump keeps levitation engaged at velocity ≤ climbCap:
         // gravity pushes velocity to -1 (≤ cap), levitation re-engages and drains energy.

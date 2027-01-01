@@ -34,7 +34,7 @@ final class WitchHatBlownOffTests: XCTestCase {
     }
 
     /// The events the duration rationale names.
-    private static let measured = Events(off: 15, landed: 30, still: 36, walk: 91, wornAgain: 97, stop: 106, settled: 109)
+    private static let measured = Events(off: 15, landed: 33, still: 38, walk: 91, wornAgain: 95, stop: 106, settled: 109)
     private static let ankles: [WitchRig.Joint] = [.footNear, .footFar]
     private static let rowAboveFloor = 11
 

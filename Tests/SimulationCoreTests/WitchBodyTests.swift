@@ -27,7 +27,7 @@ final class WitchBodyTests: XCTestCase {
             var expected = WitchRig.referencePose
             WitchMotion().writePose(into: &expected)
             for index in expected.indices {
-                expected[index].x += Int32(position.x * 256 + 640)
+                expected[index].x += Int32(position.x * 256 + 896)
                 expected[index].y += Int32(position.y * 256)
             }
 
@@ -168,9 +168,9 @@ final class WitchBodyTests: XCTestCase {
 
     func testMoveOutOfTheCoordinateBoundsIsRecorded() {
         let last = Simulation.coordinateBounds.upperBound
-        var body = WitchBody(at: CellPosition(x: 0, y: last - 9))
+        var body = WitchBody(at: CellPosition(x: 0, y: last - 16))
         XCTAssertNil(body.lastError)
-        body.advance(before: character(0, last - 9), after: character(0, last - 3), horizontal: 0,
+        body.advance(before: character(0, last - 16), after: character(0, last - 10), horizontal: 0,
                      isBlocked: { _ in false })
         XCTAssertEqual(body.discontinuityCount, 2)
         XCTAssertNotNil(body.lastError)

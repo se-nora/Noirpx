@@ -17,7 +17,7 @@ extension SandboxScenario {
                 SandboxShape(.solid, SandboxRect(x: 0, y: 0, width: 96, height: 8)),
                 SandboxShape(.solid, SandboxRect(x: 0, y: 8, width: 46, height: 20)),
                 // The pillar keeps the player out of both blasts.
-                SandboxShape(.solid, SandboxRect(x: 46, y: 8, width: 5, height: 40)),
+                SandboxShape(.solid, SandboxRect(x: 46, y: 8, width: 5, height: 36)),
                 SandboxShape(.sand, SandboxRect(x: 51, y: 8, width: 35, height: 20)),
                 SandboxShape(.solid, SandboxRect(x: 86, y: 8, width: 10, height: 20)),
             ] + (15...27).map { y in
@@ -25,7 +25,7 @@ extension SandboxScenario {
                 // slope at rest, and the pool fills the hollow up to y 21.
                 SandboxShape(y > 21 ? .empty : .water, SandboxRect(x: 88 - y, y: y, width: y - 2, height: 1))
             },
-            player: CellPosition(x: 48, y: 48),
+            player: CellPosition(x: 47, y: 44),
             spells: ["bomb"]
         ),
         inputs: [

@@ -8,7 +8,7 @@ final class StreamedLavaBandTests: XCTestCase {
     private let scenario = SandboxScenario.streamedLavaBand
     /// The first completed tick at which a lava cell lies in the follow
     /// camera's view at the default video size, as measured.
-    private let firstLavaTick = 142
+    private let firstLavaTick = 144
 
     /// Whether a lava cell lies in the follow camera's view of `run` at
     /// `longEdge` cells on the long edge of a `width` x `height` frame.

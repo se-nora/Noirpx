@@ -992,23 +992,39 @@ final class StreamedRunHostTests: XCTestCase {
 
     // MARK: - Worker vitals
 
-    /// Paints, for the worker's next tick, lava into the character's 5 × 9 body
-    /// and a solid ring around it (77 cells, as `StreamedRunVitalsTests` does):
-    /// 45 lava cells cost 45 × 142 thousandths a tick.
+    /// Paints, for the worker's next tick, lava into the character's 7 × 16 body
+    /// (112 cells, 112 × 142 thousandths a tick) and a solid ring around it. The
+    /// 162 cells exceed the `Simulation.maxSpellCommandsPerTick` that every tick
+    /// after the first applies, so there the ring stays partly open; a test that
+    /// measures the damage paints the ring a tick ahead.
     private func paintLavaPocket(_ worker: SimulationWorker, around character: FixtureCharacter) {
+        paintLavaBody(worker, of: character)
+        paintSolidRing(worker, around: character)
+    }
+
+    private func paintLavaBody(_ worker: SimulationWorker, of character: FixtureCharacter) {
+        let origin = character.position
+        for y in origin.y..<(origin.y + FixtureCharacter.height) {
+            for x in origin.x..<(origin.x + FixtureCharacter.width) {
+                worker.enqueueCommand(.paint(at: CellPosition(x: x, y: y), material: .lava), targetTick: 0)
+            }
+        }
+    }
+
+    private func paintSolidRing(_ worker: SimulationWorker, around character: FixtureCharacter) {
         let origin = character.position
         for y in (origin.y - 1)...(origin.y + FixtureCharacter.height) {
             for x in (origin.x - 1)...(origin.x + FixtureCharacter.width) {
                 let cell = CellPosition(x: x, y: y)
-                let material: Material = character.contains(cell) ? .lava : .solid
-                worker.enqueueCommand(.paint(at: cell, material: material), targetTick: 0)
+                guard !character.contains(cell) else { continue }
+                worker.enqueueCommand(.paint(at: cell, material: .solid), targetTick: 0)
             }
         }
     }
 
     /// Paints, for the worker's next tick, the shaft of `StreamedRunVitalsTests`
     /// under `spawn`: solid walls at `spawn.x - 3` and `spawn.x + width + 2`,
-    /// empty inside, and an 11-cell solid slab `slabDepth` rows down.
+    /// empty inside, and a 13-cell solid slab `slabDepth` rows down.
     private func paintSlabShaft(_ worker: SimulationWorker, spawn: CellPosition, slabDepth: Int) {
         let slabY = spawn.y - slabDepth
         let left = spawn.x - 3
@@ -1036,7 +1052,7 @@ final class StreamedRunHostTests: XCTestCase {
     }
 
     /// The worker publishes the run's vitals: a 34-cell fall onto a painted
-    /// slab costs 2 hit points, a tick in lava 6.39 more, and the lava then
+    /// slab costs 2 hit points, a tick in lava 15.904 more, and the lava then
     /// kills with its cause.
     func testWorkerPublishesFallThenLavaDamage() throws {
         let worker = SimulationWorker()
@@ -1058,12 +1074,15 @@ final class StreamedRunHostTests: XCTestCase {
         XCTAssertEqual(landed.outcome, .playing)
         XCTAssertNil(landed.causeOfDeath)
 
-        // 98,000 - 45 × 142 = 91,610 thousandths, shown rounded up.
-        paintLavaPocket(worker, around: landed.character)
+        // 98,000 - 112 × 142 = 82,096 thousandths, shown rounded up.
+        paintSolidRing(worker, around: landed.character)
+        worker.pump(steps: 1)
+        XCTAssertEqual(worker.readFront().health, landed.health, "the ring alone costs nothing")
+        paintLavaBody(worker, of: landed.character)
         worker.pump(steps: 1)
         let burnt = worker.readFront()
-        XCTAssertEqual(burnt.tick, landed.tick + 1)
-        XCTAssertEqual(burnt.health, 92)
+        XCTAssertEqual(burnt.tick, landed.tick + 2)
+        XCTAssertEqual(burnt.health, 83)
         XCTAssertEqual(burnt.outcome, .playing)
 
         for _ in 0..<20 where worker.readFront().outcome != .died {
@@ -1227,6 +1246,14 @@ final class StreamedRunHostTests: XCTestCase {
         XCTAssertEqual(model.sessionBestDepth, first)
 
         restartAfterStreamedDeath(model)
+        // The corridor slopes, so its wall can stop a fall within 8 rows: dig the ground
+        // under the second life away.
+        let start = model.simulationWorker.readFront().character.position
+        for y in (start.y - 9)..<start.y {
+            for x in (start.x - 1)...(start.x + FixtureCharacter.width) {
+                model.simulationWorker.enqueueCommand(.paint(at: CellPosition(x: x, y: y), material: .empty), targetTick: 0)
+            }
+        }
         var reached = first
         for _ in 0..<120 where reached < first + 8 {
             model.simulationWorker.pump(steps: 1)

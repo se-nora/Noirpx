@@ -22,14 +22,14 @@ struct CaveBodyConnector {
 
     // MARK: - Shaft exit
 
-    /// Opens a way for the planned body from the spawn to the largest part of the
+    /// Opens a way for the body from the spawn to the largest part of the
     /// cave it can move in, by the fewest carved positions. The template takes any
     /// opening two rows tall as the end of its shaft, which can be too low for a
     /// body to leave. Changes no `keepOut`, border, protected or danger-adjacent
     /// cell.
     func openShaftExit(grid: inout [[Material]], spawn: (Int, Int), keepOut: Set<Int>) -> ShaftExit {
         let open = openCells(grid)
-        let free = boxes(in: open, width: PlannedBody.width, height: PlannedBody.height)
+        let free = boxes(in: open, width: FixtureCharacter.width, height: FixtureCharacter.height)
         let spawnKey = spawn.1 * width + spawn.0
         guard free[spawnKey] else { return .spawnBlocked }
 
@@ -46,8 +46,8 @@ struct CaveBodyConnector {
         var keptOut = [Bool](repeating: false, count: width * height)
         for key in keepOut { keptOut[key] = true }
         let carvable = carvableCells(grid, keptOut: keptOut)
-        let passable = boxes(in: zip(open, carvable).map { $0 || $1 }, width: PlannedBody.width,
-                             height: PlannedBody.height)
+        let passable = boxes(in: zip(open, carvable).map { $0 || $1 }, width: FixtureCharacter.width,
+                             height: FixtureCharacter.height)
         guard let path = connector(from: fromSpawn, through: passable, free: free,
                                    to: { part[$0] == largest }) else { return .noRoute }
         let route = cells(sweptBy: [spawnKey] + path)
@@ -83,12 +83,12 @@ struct CaveBodyConnector {
         return (part, largest)
     }
 
-    /// Every cell the planned body covers at the given positions.
+    /// Every cell the body covers at the given positions.
     private func cells(sweptBy positions: [Int]) -> Set<Int> {
         var cells = Set<Int>()
         for position in positions {
-            for row in 0..<PlannedBody.height {
-                for column in 0..<PlannedBody.width { cells.insert(position + row * width + column) }
+            for row in 0..<FixtureCharacter.height {
+                for column in 0..<FixtureCharacter.width { cells.insert(position + row * width + column) }
             }
         }
         return cells

@@ -333,13 +333,14 @@ differently, so the digest tells them apart.
 whose header carries another digest version is rejected with
 `unsupportedDigestVersion`; there is no migration.
 
-**Rules version:** `SaveCodec.rulesVersion` is 39. Debris and the body splash are
+**Rules version:** `SaveCodec.rulesVersion` is 40. Debris and the body splash are
 simulation rules, so the rules version marks them. The body splash changes no
 word of the snapshot digest and no word's meaning, so the digest version does not
 mark it. Version 35 marks the run save's wand parts block, version 36 the terrain tier
-materials and version 38 the caves with room for the planned body; none changes a
+materials and version 38 the caves with room for a 7 x 16 body; none changes a
 word of the snapshot digest. Version 39 marks heat as energy and the turn count of
-slime and magic liquid, which the snapshot digest hashes.
+slime and magic liquid, which the snapshot digest hashes. Version 40 marks the
+7 x 16 body itself, which changes no word of the snapshot digest.
 
 ## Streamed-world snapshots
 

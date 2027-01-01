@@ -22,7 +22,7 @@ extension SandboxScenario {
                 SandboxShape(.solid, SandboxRect(x: 8, y: 21, width: 22, height: 2)),
                 SandboxShape(.water, SandboxRect(x: 10, y: 3, width: 18, height: 9)),
             ],
-            player: CellPosition(x: 35, y: 3)
+            player: CellPosition(x: 31, y: 3)
         ),
         inputs: [
             SandboxInput(tick: 20, action: .paint(.lava, SandboxRect(x: 17, y: 14, width: 3, height: 3))),

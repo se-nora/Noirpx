@@ -27,6 +27,8 @@ final class WitchWalkStepJumpTests: XCTestCase {
         var start = 0
         var stepUp = 0
         var enterDark = 0
+        /// The three-cell step, the highest she walks up.
+        var highStep = 0
         var takeoff = 0
         var apex = 0
         var landing = 0
@@ -36,11 +38,13 @@ final class WitchWalkStepJumpTests: XCTestCase {
     }
 
     /// The events the duration rationale names.
-    private static let measured = Events(start: 9, stepUp: 33, enterDark: 62, takeoff: 75, apex: 85, landing: 99, stop: 107,
-                                         settled: 110)
+    private static let measured = Events(start: 9, stepUp: 38, enterDark: 62, highStep: 68, takeoff: 79, apex: 89,
+                                         landing: 103, stop: 111, settled: 114)
     private static let ankles: [WitchRig.Joint] = [.footNear, .footFar]
     /// World x at which the lit passage opens into the dark hall.
     private static let middle = 60
+    /// Height of a planted ankle over her box.
+    private static let ankleRest = WitchRig.scaled(128)
 
     private func play() throws -> [Moment] {
         let scenario = SandboxScenario.witchWalkStepJump
@@ -69,6 +73,7 @@ final class WitchWalkStepJumpTests: XCTestCase {
             let dy = after.character.position.y - before.character.position.y
             if dx != 0, events.start == 0 { events.start = after.tick }
             if dx != 0, dy == 1, before.character.grounded, after.character.grounded { events.stepUp = after.tick }
+            if dx != 0, dy == 3, before.character.grounded, after.character.grounded { events.highStep = after.tick }
             if after.character.position.x == Self.middle, dx != 0 { events.enterDark = after.tick }
             if before.character.grounded, !after.character.grounded { events.takeoff = after.tick }
             if !after.character.grounded, dy > 0 { events.apex = after.tick }
@@ -101,6 +106,13 @@ final class WitchWalkStepJumpTests: XCTestCase {
         XCTAssertLessThan(stepUp.character.position.x, Self.middle)
         XCTAssertFalse(moments[...events.stepUp].contains(where: \.hasJumpInput), "she climbs without a jump input")
         XCTAssertEqual(stepUp.character.position.y, moments[events.stepUp - 1].character.position.y + 1)
+
+        XCTAssertGreaterThanOrEqual(events.stepUp - events.start, 28, "a whole gait cycle before the first step")
+
+        let highStep = moments[events.highStep]
+        XCTAssertGreaterThan(highStep.character.position.x, Self.middle)
+        XCTAssertFalse(moments[...events.highStep].contains(where: \.hasJumpInput), "she climbs without a jump input")
+        XCTAssertEqual(highStep.character.position.y, moments[events.highStep - 1].character.position.y + 3)
 
         let air = pairs(moments).filter { $0.after.tick >= events.takeoff && $0.after.tick < events.landing }
         XCTAssertTrue(air.allSatisfy { !$0.after.character.grounded && $0.before.character.position.x >= Self.middle })
@@ -136,13 +148,13 @@ final class WitchWalkStepJumpTests: XCTestCase {
         var checked: [WitchRig.Joint: Int] = [:]
         for (before, after) in pairs(moments) {
             let settling = [events.start, events.landing].contains { ($0...$0 + 6).contains(after.tick) }
-            guard !settling, after.tick != events.stepUp,
+            guard !settling, after.tick != events.stepUp, after.tick != events.highStep,
                   before.character.grounded, after.character.grounded, before.body.facing == after.body.facing,
                   after.character.position.x == before.character.position.x + 1 else { continue }
-            for ankle in Self.ankles where before.joint(ankle).y == before.box.y + 128
-                && after.joint(ankle).y == after.box.y + 128 {
+            for ankle in Self.ankles where before.joint(ankle).y == before.box.y + Self.ankleRest
+                && after.joint(ankle).y == after.box.y + Self.ankleRest {
                 let slide = abs(after.joint(ankle).x - before.joint(ankle).x)
-                XCTAssertLessThanOrEqual(slide, 1, "\(ankle) at tick \(after.tick)")
+                XCTAssertLessThanOrEqual(slide, 2, "\(ankle) at tick \(after.tick)")
                 checked[ankle, default: 0] += 1
             }
         }
@@ -150,20 +162,27 @@ final class WitchWalkStepJumpTests: XCTestCase {
         XCTAssertEqual(checked.count, 2, "both ankles were planted: \(checked)")
     }
 
+    /// The knees take a one-cell step almost whole. They bend only so far, so a
+    /// three-cell step lifts the root too, by at least a cell less than the box,
+    /// and the feet stay with the box.
     func testStepUpDoesNotPop() throws {
         let moments = try play()
-        let stepUp = events(moments).stepUp
-        for tick in (stepUp - 6)...stepUp {
-            XCTAssertTrue(moments[tick - 1].character.grounded && moments[tick].character.grounded, "a landing at tick \(tick)")
-        }
-        for tick in stepUp...(stepUp + 7) {
-            let before = moments[tick - 1], after = moments[tick]
-            let root = abs(after.joint(.root).y - before.joint(.root).y)
-            XCTAssertLessThanOrEqual(root, 128, "root at tick \(tick)")
-            let limit: Int32 = tick == stepUp ? 544 : 288
-            for ankle in Self.ankles {
-                let moved = abs(after.joint(ankle).y - before.joint(ankle).y)
-                XCTAssertLessThanOrEqual(moved, limit, "\(ankle) at tick \(tick)")
+        let events = events(moments)
+        let lowStep = (tick: events.stepUp, root: Int32(128), ankle: Int32(544), rootAfter: Int32(128))
+        let highStep = (tick: events.highStep, root: Int32(2 * 256), ankle: Int32(3 * 256), rootAfter: WitchRig.scaled(128))
+        for (step, rootLimit, ankleLimit, rootLimitAfter) in [lowStep, highStep] {
+            for tick in (step - 6)...step {
+                XCTAssertTrue(moments[tick - 1].character.grounded && moments[tick].character.grounded, "a landing at tick \(tick)")
+            }
+            for tick in step...min(step + 7, events.takeoff - 1) {
+                let before = moments[tick - 1], after = moments[tick]
+                let root = abs(after.joint(.root).y - before.joint(.root).y)
+                XCTAssertLessThanOrEqual(root, tick == step ? rootLimit : rootLimitAfter, "root at tick \(tick)")
+                let limit: Int32 = tick == step ? ankleLimit : 288
+                for ankle in Self.ankles {
+                    let moved = abs(after.joint(ankle).y - before.joint(ankle).y)
+                    XCTAssertLessThanOrEqual(moved, limit, "\(ankle) at tick \(tick)")
+                }
             }
         }
     }

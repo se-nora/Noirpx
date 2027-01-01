@@ -542,7 +542,7 @@ public struct CaveWorldGenerator: Sendable {
                 }
             }
 
-            // The nets above join single cells. The planned body needs its own way
+            // The nets above join single cells. The body needs its own way
             // out of the shaft, which the passes below leave open.
             exitKeepOut = vaultCells.union(landingCells)
                 .union(CaveSpawnTemplate.shaftExitKeepOut(layout: layout, termination: term))

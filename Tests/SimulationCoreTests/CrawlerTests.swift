@@ -12,8 +12,8 @@ final class CrawlerTests: XCTestCase {
         cell.y == -1 ? .solid : .empty
     }
 
-    private func farPlayer() -> (position: CellPosition, body: Set<CellPosition>) {
-        (CellPosition(x: 100, y: 100), [])
+    private func farPlayer() -> (position: CellPosition, body: BodyShape) {
+        (CellPosition(x: 100, y: 100), .empty)
     }
 
     private func makeRun(creatures: [Creature],
@@ -79,7 +79,7 @@ final class CrawlerTests: XCTestCase {
 
     func testContactTransitionsToAttack() {
         var crawler = Creature(id: 4, kind: .crawler, position: CellPosition(x: 0, y: 0))
-        let body: Set<CellPosition> = [CellPosition(x: 0, y: 0)]
+        let body = BodyShape.box(CellRect(minX: 0, minY: 0, maxX: 0, maxY: 0))
         let result = crawler.advance(bounds: Simulation.coordinateBounds,
                                      materialAt: flatFloor,
                                      characterPosition: CellPosition(x: 0, y: 0),
@@ -309,7 +309,7 @@ final class CrawlerTests: XCTestCase {
         func replay(seed: UInt64) throws -> [Creature] {
             var run = try CaveRun(seed: seed, width: 256, height: 128)
             for tick in 1...120 {
-                try run.advance(horizontal: tick <= 7 ? -1 : 0, jump: false)
+                try run.advance(horizontal: tick <= CaveSpawnTemplate.walkOffSteps ? -1 : 0, jump: false)
             }
             return run.creatures
         }

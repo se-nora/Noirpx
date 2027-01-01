@@ -56,6 +56,7 @@ let package = Package(
         .testTarget(name: "SimulationCoreTests",
                     dependencies: ["SimulationCore", "SimBenchmark", "GamePersistence", "GamePresentation",
                                    "InputAdapters", "WorldTestSupport"],
+                    exclude: ["Fixtures"],
                     swiftSettings: warningsAsErrors),
         .testTarget(name: "GamePresentationTests", dependencies: ["GamePresentation", "SimulationCore", "WorldTestSupport"],
                     swiftSettings: warningsAsErrors),

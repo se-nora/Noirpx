@@ -60,7 +60,16 @@ witch-size goals so the figures describe the shipping caves and body.
 
 ## Result
 
+Delivers a measurement only; game behavior is unchanged. It finds H = 3 and
+triggers stop rule 2, so `creature-pathing-generated-caves` goes back to
+refinement. The full merge check runs the slow tier, so this measurement adds
+about 650 CPU seconds to it until the test is removed; the parent's refinement
+can decide when.
+
 Short chain: complexity 4, no hard area (tests-only measurement).
+
+QA skipped: tests only, area creature-ai is not visual, no host or rendering
+paths, and the reviewer's approval with the quick checks covers every criterion.
 
 Measured by `CreatureChaseCaveMeasurementTests` (tests only). Seeds
 14505432815329699679, 3138801551587130558 and 163260110112843665 (the first

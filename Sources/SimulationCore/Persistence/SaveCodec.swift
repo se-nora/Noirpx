@@ -2304,6 +2304,15 @@ public struct SaveCodec: Sendable {
         let verticalVelocity = Int(try payloadI32())
         let verticalRemainder = Int(try payloadI32())
         let lastLandingImpactVelocity = Int(try payloadI32())
+        guard verticalVelocity >= -12 && verticalVelocity <= 12 else {
+            throw SaveError.invalidGameplayField(.characterMotion)
+        }
+        guard verticalRemainder >= -3 && verticalRemainder <= 3 else {
+            throw SaveError.invalidGameplayField(.characterMotion)
+        }
+        guard lastLandingImpactVelocity >= 0 && lastLandingImpactVelocity <= 12 else {
+            throw SaveError.invalidGameplayField(.characterMotion)
+        }
         let fallStartPresent = try payloadU8()
         let fallStartRaw = Int(try payloadI32())
         guard Simulation.coordinateBounds.contains(charX),

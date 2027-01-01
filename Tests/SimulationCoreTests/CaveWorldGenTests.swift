@@ -1012,20 +1012,28 @@ final class CaveWorldGenTests: XCTestCase {
 
     /// Full-size worlds of the default bands, which list all nine tiers. The
     /// first has a boss arena carved into its cave.
-    private static let tierWorlds: [(name: String, world: CaveWorld)] = DailyWorld.seeds.map {
-        ("seed \($0)", CaveWorldGenerator(seed: $0, width: 1024, height: 512,
-                                          includesBossArena: $0 == DailyWorld.seed).generate())
+    private static let tierWorlds: [(name: String, world: CaveWorld, linings: Set<CellPosition>)]
+        = DailyWorld.seeds.map {
+            let inspected = CaveWorldGenerator(seed: $0, width: 1024, height: 512,
+                                               includesBossArena: $0 == DailyWorld.seed).generateBasinInspected()
+            return ("seed \($0)", inspected.world, liningPositions(inspected.basins, width: 1024, height: 512))
+        }
+
+    /// Where the basins of a world lined themselves with glass.
+    private static func liningPositions(_ basins: [CaveBasin], width: Int, height: Int) -> Set<CellPosition> {
+        Set(basins.flatMap(\.lining).map { CellPosition(x: $0 % width - width / 2, y: $0 / width - height / 2) })
     }
 
-    /// Every tier cell lies in the rows of a band that lists the tier, and the
-    /// seeds together place every tier.
+    /// Every tier cell lies in the rows of a band that lists the tier, basin
+    /// linings apart, and the seeds together place every tier.
     func testTerrainTiersStayInTheBandsThatListThem() {
         var placed: Set<Material> = []
-        for (name, world) in Self.tierWorlds {
+        for (name, world, linings) in Self.tierWorlds {
             let height = world.extents.maxY - world.extents.minY + 1
             let bands = CaveBiomeConfig.defaultForHeight(height).bands
             for (position, material) in world.cells
             where Self.fallingTiers.contains(material) || Self.staticTiers.contains(material) {
+                guard !linings.contains(position) else { continue }
                 placed.insert(material)
                 let row = position.y - world.extents.minY
                 XCTAssertTrue(bands.contains { $0.rowRange.contains(row) && $0.densities[material] != nil },
@@ -1039,18 +1047,20 @@ final class CaveWorldGenTests: XCTestCase {
     func testBandsWithoutTierDensitiesPlaceNoTier() {
         for level in 1...3 {
             let config = CaveBiomeRoster.config(forLevel: level, height: 128)
-            let counts = CaveWorldGenerator(seed: DailyWorld.seed, width: 256, height: 128, biomeConfig: config)
-                .generate().materialCounts
-            XCTAssertGreaterThan(counts[.solid] ?? 0, 0, "level \(level)")
+            let inspected = CaveWorldGenerator(seed: DailyWorld.seed, width: 256, height: 128, biomeConfig: config)
+                .generateBasinInspected()
+            let linings = Self.liningPositions(inspected.basins, width: 256, height: 128)
+            XCTAssertGreaterThan(inspected.world.materialCounts[.solid] ?? 0, 0, "level \(level)")
+            let terrain = Set(inspected.world.cells.filter { !linings.contains($0.key) }.values)
             for tier in Self.fallingTiers.union(Self.staticTiers) {
-                XCTAssertNil(counts[tier], "\(tier) in level \(level)")
+                XCTAssertFalse(terrain.contains(tier), "\(tier) in level \(level)")
             }
         }
     }
 
     /// Falling tiers drop and slide, so all three cells below carry them.
     func testFallingTiersStartOnTheGround() {
-        for (name, world) in Self.tierWorlds {
+        for (name, world, _) in Self.tierWorlds {
             for (position, material) in world.cells where Self.fallingTiers.contains(material) {
                 for column in (position.x - 1)...(position.x + 1) {
                     let below = world.material(at: CellPosition(x: column, y: position.y - 1))
@@ -1090,7 +1100,7 @@ final class CaveWorldGenTests: XCTestCase {
         func neighbors(_ position: CellPosition) -> [CellPosition] {
             [(1, 0), (-1, 0), (0, 1), (0, -1)].map { CellPosition(x: position.x + $0.0, y: position.y + $0.1) }
         }
-        for (name, world) in Self.tierWorlds {
+        for (name, world, _) in Self.tierWorlds {
             var unvisited = Set(world.cells.filter { Self.staticTiers.contains($0.value) }.keys)
             while let first = unvisited.popFirst() {
                 var piece = [first]

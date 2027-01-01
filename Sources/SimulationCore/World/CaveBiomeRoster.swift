@@ -20,6 +20,8 @@ public struct CaveBiomeRoster: Sendable {
         let deepCarve: (threshold: Double, frequency: Double, maxPools: Int, maxPockets: Int, maxVeins: Int)
         let midCarve: (threshold: Double, frequency: Double, maxPools: Int, maxPockets: Int, maxVeins: Int)
         let surfaceCarve: (threshold: Double, frequency: Double, maxPools: Int, maxPockets: Int, maxVeins: Int)
+        /// Percentage of this biome's pools and puddles that hold each liquid.
+        let basinLiquids: [Material: Double]
         let creatureRoster: [CreatureRosterEntry]
         let ambientColor: SIMD3<Float>
         let ambientLight: Float
@@ -73,6 +75,7 @@ public struct CaveBiomeRoster: Sendable {
         deepCarve:    (0.36, 0.03, 4, 4, 4),
         midCarve:     (0.32, 0.025, 3, 5, 3),
         surfaceCarve: (0.35, 0.02, 2, 3, 2),
+        basinLiquids: [.water: 30, .slime: 30, .blood: 18, .oil: 14, .lava: 3, .magicLiquid: 3, .acid: 2],
         creatureRoster: [
             CreatureRosterEntry(kind: .crawler, countBudget: 3, depthScaling: 1.0, spawnRules: ["validFloor"]),
             CreatureRosterEntry(kind: .scuttler, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor"]),
@@ -130,6 +133,7 @@ public struct CaveBiomeRoster: Sendable {
         deepCarve:    (0.30, 0.04, 6, 8, 6),
         midCarve:     (0.32, 0.03, 5, 6, 4),
         surfaceCarve: (0.32, 0.025, 3, 4, 2),
+        basinLiquids: [.lava: 19, .oil: 16, .slime: 16, .acid: 16, .water: 15, .blood: 12, .magicLiquid: 6],
         creatureRoster: [
             CreatureRosterEntry(kind: .basher, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor"]),
             CreatureRosterEntry(kind: .crawler, countBudget: 2, depthScaling: 1.2, spawnRules: ["validFloor", "nearLava"]),
@@ -186,6 +190,7 @@ public struct CaveBiomeRoster: Sendable {
         deepCarve:    (0.28, 0.05, 5, 6, 7),
         midCarve:     (0.32, 0.04, 4, 5, 5),
         surfaceCarve: (0.34, 0.025, 2, 3, 3),
+        basinLiquids: [.oil: 36, .slime: 18, .water: 15, .blood: 15, .magicLiquid: 6, .lava: 6, .acid: 4],
         creatureRoster: [
             CreatureRosterEntry(kind: .basher, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor"]),
             CreatureRosterEntry(kind: .bounder, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor"]),
@@ -242,6 +247,7 @@ public struct CaveBiomeRoster: Sendable {
         deepCarve:    (0.34, 0.03, 6, 4, 3),
         midCarve:     (0.32, 0.025, 5, 5, 3),
         surfaceCarve: (0.34, 0.02, 4, 3, 2),
+        basinLiquids: [.water: 35, .slime: 18, .acid: 12, .magicLiquid: 11, .blood: 11, .oil: 10, .lava: 3],
         creatureRoster: [
             CreatureRosterEntry(kind: .crawler, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor"]),
             CreatureRosterEntry(kind: .scuttler, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor"]),
@@ -296,6 +302,7 @@ public struct CaveBiomeRoster: Sendable {
         deepCarve:    (0.32, 0.08, 2, 3, 2),
         midCarve:     (0.30, 0.07, 2, 3, 2),
         surfaceCarve: (0.34, 0.04, 2, 2, 1),
+        basinLiquids: [.water: 28, .slime: 26, .blood: 18, .magicLiquid: 14, .oil: 10, .lava: 2, .acid: 2],
         creatureRoster: [
             CreatureRosterEntry(kind: .basher, countBudget: 1, depthScaling: 1.0, spawnRules: ["validFloor"]),
             CreatureRosterEntry(kind: .crawler, countBudget: 2, depthScaling: 1.2, spawnRules: ["validFloor"]),
@@ -352,6 +359,7 @@ public struct CaveBiomeRoster: Sendable {
         deepCarve:    (0.32, 0.03, 3, 6, 4),
         midCarve:     (0.30, 0.025, 3, 5, 3),
         surfaceCarve: (0.34, 0.02, 2, 3, 2),
+        basinLiquids: [.slime: 32, .blood: 20, .magicLiquid: 15, .oil: 12, .water: 11, .acid: 6, .lava: 4],
         creatureRoster: [
             CreatureRosterEntry(kind: .scuttler, countBudget: 3, depthScaling: 1.0, spawnRules: ["validFloor"]),
             CreatureRosterEntry(kind: .slimeskimmer, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor", "inSlime"]),
@@ -407,6 +415,7 @@ public struct CaveBiomeRoster: Sendable {
         deepCarve:    (0.28, 0.03, 4, 4, 5),
         midCarve:     (0.30, 0.025, 3, 3, 4),
         surfaceCarve: (0.34, 0.02, 2, 2, 2),
+        basinLiquids: [.lava: 34, .acid: 18, .oil: 15, .blood: 10, .slime: 9, .water: 7, .magicLiquid: 7],
         creatureRoster: [
             CreatureRosterEntry(kind: .basher, countBudget: 1, depthScaling: 1.0, spawnRules: ["validFloor"]),
             CreatureRosterEntry(kind: .emberwing, countBudget: 2, depthScaling: 1.2, spawnRules: ["validFloor", "nearLava", "air"]),
@@ -463,6 +472,7 @@ public struct CaveBiomeRoster: Sendable {
         deepCarve:    (0.34, 0.025, 4, 3, 4),
         midCarve:     (0.32, 0.02, 3, 2, 3),
         surfaceCarve: (0.32, 0.02, 2, 2, 2),
+        basinLiquids: [.magicLiquid: 30, .acid: 18, .water: 12, .blood: 12, .lava: 11, .oil: 9, .slime: 8],
         creatureRoster: [
             CreatureRosterEntry(kind: .bounder, countBudget: 1, depthScaling: 1.0, spawnRules: ["validFloor"]),
             CreatureRosterEntry(kind: .crystalstalker, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor", "onCeiling", "inCrystal"]),
@@ -507,6 +517,12 @@ public struct CaveBiomeRoster: Sendable {
     public static func biomeName(forLevel level: Int) -> String {
         let clampedLevel = max(1, min(level, allSpecs.count))
         return allSpecs[clampedLevel - 1].name
+    }
+
+    /// The liquid percentages of the given level's pools and puddles (1-indexed).
+    /// Clamps to roster bounds.
+    static func basinLiquids(forLevel level: Int) -> [Material: Double] {
+        allSpecs[max(1, min(level, allSpecs.count)) - 1].basinLiquids
     }
 
     /// The temperature of the surroundings in the given level (1-indexed), as
@@ -595,7 +611,8 @@ public struct CaveBiomeRoster: Sendable {
             structureKind: spec.structureKind
         )
 
-        let config = CaveBiomeConfig(bands: [deep, mid, surface], transitionRows: 1, creatureRoster: spec.creatureRoster)
+        let config = CaveBiomeConfig(bands: [deep, mid, surface], transitionRows: 1, creatureRoster: spec.creatureRoster,
+                                     basinLiquids: spec.basinLiquids, ambientCelsius: spec.ambientCelsius)
         // Precondition: bands cover [0, h-1]
         precondition(config.bands.first?.rowRange.upperBound == h - 1 && config.bands.last?.rowRange.lowerBound == 0,
                      "Biome \(spec.name) bands must cover [0, h-1] at height \(h)")

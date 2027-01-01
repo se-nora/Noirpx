@@ -49,6 +49,19 @@ final class AcidContainmentTests: XCTestCase {
         XCTAssertEqual(contained(grid, protected: [key(openColumn, 8)]), expected, "two cells down is in reach")
     }
 
+    func testReachHoldsTheAcidAndWhatItCanDissolve() {
+        for (column, expected) in [
+            (openColumn, [key(openColumn, 9), key(openColumn - 1, 10), key(openColumn, 10),
+                          key(openColumn + 1, 10), key(openColumn, 11)]),
+            (openColumn + 1, [key(openColumn + 1, 10)])
+        ] {
+            var grid = rock()
+            grid[10][column] = .acid
+            let reach = AcidContainment(width: width, height: height).reach(in: grid)
+            XCTAssertEqual(reach.indices.filter { reach[$0] }, expected, "acid in column \(column)")
+        }
+    }
+
     func testColumnGatedRockStopsAcidOutsideItsColumns() {
         var grid = rock()
         grid[10][openColumn + 1] = .acid

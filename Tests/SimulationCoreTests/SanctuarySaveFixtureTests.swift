@@ -57,6 +57,10 @@
 // Re-recorded for rulesVersion 41 (magic liquid rests against what it cannot
 // transform): byte hash 17_606_820_054_842_323_850 -> 3_492_942_001_020_565_247,
 // from the version word alone.
+// Re-recorded for open liquid basins under rulesVersion 41, which changed the
+// fixture's world: byte count 920_904 -> 922_752, byte hash
+// 3_492_942_001_020_565_247 -> 2_795_129_364_826_935_150, session digest
+// 3_285_531_346_327_537_618 -> 10_425_662_286_854_224_645.
 // Re-record protocol: only a commit that bumps rulesVersion or digestVersion,
 // changes what the fixture level spawns, or changes the fixture's generated
 // world may re-record, taking values from the failure message; no other change
@@ -75,10 +79,10 @@ final class SanctuarySaveFixtureTests: XCTestCase {
     private let fixtureSeed: UInt64 = 7
     private let fixtureTicks = 120
 
-    private let expectedByteCount = 920_904
-    private let expectedByteHash: UInt64 = 3_492_942_001_020_565_247
-    private let expectedSessionDigest: UInt64 = 3_285_531_346_327_537_618
-    private let expectedRestoredSessionDigest: UInt64 = 3_285_531_346_327_537_618
+    private let expectedByteCount = 922_752
+    private let expectedByteHash: UInt64 = 2_795_129_364_826_935_150
+    private let expectedSessionDigest: UInt64 = 10_425_662_286_854_224_645
+    private let expectedRestoredSessionDigest: UInt64 = 10_425_662_286_854_224_645
 
     /// FNV-1a 64-bit over the bytes.
     private func fnv1a64(_ bytes: [UInt8]) -> UInt64 {

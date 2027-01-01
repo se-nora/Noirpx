@@ -759,8 +759,9 @@ seed, commands and region no longer reproduce a run recorded under 38.
 Version 40 is where the character is 7x16 cells: the body of an earlier save can
 stand where the larger one does not fit, and the same inputs no longer reproduce
 a run recorded under 39.
-Version 41 is where magic liquid uses itself up only on turns that transform a
-neighbor and rests against what it cannot transform, such as glass or metal.
+Version 41 is where the caves hold open liquid basins, and where magic liquid uses
+itself up only on turns that transform a neighbor and rests against what it cannot
+transform, such as glass or metal.
 Motion is validated, never clamped:
 empty/non-profile cells require zeroes; sand velocity is [-512, 0], water
 [-768, 0], Steam [0, 1024], and remainders [-255, 255]. Invalid entries throw

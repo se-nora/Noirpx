@@ -62,6 +62,12 @@ extension ThermalProperties {
         return true
     }
 
+    /// Whether a solid of this kind turns liquid by itself in surroundings at `ambient`.
+    func melts(at ambient: Int16) -> Bool {
+        guard let warming, warming.kind == .melted else { return false }
+        return ambient >= warming.temperature
+    }
+
     /// An empty cell: it stores no heat, and a face to it passes at most one unit.
     @inline(__always)
     static var empty: ThermalProperties {

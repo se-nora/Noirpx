@@ -1434,7 +1434,7 @@ in their densest dwell window. How far they grow depends on the open cells
 around each pocket, so they are charged the growth of their densest regions, 6
 and 5, and have the highest thresholds (`pocketAbove` 61,500 and 60,750) to fit. Band 7 grows because magic liquid turns
 its own rock walls into acting products: held still it peaks at tick 2 (1,269
-live from 714 generated) and falls back to 428 by tick 3,599. A small pocket has
+live from 714 generated) and falls back to 432 by tick 3,599. A small pocket has
 more surface per cell and can grow more (generated 12, live 108 for lava;
 generated 49, live 108 for magic liquid), but from counts far below the limit.
 The live

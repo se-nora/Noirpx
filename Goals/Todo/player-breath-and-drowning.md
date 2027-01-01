@@ -29,7 +29,7 @@ Head under liquid:
   liquid.
 - The head band is the rows her head fills, as named constants beside
   `FixtureCharacter.width/height` (rows 10-13 from the soles, 28 cells, in the
-  planned 7x16 body). The top two rows of that body are only her hat, and
+  7x16 body). The top two rows of that body are only her hat, and
   "every cell" would fail on the gaps drained liquid leaves.
 - Reuse the cell-counting helper that `character-liquid-buoyancy` adds.
 

@@ -36,9 +36,9 @@ Rule, for one step of a body:
 - Speed is that average in quarter-cells per tick, capped at 12. Strength, margin
   and rise follow from it by the player's formulas in `BodySplash`.
 - The box is the cells that the joints span. `BodySplash.sideThrows` takes any
-  width: the left columns end at `min(minX + 1, middle)`, the right ones start at
-  `max(maxX - 1, middle + 1)`, with `middle = minX + (maxX - minX) / 2`. For the
-  player's 5 cells that is today's result.
+  width: the left columns end at `max(minX, middle - 1)`, the right ones start at
+  `middle + 1`, with `middle = minX + (maxX - minX) / 2`. For the player's box that
+  is today's result.
 - A body splashes once in its life. One saved flag on the body says so. Without
   it the hole left by the throw could make the same entry count twice.
 

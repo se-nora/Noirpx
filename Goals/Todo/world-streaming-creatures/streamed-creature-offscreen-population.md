@@ -23,8 +23,7 @@ at least 256 cells, from the focus chunk) and vanishes when it leaves. Serves
 PLAN.md pillar 3 (Hostile caves).
 
 "Edge pop-in" in `docs/interfaces/world-streaming.md` says this is often inside
-the view. From code reading (not measured) it is only a thin strip at the
-509-cell view, and the 427-cell view of `noita-view-width` leaves about 42
+the view. From code reading (not measured) the 427-cell view leaves about 42
 cells of margin, so there may be nothing to fix.
 
 ## Scope

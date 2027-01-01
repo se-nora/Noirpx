@@ -58,7 +58,7 @@ tier holds focused cases of under 3 s each; long multi-seed pan and
 skipped-tick sweeps go in the `NOIRPX_SLOW_TESTS` tier.
 
 - The composed base equals the full material rasterization byte for byte on a
-  Cave Run world (seed 42, 120 ticks, 509 x 286 viewport), reconciling every
+  Cave Run world (seed 42, 120 ticks, 427 x 240 viewport), reconciling every
   tick, and also when reconciling every third tick with one 17-tick gap.
 - The same equality holds after panning at least three chunks on each axis,
   including negative chunk coordinates, with a camera position that differs

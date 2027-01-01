@@ -815,10 +815,11 @@ final class LevelCompleteTransitionTests: XCTestCase {
         return false
     }
 
-    /// The dig reaches the sanctuary from any fall height, the shortest of which
-    /// latches within a tick or two, whatever the main thread's stall around it.
-    func testDigToExitFromEveryHeightAboveTheBand() throws {
-        for height in [1, 2, 3, 4, 5, 8, 13, 20, 40] {
+    /// The dig reaches the sanctuary whatever the main thread's stall around it,
+    /// from sampled fall heights: the exit shaft clears four rows a tick, so 1 and
+    /// 4 are within one tick's clear, 5 is one row past it and 40 is a long fall.
+    func testDigToExitFromHeightsAboveTheBand() throws {
+        for height in [1, 4, 5, 40] {
             for stallTicks in Self.stalls {
                 let cell = "seed \(Self.seed) height \(height) stall \(stallTicks)"
                 let model = makeModel()

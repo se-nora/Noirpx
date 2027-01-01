@@ -57,3 +57,58 @@ Out of scope: how she stands out from the background (`witch-silhouette-readabil
   original numbers.
 
 ## Result
+
+The witch stands 72 pixels tall at 1920 x 1080, hat tip to soles, the height of Noita's character in Noita's default view.
+Before this group of goals she was 34. Both come from `goto cave-run` with seed 42, counted in pixel rows with her outline.
+
+| | 0.476.4 | 0.491.0 | Noita, default view |
+| --- | --- | --- | --- |
+| Character height, cells | 9 | 16 | 16 |
+| Cells across the screen | 509 | 427 | 427 |
+| Pixels per cell | 3.8 | 4.5 | 4.5 |
+| Character height, pixels | 34 | 72 | about 72 |
+
+Delivered by `noita-view-width` (0.485.0), `cave-room-for-larger-witch` (0.487.0) and `larger-witch-body` (0.491.0). This last
+step changes text only.
+
+### Evidence
+
+`.goal/evidence/witch-before-after.png` shows both frames whole at the same scale, labelled; `witch-before-after-crop.png` shows
+a 64 x 96 pixel crop around her from each, enlarged 8 times. The caves differ between the two because cave generation changed
+between the versions, mostly in 0.487.0. Without her outline she is 70 pixels tall (32 before).
+
+### Whole-frame time
+
+The 427-cell view does not take longer to draw than the 509-cell one. Same code except for the width, Apple M3, Release, 1920 x
+1080, five alternating pairs of 301 timed frames. Medians in ms; the difference is the median of the pairs with their range. The
+machine was busy (load 23 to 42 on 8 cores), so the differences count, not the absolute times.
+
+| | 427 | 509 | 509 minus 427 |
+| --- | --- | --- | --- |
+| CPU, no creatures | 4.02 | 5.31 | +1.15 (+0.94 to +1.48) |
+| GPU, no creatures | 1.10 | 1.38 | +0.24 (-0.13 to +0.48) |
+| CPU, 162 creatures | 13.78 | 14.92 | +1.49 (-0.23 to +2.57) |
+| GPU, 162 creatures | 2.27 | 2.28 | +0.02 (-0.04 to +0.04) |
+
+Measured with `CreatureFigureFrameTimingTests` in a scratch copy, with the picture size fixed for both widths and the test's
+reference picture removed, which needs whole pixels per cell. That also removed its check that the 162 creatures are in view.
+
+### Text
+
+No current document gives her box as 5 x 9 or the view as 509 cells any more. `docs/interfaces/cave-world-and-cave-run.md` now says
+that `repairConnectivity` carves 9 x 18, and `docs/interfaces/host-and-input.md` that the exit-shaft window is 9 columns, as the
+code does. `docs/interfaces/liquid-flow-velocity.md` now gives her 7 cells of width. Eight open goals were brought up to the new
+sizes. In `character-liquid-buoyancy` the cell counts were derived again for 7 x 16, and its pool depths come from a paper model,
+not a run. In `entity-entry-splash` the proposed column formula was changed so that it gives the player's result at the new width.
+Dated measurements keep their numbers.
+
+### Not verified
+
+- Simulation and loading time per frame, frame pacing in the app, and anything on an iPhone.
+- She also measures 72 pixels in `goto streamed-run` (seed 7). Other scenes and poses were not measured.
+- How smooth she looks in motion: play was judged from single frames, in a Cave Run and a streamed run.
+
+Follow-ups: `witch-feet-land-after-step`, `gold-pickup-tests-check-reach`. Creature and boss sizes stayed out of scope, so she is now
+large next to most creatures.
+
+Short chain: complexity 3, text only, with no design decision open.

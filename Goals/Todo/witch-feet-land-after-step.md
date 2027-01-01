@@ -18,6 +18,9 @@ the ledge for about 10 ticks. It reads as a small hop. Seen in frames 33 to 37 o
 (one frame is two ticks) while `larger-witch-body` was accepted. Whether the 5 x 9 witch did the same was not checked:
 her showcase had no 3-cell ledge.
 
+A second case to look at, seen once in a still: standing at rest with only the edge of her box on a one-cell peak (a speck of
+gold), her boots hang about 1 cell above the rock. Find out whether it has the same cause; if not, name it in the Result.
+
 ## Scope
 
 - `Sources/SimulationCore/Entities/WitchMotion.swift`: the spring that absorbs `stepUpCells` and the feet that follow it.

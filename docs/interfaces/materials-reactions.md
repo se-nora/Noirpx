@@ -284,8 +284,8 @@ entry in the generator's global caps.
 
 ## Explosions
 
-These rules are `Simulation.applyExplosion` and belong to
-`SaveCodec.rulesVersion` 26.
+These rules are `Simulation.applyExplosion` and are covered by
+`SaveCodec.rulesVersion`.
 
 The `bomb` and `gunpowder_blast` recipes share radius 4 and power 140. Summed
 over 20 blasts (tick keys 1-20), each into a filled area of one material, that
@@ -356,7 +356,7 @@ and power 130.
 Creature deaths leave remains cells (see
 [Cave world and Cave Run](cave-world-and-cave-run.md#creature-death-outputs)).
 All three are powders that block the character and settle like sand. These
-rules belong to `SaveCodec.rulesVersion` 26.
+rules are covered by `SaveCodec.rulesVersion`.
 
 - `corpse` (18): `CorpseBehavior` is a `FlammableBehavior` (hardness 20,
   ignition threshold 60, burnout age 40) that moves through a private

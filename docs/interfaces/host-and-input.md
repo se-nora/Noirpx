@@ -411,21 +411,32 @@ midnight still belongs to the day whose seed it plays.
   `frame:` argument, so one snapshot always rasterizes to the same pixels
   regardless of display callback rate.
 
-#### Held-jump input for levitation (this increment, v0.39.0)
+#### Held-jump input for levitation
 
-- **`GameplayInputResult.heldJump`**: new field (default `false` for backward
-  compatibility). `GameplayInput.consumeTick()` returns
-  `heldJump: keyboard.jump || touch.jump` (current held state, not rising edge).
-- **macOS**: `GameplayControls.jump = true` while any of W/Space/Up is held
-  (NSEvent keyDown/keyUp). Already sets `jump=true` continuously.
-- **iOS**: DragGesture on Jump button sets `pressed: true` on `onChanged`,
-  `false` on `onEnded` — produces held state.
-- **Accessibility**: `activate(.jump)` sets one-shot `jump` but NOT `heldJump`
-  (out of scope for accessibility levitation).
-- **Determinism**: `heldJump` is part of tick-indexed input. Same seed + same
-  sequence of (tick, heldJump) pairs reproduces identical state. Old replays
-  without `heldJump` replay with `heldJump=false` (no levitation), which is
-  correct — levitation is a new mechanic.
+`GameplayInput.consumeTick()` returns a `GameplayInputResult` with two jump
+values:
+
+- **`jump`** is a one-shot press edge. It is set when jump goes from up on both
+  keyboard and touch to down on either, and it is kept until `consumeTick()`
+  returns it, so a press and release between two ticks still counts. A second
+  source pressed while jump is already held adds no edge. `reset()` discards a
+  pending edge.
+- **`heldJump`** is `keyboard.jump || touch.jump` at the time of the call. It
+  drives [levitation](character.md#levitation-energy).
+
+`consumeTick()` does not buffer a jump pressed in the air: it returns each edge
+once, and the simulation core buffers it (see [character](character.md)).
+
+- **macOS:** `InputMetalView` tracks key down and key up events and reports
+  `GameplayControls.jump` as true while any of W, Space or Up is held.
+- **iOS:** `InputMetalView` reports jump as pressed when a touch begins on the
+  jump button and as released when that touch ends or is cancelled, wherever it
+  has moved. If several touches hold the button, the last one to end releases
+  it. `GameModel` passes both to `GameplayInput.setTouch(_:pressed:)`.
+- **`activate(.jump)`** sets `jump` but not `heldJump`.
+  `GameModel.handleActionTag` calls it for a `.touchControl(.jump)` tag, but no
+  input view sends that tag: the iOS view passes jump-button touches to
+  `setTouch`, and macOS draws no touch controls.
 
 #### Listener-relative spatial audio (this increment)
 

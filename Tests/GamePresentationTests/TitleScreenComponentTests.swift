@@ -209,12 +209,6 @@ final class TitleScreenComponentTests: XCTestCase {
         component.renderScaled(into: &list, state: statePlaying, provider: provider)
         XCTAssertTrue(list.items.isEmpty, "DeathSummaryComponent empty when outcome == .playing")
 
-        // Test with .won
-        var list2 = DisplayList(width: 480, height: 270)
-        let stateWon = baseState(titleScreen: false, outcome: .won, viewportWidth: 480, viewportHeight: 270)
-        component.renderScaled(into: &list2, state: stateWon, provider: provider)
-        XCTAssertTrue(list2.items.isEmpty, "DeathSummaryComponent empty when outcome == .won")
-
         // Test with nil
         var list3 = DisplayList(width: 480, height: 270)
         let stateNil = baseState(titleScreen: false, outcome: nil, viewportWidth: 480, viewportHeight: 270)

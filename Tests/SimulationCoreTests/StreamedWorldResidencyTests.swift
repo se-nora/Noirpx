@@ -321,12 +321,12 @@ final class StreamedWorldResidencyTests: XCTestCase {
         XCTAssertTrue(stored.contains { $0.velocityYQ8.contains { $0 != 0 } }, "the sand was evicted mid-fall")
     }
 
-    func testDigChunkSurvivesUnloadReload() throws {
+    func testErasedCellChunkSurvivesUnloadReload() throws {
         var world = try StreamedWorld(seed: seed)
         _ = try world.recenter(on: home)
         // The generator places no sand, so the test paints one grain on a
         // 3-wide rock floor: it can neither fall nor slide, and the material
-        // pass never flags a chunk, so only the dig does.
+        // pass never flags a chunk, so only the two commands do.
         let snapshot = world.snapshot
         var floored: CellPosition?
         for chunk in snapshot.chunks.fullChunks where floored == nil {
@@ -342,7 +342,8 @@ final class StreamedWorldResidencyTests: XCTestCase {
         try world.enqueue(SimulationCommand(tick: world.currentTick + 1, position: cell, material: .sand))
         _ = try world.advance(focus: home)
         XCTAssertEqual(world.simulation.material(at: cell), .sand)
-        try world.excavateSand(at: cell)
+        try world.enqueue(SimulationCommand(tick: world.currentTick + 1, position: cell, material: .empty))
+        _ = try world.advance(focus: home)
         XCTAssertEqual(world.simulation.material(at: cell), .empty)
         let chunk = ChunkPosition(cell: cell)
         XCTAssertEqual(Set(world.residentChunks.filter { world.simulation.isExternallyModified($0) }), [chunk])

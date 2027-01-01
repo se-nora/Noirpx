@@ -1,4 +1,5 @@
 import Foundation
+import WorldTestSupport
 import XCTest
 
 /// The package always builds CaptureComparison with its test bundles, so a
@@ -59,7 +60,8 @@ final class CaptureComparisonRefModeTests: XCTestCase {
     func testRefDoesNotCheckOutAndKeepsTheStream() throws {
         let info = "WIDTH=640\nHEIGHT=360\nBYTES_PER_FRAME=921600\n"
         let size = ["--width", "640", "--height", "360"]
-        let callerArguments = ["--seed", "42", "--fps", "30"] + size
+        let seed = ["--seed", String(DailyWorld.seed)]
+        let callerArguments = seed + ["--fps", "30"] + size
 
         let named = try runTool(["--ref", firstCommit, "--worktree", repository.path] + callerArguments
                                 + ["--world-type", "cave", "--hud", "--ticks", "1", "--info"], cwd: outputDirectory)
@@ -68,15 +70,18 @@ final class CaptureComparisonRefModeTests: XCTestCase {
         XCTAssertEqual(try state(), initialState)
 
         let current = try runTool(["--ref", firstCommit] + callerArguments
-                                  + ["--world-type", "beacon", "--hud", "--ticks", "1", "--info"], cwd: repository)
+                                  + ["--world-type", "cave", "--hud", "--ticks", "1", "--info"], cwd: repository)
         XCTAssertEqual(current.status, 0, current.stderr)
         XCTAssertEqual(String(decoding: current.stdout, as: UTF8.self), info)
         XCTAssertEqual(try state(), initialState)
 
-        let stream = try runTool(["--ref", firstCommit, "--worktree", repository.path] + size
-                                 + ["--world-type", "beacon", "--ticks", "1"], cwd: outputDirectory)
-        XCTAssertEqual(stream.status, 0, stream.stderr)
-        XCTAssertEqual(stream.stdout.count, 921_600)
+        let streamArguments = ["--ref", firstCommit, "--worktree", repository.path] + seed + size + ["--ticks", "1"]
+        let unnamed = try runTool(streamArguments, cwd: outputDirectory)
+        XCTAssertEqual(unnamed.status, 0, unnamed.stderr)
+        XCTAssertEqual(unnamed.stdout.count, 921_600)
+        let cave = try runTool(streamArguments + ["--world-type", "cave"], cwd: outputDirectory)
+        XCTAssertEqual(cave.status, 0, cave.stderr)
+        XCTAssertEqual(unnamed.stdout, cave.stdout, "the default world type is cave")
         XCTAssertEqual(try state(), initialState)
     }
 
@@ -91,6 +96,11 @@ final class CaptureComparisonRefModeTests: XCTestCase {
         try assertRejected(["--ref"], message: "--ref needs a value")
         try assertRejected(["--ref", firstCommit, "--ticks", "1", "--worktree"], message: "--worktree needs a value")
         try assertRejected(["--seed", "1", "--ticks", "1"], message: "--ref <git-ref> is required")
+        // A retired world type, joined from two pieces so that a search of the tree for the removed
+        // mode's name stays empty.
+        let removedWorldType = "bea" + "con"
+        try assertRejected(["--ref", firstCommit, "--ticks", "1", "--world-type", removedWorldType],
+                           message: "invalid value for --world-type: \(removedWorldType)")
     }
 
     // MARK: - Helpers

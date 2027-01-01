@@ -101,6 +101,28 @@ final class PlayerHazardStatusTests: XCTestCase {
         XCTAssertEqual(100_000 - run.healthThousandths, 116)
     }
 
+    /// Contact is sampled where the tick's move ends, also while the materials
+    /// around the player are frozen.
+    func testContactIsSampledAfterTheMoveInAFrozenRegion() throws {
+        let frozen = ChunkRegion(x: 100...100, y: 100...100)
+
+        var leaving = try makeRun()
+        try leaving.paint(.fire, at: CellPosition(x: spawn.x, y: spawn.y + 1))
+        try leaving.advance(horizontal: 1, jump: false, activeChunks: frozen)
+        XCTAssertEqual(leaving.character.position, CellPosition(x: spawn.x + 1, y: spawn.y))
+        XCTAssertEqual(leaving.healthThousandths, 100_000)
+        XCTAssertNil(leaving.playerStatuses[.burning])
+
+        var entering = try makeRun()
+        try entering.paint(.fire, at: CellPosition(x: spawn.x + FixtureCharacter.width, y: spawn.y + 1))
+        try entering.advance(horizontal: 0, jump: false, activeChunks: frozen)
+        XCTAssertEqual(entering.healthThousandths, 100_000, "fire beside the body")
+        try entering.advance(horizontal: 1, jump: false, activeChunks: frozen)
+        XCTAssertEqual(entering.character.position, CellPosition(x: spawn.x + 1, y: spawn.y))
+        XCTAssertEqual(entering.healthThousandths, 100_000 - 33 - 83)
+        XCTAssertEqual(entering.playerStatuses[.burning], effect(.burning, 179, 5, .materialFire))
+    }
+
     func testBurningRunsOutAfterLeavingTheFire() throws {
         var run = try makeRun()
         try run.paint(.fire, at: bodyCell)

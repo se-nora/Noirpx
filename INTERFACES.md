@@ -33,16 +33,14 @@ This file is an index. Each contract lives in one subsystem document under
 - [Creatures](docs/interfaces/creatures.md) - the species catalog table, the
   biome matrix for Cave Run and the streamed world, placement gaps and axis
   coverage.
-- [Character](docs/interfaces/character.md) - `FixtureCharacter` physics shared
-  by Beacon Run and Cave Run.
+- [Character](docs/interfaces/character.md) - `FixtureCharacter` physics used by
+  Cave Run and the streamed run.
 - [Rigid bodies](docs/interfaces/rigid-bodies.md) - rigid body entities with
   AABB collision, gravity, impulse sources, and deterministic tick integration.
 - [Ragdoll](docs/interfaces/ragdoll.md) - integer Verlet joints and rods with
   swept cell collision: rig validation, drive, release, rest, caller duties, the
   witch's rig data and pose, the body the runs publish, and the witch picture
   and layer that show it (sprite buffer, draw order, blend between ticks).
-- [Beacon Run](docs/interfaces/beacon-run.md) - course generation, heat vent,
-  damage, Chime Warden, and Silt Pulse.
 - [Spells and crafting](docs/interfaces/spells-crafting.md) - spell/wand
   crafting system, recipes, and cast resolution.
 - [Host and input](docs/interfaces/host-and-input.md) - host timing, renderer,

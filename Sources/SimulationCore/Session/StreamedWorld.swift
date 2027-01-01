@@ -592,12 +592,6 @@ public struct StreamedWorld {
         simulation.pendingExplosions.append(input)
     }
 
-    /// Removes sand at a resident cell between ticks (the dig writer).
-    mutating func excavateSand(at cell: CellPosition) throws {
-        try requireResident(cell)
-        simulation.excavateSand(at: cell)
-    }
-
     // MARK: Planning and applying
 
     private static func generationChunk(of position: ChunkPosition) -> ChunkPosition {

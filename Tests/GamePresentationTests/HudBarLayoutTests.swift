@@ -347,10 +347,8 @@ final class HudBarLayoutTests: XCTestCase {
             let list = renderStreamed(worldKind: .streamed, depth: 120, tick: 1, runGold: gold)
             XCTAssertEqual(texts(list).filter { $0.hasPrefix("Gold") }, ["Gold \(gold)"])
         }
-        for worldKind in [DisplayWorldKind.cave, .beacon] {
-            let list = renderStreamed(worldKind: worldKind, depth: 120, tick: 1, runGold: 137)
-            XCTAssertFalse(texts(list).contains { $0.hasPrefix("Gold") }, "\(worldKind)")
-        }
+        let cave = renderStreamed(worldKind: .cave, depth: 120, tick: 1, runGold: 137)
+        XCTAssertFalse(texts(cave).contains { $0.hasPrefix("Gold") })
     }
 
     func testWandStripClearsDepthReadout() {
@@ -373,14 +371,11 @@ final class HudBarLayoutTests: XCTestCase {
     }
 
     func testCaveStateShowsNoDepthReadout() {
-        for worldKind in [DisplayWorldKind.cave, .beacon] {
-            let list = renderStreamed(worldKind: worldKind, depth: 120, tick: 1)
-            let withoutDepth = renderStreamed(worldKind: worldKind, depth: nil, tick: 1)
-            XCTAssertFalse(texts(list).contains { $0.hasPrefix("Depth") }, "\(worldKind)")
-            XCTAssertEqual(HudBar.readoutLines(state: streamedState(worldKind: worldKind, depth: 120, tick: 1)),
-                           [], "\(worldKind)")
-            XCTAssertEqual(list.items, withoutDepth.items, "\(worldKind): same cluster as no readout")
-        }
+        let list = renderStreamed(worldKind: .cave, depth: 120, tick: 1)
+        let withoutDepth = renderStreamed(worldKind: .cave, depth: nil, tick: 1)
+        XCTAssertFalse(texts(list).contains { $0.hasPrefix("Depth") })
+        XCTAssertEqual(HudBar.readoutLines(state: streamedState(worldKind: .cave, depth: 120, tick: 1)), [])
+        XCTAssertEqual(list.items, withoutDepth.items, "same cluster as no readout")
         let exitFirst = DisplayListState(
             version: "test", worldKind: .streamed, seed: 42, worldWidth: 800, worldHeight: 450, tick: 1,
             depth: 120, cellsToExit: 5, outcome: .playing, selectedMaterial: .sand)

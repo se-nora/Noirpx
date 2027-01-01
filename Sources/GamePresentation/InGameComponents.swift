@@ -906,7 +906,6 @@ public struct DebugPanelComponent: UIComponent {
     private static func runTitle(_ kind: DisplayWorldKind) -> String {
         switch kind {
         case .cave: return "CAVE RUN"
-        case .beacon: return "BEACON RUN"
         case .streamed: return "STREAMED RUN"
         }
     }

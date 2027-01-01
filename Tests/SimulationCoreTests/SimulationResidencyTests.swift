@@ -155,13 +155,13 @@ final class SimulationResidencyTests: XCTestCase {
             try simulation.advance(activeChunks: everyChunk)
             XCTAssertEqual(flagged(simulation), [target], "spell command")
         }
-        // Dig (excavateSand) between ticks.
+        // Sealing a cell empty between ticks.
         do {
             var simulation = try gatedSimulation()
             try installAll(&simulation, [target: content(target, floor)])
-            simulation.excavateSand(at: cell(target, 30, 8))
+            simulation.sealCells([cell(target, 30, 8)], with: .empty)
             XCTAssertEqual(simulation.material(at: cell(target, 30, 8)), .empty)
-            XCTAssertEqual(flagged(simulation), [target], "dig")
+            XCTAssertEqual(flagged(simulation), [target], "sealed cell")
         }
         // Thermal write.
         do {

@@ -46,8 +46,6 @@ struct WandEditLayoutTests {
             sessionBestLevel: 1,
             sessionBestDepth: 0,
             activePerks: activePerks,
-            collectedBeacons: 0,
-            warden: nil,
             selectedMaterial: .sand,
             wand: wand,
             manaPool: ManaPool(),

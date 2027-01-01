@@ -1,8 +1,8 @@
 # Host and input
 
-The Apple app runs `BeaconRun` with a host-owned
-monotonic 60 Hz accumulator, independently of display callbacks. It performs at
-most four ticks per timer callback and discards excess elapsed time rather than
+The Apple app runs a `CaveRun`, a `StreamedRun` or a sandbox scenario with a
+host-owned monotonic 60 Hz accumulator, independently of display callbacks. It
+performs at most four ticks per timer callback and discards excess elapsed time rather than
 skipping ticks. Lifecycle changes reset the time baseline and accumulated time.
 The Metal renderer reads complete immutable snapshots; each frame uses a fresh
 RGBA texture held by its command buffer through GPU completion. The camera
@@ -80,7 +80,7 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
 - **Default world size:** 256 × 128 cells. Minimum playable: 128 × 64.
 - **Input mapping (CaveRun mode):**
   - macOS: A/← left, D/→ right, W/Space/↑ jump, [ / ] cycle material, R restart, N new run, **M toggle world map**
-  - iOS: Metal-drawn touch controls (`TouchControlsComponent`, see [hud.md](hud.md)): left/right/jump held per touch, cycle material, world map, pause, inventory, material picker; no pulse, no wand, no spell crafting in CaveRun
+  - iOS: Metal-drawn touch controls (`TouchControlsComponent`, see [hud.md](hud.md)): left/right/jump held per touch, cycle material, world map, pause, inventory, material picker; no cast, wand slot or spell crafting control in CaveRun (wands are edited and assembled with the sanctuary panel's buttons)
 - **Restart / New Run:** Restart reuses same seed; New Run advances seed by
   golden-ratio constant `0x9e3779b97f4a7c15` (Knuth).
 - **Boss arena start:** `.startBossArena(seed:)` is headless tooling only:

@@ -1,6 +1,6 @@
 /// Tests for CaveRun core session.
 /// Covers idle stability, live replay, determinism, mutations, paint rules,
-/// and that existing BeaconRun/character tests still pass.
+/// the host contract and health.
 import InputAdapters
 @testable import SimulationCore
 import WorldTestSupport
@@ -594,9 +594,11 @@ final class CaveRunTests: XCTestCase {
         let bodyPos = CellPosition(x: charPos.x + FixtureCharacter.width / 2, y: charPos.y + FixtureCharacter.height / 2)
         let tickBefore = run.simulation.snapshot.tick
         let digestBefore = run.simulation.snapshot.digest
+        let commandsBefore = run.simulation.pendingCommands
         try run.paint(.solid, at: bodyPos)
         // Should not throw, just silently rejected
         XCTAssertEqual(run.outcome, .playing)
+        XCTAssertEqual(run.simulation.pendingCommands, commandsBefore, "Paint in body should queue nothing")
         XCTAssertEqual(run.simulation.snapshot.tick, tickBefore, "Tick should not advance after paint rejected in body")
         XCTAssertEqual(run.simulation.snapshot.digest, digestBefore, "Digest should not change after paint rejected in body")
     }
@@ -899,6 +901,39 @@ final class CaveRunTests: XCTestCase {
 
         // Fire's flat 33 plus burning's 83 of the same tick.
         XCTAssertEqual(run.healthThousandths, 100_000 - 33 - 83, "Fire at one body cell should damage")
+    }
+
+    /// The hazard scan counts every cell of the body rectangle once and nothing
+    /// beside it, diagonals included.
+    func testHazardScanEndsAtTheBodyEdges() {
+        let origin = CellPosition(x: 20, y: 10)
+        for y in (origin.y - 1)...(origin.y + FixtureCharacter.height) {
+            for x in (origin.x - 1)...(origin.x + FixtureCharacter.width) {
+                let hazard = CellPosition(x: x, y: y)
+                let isInBody = (origin.x..<(origin.x + FixtureCharacter.width)).contains(x)
+                    && (origin.y..<(origin.y + FixtureCharacter.height)).contains(y)
+                let expected = isInBody ? 1 : 0
+                let lava = CaveRun.hazardCellCounts(origin: origin) { $0 == hazard ? .lava : .empty }
+                let acid = CaveRun.hazardCellCounts(origin: origin) { $0 == hazard ? .acid : .empty }
+                let fire = CaveRun.hazardCellCounts(origin: origin) { $0 == hazard ? .fire : .empty }
+                XCTAssertTrue(lava == (expected, 0, 0), "lava at \(hazard): \(lava)")
+                XCTAssertTrue(acid == (0, expected, 0), "acid at \(hazard): \(acid)")
+                XCTAssertTrue(fire == (0, 0, expected), "fire at \(hazard): \(fire)")
+            }
+        }
+    }
+
+    /// A body partly past the coordinate range scans only its cells inside it.
+    func testHazardScanStaysInsideTheCoordinateRange() {
+        let bounds = Simulation.coordinateBounds
+        let corner = CellPosition(x: bounds.upperBound, y: bounds.upperBound)
+        var scanned: [CellPosition] = []
+        let counts = CaveRun.hazardCellCounts(origin: corner) {
+            scanned.append($0)
+            return .fire
+        }
+        XCTAssertEqual(scanned, [corner])
+        XCTAssertEqual(counts.fire, 1)
     }
 
     // MARK: - Determinism with health path

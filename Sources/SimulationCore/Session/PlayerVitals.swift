@@ -106,7 +106,6 @@ public struct PlayerVitals: Equatable, Sendable {
     }
 
     /// Counts the lava, acid and fire cells in the body rectangle at `origin`.
-    /// `ChimeWarden.Hazard` has its own shield rule; the two are not unified.
     static func hazardCellCounts(origin: CellPosition,
                                  materialAt: (CellPosition) -> Material) -> (lava: Int, acid: Int, fire: Int) {
         var counts = (lava: 0, acid: 0, fire: 0)

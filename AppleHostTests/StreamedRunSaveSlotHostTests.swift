@@ -540,7 +540,7 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
         _ = try streamedRunSaved(model, slot: 1)
         var sidecar = try sidecarObject(1)
         XCTAssertEqual(sidecar["runKind"] as? String, "streamed")
-        sidecar["runKind"] = "beacon"
+        sidecar["runKind"] = "dungeon"
         try JSONSerialization.data(withJSONObject: sidecar).write(to: sidecarURL(1))
         let worker = model.simulationWorker
         let runStartsBefore = worker.runStartsApplied()

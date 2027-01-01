@@ -32,6 +32,18 @@ func formatSevenProjection(_ file: [UInt8]) -> [UInt8] {
     return bytes
 }
 
+/// `simulation` saved in the run format, with `run` supplying the rest of the
+/// save, and loaded into a fresh simulation. Unlike the cave world format, the
+/// run format keeps the motion of falling cells. Both must have one seed.
+func reloadedThroughRunSave(_ simulation: Simulation, carriedBy run: CaveRun) throws -> Simulation {
+    var run = run
+    run.simulation = simulation
+    let codec = SaveCodec()
+    var restored = Simulation(seed: simulation.snapshot.seed)
+    try restored.loadRunSaveState(codec.decodeRun(codec.encodeRun(run)))
+    return restored
+}
+
 func writePayloadByteCount(into bytes: inout [UInt8]) {
     let payloadByteCount = UInt32(bytes.count - SaveCodec.headerByteCount)
     for shift in stride(from: 0, to: 32, by: 8) {

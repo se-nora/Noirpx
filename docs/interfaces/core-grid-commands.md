@@ -332,8 +332,7 @@ movement or own reaction in that tick; if it already moved it cannot be heated.
 Newly ignited cells never spread on their ignition tick. Diagonal heat passes
 between solid corners; diagonal water never quenches either source or target.
 Thermal choices are not random. This expanded neighborhood intentionally changes
-old seeded replays when diagonal candidates are present. Beacon Run separately samples the completed
-material state for character damage as described in [Beacon Run](beacon-run.md). Frozen chunks neither
+old seeded replays when diagonal candidates are present. Frozen chunks neither
 cool nor age, and exchange no heat across the active boundary.
 
 ## Velocity-driven material travel

@@ -126,7 +126,7 @@ does nothing.
 
 **Source.** The only caller is the character's body splash
 ([when it throws and how much](character.md#body-splash)). Cave Run and streamed
-runs have it; Beacon Run does not.
+runs have it.
 
 ---
 
@@ -282,9 +282,9 @@ throws when there are any; only the boss encounter of a `CaveRun` level follows 
 Cave Run and streamed run saves carry every particle with its origin, the next
 debris id and the queued throws
 ([debris block](save-format.md#debris-block)), so a restored run continues each
-flight and each wait where it was and still makes a splash that was queued. Beacon
-Run saves and the world-only blob of `Simulation.encodedCaveRun`, which only
-tests use, carry no debris.
+flight and each wait where it was and still makes a splash that was queued. The
+world-only blob of `Simulation.encodedCaveRun`, which only tests use, carries no
+debris.
 
 ---
 

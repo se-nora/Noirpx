@@ -80,9 +80,9 @@ tick). Columns are relative to the 7 x 16 body box after the move.
   queue.
 
 Cave Run and streamed runs queue the throws at the end of the tick, only while the
-character is alive, and the next material tick applies them. Beacon Run has no
-body splash. The throws change the world, not the character: the move that caused
-them, its landing event and its fall damage stay the same.
+character is alive, and the next material tick applies them. The throws change
+the world, not the character: the move that caused them, its landing event and
+its fall damage stay the same.
 
 ### Levitation energy
 

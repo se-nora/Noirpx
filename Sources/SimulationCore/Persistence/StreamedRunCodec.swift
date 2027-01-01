@@ -1,5 +1,5 @@
 /// Versioned, fail-closed in-memory save encoding of a `StreamedRun`
-/// ("NRSW"), separate from the Cave and Beacon formats ("NRSV"): each rejects
+/// ("NRSW"), separate from the Cave formats ("NRSV"): each rejects
 /// the other's bytes by magic.
 ///
 /// Little-endian layout, version 11:

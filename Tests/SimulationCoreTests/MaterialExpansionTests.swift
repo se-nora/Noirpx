@@ -235,24 +235,20 @@ final class MaterialExpansionTests: XCTestCase {
         var thermals = [ThermalCellState](repeating: .zero, count: 4096)
         let lavaThermal = ThermalCellState(temperature: 17_280, burnElapsed: 3)
         thermals[0] = lavaThermal
+        let still = [Int32](repeating: 0, count: 4096)
         let sim = Simulation(seed: DailyWorld.seed, tick: 0, randomState: DailyWorld.seed,
                              worldRect: ChunkRegion(x: -8...7, y: -8...7),
-                             chunks: [ChunkPosition(x: 0, y: 0): (cells: cells, thermalStates: thermals)],
+                             chunksWithMotion: [ChunkPosition(x: 0, y: 0): (cells: cells, thermalStates: thermals,
+                                                                            velocityYQ8: still, travelRemainderQ8: still)],
                              commands: [:])
-        let course = BeaconCourse(seed: DailyWorld.seed)
-        let character = FixtureCharacter()
-        let warden = ChimeWarden(position: CellPosition(x: 0, y: -1))
-        let run = BeaconRun(seed: DailyWorld.seed, course: course, simulation: sim, character: character,
-                            collected: [false, false], outcome: .playing, facing: 1,
-                            pulseCooldown: 0, pulseFlash: [], pulseFlashRemaining: 0,
-                            health: 3, damageCooldown: 0, lastDamageSource: nil,
-                            ventCooling: 0, warden: warden)
-        let codec = SaveCodec()
-        let bytes = try codec.encode(run)
-        let decoded = try codec.decode(bytes)
-        XCTAssertEqual(decoded.simulation.snapshot.digest, run.simulation.snapshot.digest)
-        XCTAssertEqual(try decoded.simulation.snapshot.material(at: p(0, 0)), .lava)
-        XCTAssertEqual(try decoded.simulation.snapshot.thermalState(at: p(0, 0)), lavaThermal)
+        let bytes = try sim.encodedCaveRun(digest: sim.snapshot.digest, characterPosition: p(0, 8),
+                                           characterGrounded: true, characterVerticalVelocity: 0,
+                                           characterVerticalRemainder: 0)
+        var loaded = Simulation(seed: DailyWorld.seed)
+        try loaded.loadCaveRun(from: bytes)
+        XCTAssertEqual(loaded.snapshot.digest, sim.snapshot.digest)
+        XCTAssertEqual(try loaded.snapshot.material(at: p(0, 0)), .lava)
+        XCTAssertEqual(try loaded.snapshot.thermalState(at: p(0, 0)), lavaThermal)
     }
 
     // MARK: - New Material-Terrain Tiers Tests

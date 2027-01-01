@@ -1,6 +1,6 @@
 /// Count fields whose declared values can exceed the codec's allocation caps.
 public enum SaveCountField: Equatable, Sendable {
-    case chunks, cellEntries, commands, pulseFlashCells
+    case chunks, cellEntries, commands
     /// Creature count exceeds maximumCreatureCount.
     case creatures
     /// Wand count exceeds maximumWandCount.
@@ -25,17 +25,14 @@ public enum SaveCountField: Equatable, Sendable {
 
 /// Gameplay block fields whose decoded values can violate the run's invariants.
 public enum SaveField: Equatable, Sendable {
-    case runSeed, courseRange, coursePosition, characterPosition, characterGrounded, characterMotion
-    case wardenPosition, wardenDirection, wardenPhase, outcome, collected
-    case health, facing, pulseCooldown, damageCooldown, damageSource
-    case ventCooling, pulseFlash
+    case characterPosition, characterGrounded, characterMotion, outcome, health, damageSource
     // Biome validation fields
     /// The saved biome name is not valid UTF-8.
     case biomeName
     /// A saved biome hazard's kind is not valid UTF-8.
     case biomeHazardKind
     // Wand loadout validation fields (added for save-decode-hardening)
-    case wandCapacity, wandActiveSlotIndex, wandSlotCount, wandCastState, wandNextSlotIndex
+    case wandCapacity, wandSlotCount, wandCastState
     /// A wand slot's saved blueprint id is not valid UTF-8.
     case wandSlotBlueprintId
     /// A saved entry of a wand's modifier queue is not valid UTF-8.
@@ -47,7 +44,6 @@ public enum SaveField: Equatable, Sendable {
     case creatureKind
     /// The saved creature state is unknown or not valid UTF-8.
     case creatureStatus
-    case creatureStatusSource
     case creatureBitePause
     /// A worm without a segment, with more than its species has or with one
     /// outside the coordinate range, or a segmented body on any other creature.

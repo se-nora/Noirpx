@@ -160,8 +160,8 @@ the books: what one cell gives, another takes.
 **Surroundings.** Each level has an ambient temperature, stated in its biome's
 entry (`ambientCelsius`): 12 °C in Flooded Galleries (level 4), -5 °C in
 Frozen Vault (level 5), 35 °C in Ember Shafts (level 7) and 20 °C in the others,
-in sanctuaries, in Beacon Runs and, unless a scenario says otherwise, in sandbox
-worlds. A streamed world takes the values of its depth bands. The value belongs
+in sanctuaries and, unless a scenario says otherwise, in sandbox worlds. A
+streamed world takes the values of its depth bands. The value belongs
 to a tile of 32 x 32 cells and is that of the tile's centre cell, so a band
 border follows the tiles. `AmbientField` holds the rule; each chunk keeps the
 values of its four tiles, because a band lookup costs noise. The field follows
@@ -393,19 +393,6 @@ the allowed death fluids.
 - Conservation: no material created or destroyed beyond the 2→2 conversion; no digest drift.
 - Ordering: both positions are added to the `moved` set so neither cell acts again this tick; the source blood cell is the active consumer (checked at the start of `BloodBehavior.resolve()`).
 - No new material IDs; no renderer changes.
-
-## Enemy material reactions
-
-`ChimeWarden` reacts to surrounding materials across its 5x6 area and feet:
-- Water: quenches burning state, halves patrol step rate.
-- Oil / Ice: makes ground slippery, doubling step distance (up to 2 cells).
-- Hazards (`fire`, `lava`, `acid`): deals shield damage with 30-tick damage cooldown.
-  - Fire / burning flammables: 1 shield damage, ignites warden.
-  - Lava: 2 shield damage, ignites warden.
-  - Acid: 2 shield damage, does not ignite.
-  - Burning warden remains on fire until quenched by water.
-  - Taking damage spawns 3 blood cells at warden's feet.
-  - Shield zero removes warden from run.
 
 ## Burning terrain spread
 

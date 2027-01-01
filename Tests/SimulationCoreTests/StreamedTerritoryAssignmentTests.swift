@@ -18,6 +18,10 @@ final class StreamedTerritoryAssignmentTests: XCTestCase {
     /// A character far from every chunk the scripted world tests simulate.
     private let farCharacter = FixtureCharacter(position: CellPosition(x: 64, y: -200))
 
+    /// Home focuses to look for planned creatures at, in chunk columns east of
+    /// `baseFocus`: the simulated chunks of a single one may plan none.
+    private let homeShifts = Array(stride(from: 0, through: 100, by: 10)) + Array(stride(from: -10, through: -130, by: -10))
+
     /// The focus `chunks` chunk columns east of `baseFocus`.
     private func focus(shiftedBy chunks: Int) -> CellPosition {
         CellPosition(x: baseFocus.x + chunks * SimulationGrid.chunkSize, y: baseFocus.y)
@@ -50,12 +54,12 @@ final class StreamedTerritoryAssignmentTests: XCTestCase {
         _ = population.advance(world: &world, character: farCharacter, stepCreatures: false)
     }
 
-    /// A world and population with a listed member `accepts` picks, at
-    /// `baseFocus` or else 10 chunks east of it.
+    /// A world and population with a listed member `accepts` picks, at the
+    /// first of `homeShifts` that has one.
     private func makeWorldWithMember(
         where accepts: (Identity, ChunkPosition) -> Bool
     ) throws -> (world: StreamedWorld, population: StreamedCreatures, member: Creature, shift: Int) {
-        for shift in [0, 10] {
+        for shift in homeShifts {
             var population = StreamedCreatures()
             let world = try makeWorld(population: &population, focus: focus(shiftedBy: shift))
             let homeChunk = ChunkPosition(cell: focus(shiftedBy: shift))
@@ -251,9 +255,7 @@ final class StreamedTerritoryAssignmentTests: XCTestCase {
 
     func testIdenticalEvictAndRepopulateRunsEndWithEqualMemberships() throws {
         let generator = territoryGenerator()
-        var probe = StreamedCreatures()
-        _ = try makeWorld(population: &probe)
-        let shift = probe.territoryMemberIds.isEmpty ? 10 : 0
+        let shift = try makeWorldWithMember { _, _ in true }.shift
         print("territory repopulation: home focus shifted by \(shift)")
 
         func run() throws -> StreamedCreatures {
@@ -322,7 +324,7 @@ extension StreamedTerritoryAssignmentTests {
 
     private func worldWithAggroCandidate() throws
         -> (world: StreamedWorld, population: StreamedCreatures, member: Creature) {
-        for shift in [0, 10, 20, -10] {
+        for shift in homeShifts {
             var population = StreamedCreatures()
             let world = try makeWorld(population: &population, focus: focus(shiftedBy: shift))
             if let member = aggroCandidate(population) {

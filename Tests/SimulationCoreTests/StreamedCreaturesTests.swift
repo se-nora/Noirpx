@@ -21,6 +21,10 @@ final class StreamedCreaturesTests: XCTestCase {
     /// A character far from every chunk the scripted world tests simulate.
     private let farCharacter = FixtureCharacter(position: CellPosition(x: 64, y: -200))
 
+    /// Home focuses to look for planned creatures at, in chunk columns east of
+    /// `baseFocus`: the simulated chunks of a single one may plan none.
+    private let homeShifts = Array(stride(from: 0, through: 100, by: 10)) + Array(stride(from: -10, through: -130, by: -10))
+
     /// The focus `chunks` chunk columns east of `baseFocus`.
     private func focus(shiftedBy chunks: Int) -> CellPosition {
         CellPosition(x: baseFocus.x + chunks * SimulationGrid.chunkSize, y: baseFocus.y)
@@ -33,6 +37,16 @@ final class StreamedCreaturesTests: XCTestCase {
         _ = try world.recenter(on: focus ?? baseFocus)
         _ = population.advance(world: &world, character: farCharacter, stepCreatures: false)
         return world
+    }
+
+    /// The first of `homeShifts` whose simulated chunks plan a creature.
+    private func inhabitedHomeShift() throws -> Int {
+        for shift in homeShifts {
+            var population = StreamedCreatures()
+            let world = try makeWorld(population: &population, focus: focus(shiftedBy: shift))
+            if !plan(of: world).isEmpty { return shift }
+        }
+        return try XCTUnwrap(nil, "seed \(seed) has no home focus with a planned creature")
     }
 
     /// One world tick at the current focus, then one population step.
@@ -74,7 +88,7 @@ final class StreamedCreaturesTests: XCTestCase {
 
     func testPopulationMatchesPlanOfSimulatedChunks() throws {
         var population = StreamedCreatures()
-        let world = try makeWorld(population: &population)
+        let world = try makeWorld(population: &population, focus: focus(shiftedBy: inhabitedHomeShift()))
         let eligible = StreamedCreatures.eligibleChunks(of: world)
         XCTAssertEqual(eligible.count, 81, "the 9 × 9 simulated chunks are resident")
         XCTAssertEqual(population.populatedChunks, Set(eligible))
@@ -162,7 +176,8 @@ final class StreamedCreaturesTests: XCTestCase {
     /// new id at its plan cell, once the chunk is populated again.
     func testCreatureLeavingSimulatedChunksReturnsFromPlan() throws {
         var population = StreamedCreatures()
-        var world = try makeWorld(population: &population)
+        let homeShift = try inhabitedHomeShift()
+        var world = try makeWorld(population: &population, focus: focus(shiftedBy: homeShift))
         let plan = plan(of: world)
         let creature = try XCTUnwrap(population.creatures.first)
         let identity = try XCTUnwrap(population.identity(of: creature.id))
@@ -175,8 +190,8 @@ final class StreamedCreaturesTests: XCTestCase {
         try tick(&world, &population, stepCreatures: false)
         XCTAssertTrue(holders(of: identity, in: population).isEmpty, "a populated chunk is not populated again")
 
-        try jump(&world, &population, to: focus(shiftedBy: 10))
-        try jump(&world, &population, to: baseFocus)
+        try jump(&world, &population, to: focus(shiftedBy: homeShift + 10))
+        try jump(&world, &population, to: focus(shiftedBy: homeShift))
         let returned = holders(of: identity, in: population)
         XCTAssertEqual(returned.count, 1)
         XCTAssertGreaterThan(try XCTUnwrap(returned.first).id, creature.id)
@@ -185,11 +200,11 @@ final class StreamedCreaturesTests: XCTestCase {
 
     // MARK: - Killed spawns
 
-    /// The killed-spawn tests' home focus: the first one east of `baseFocus`
+    /// The killed-spawn tests' home focus: the first one away from `baseFocus`
     /// whose simulated chunks hold at least three planned creatures, one of
     /// them in a territory. `baseFocus` serves as the away focus.
     private func killedHome() throws -> CellPosition {
-        for shift in stride(from: 10, through: 100, by: 10) {
+        for shift in homeShifts where shift != 0 {
             var population = StreamedCreatures()
             let home = focus(shiftedBy: shift)
             _ = try makeWorld(population: &population, focus: home)

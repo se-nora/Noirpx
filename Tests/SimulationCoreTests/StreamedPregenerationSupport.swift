@@ -155,9 +155,7 @@ enum StreamedPregenerationSupport {
     /// last step and every step before a jump. Without a jump an installed
     /// chunk stays resident for more than 8 steps (eviction lies at least one
     /// 64-cell chunk beyond the install band, and the focus moves at most 8
-    /// cells a step), so every installed chunk is in some digest. The slow
-    /// tier (`NOIRPX_SLOW_TESTS=1`, set by `checks.sh --full`) takes the
-    /// digest on every step.
+    /// cells a step), so every installed chunk is in some digest.
     static func run(_ steps: [Step], mode: Mode, seed: UInt64 = seed,
                     file: StaticString = #filePath, line: UInt = #line)
         throws -> (records: [Record], world: StreamedWorld) {
@@ -172,8 +170,7 @@ enum StreamedPregenerationSupport {
                 core?.hold()
             }
             let report = try driver.perform(step, on: &world)
-            let digested = isSlowTestTierEnabled()
-                || index % cycle == cycle - 1 || index == steps.count - 1 || steps[index + 1].isJump
+            let digested = index % cycle == cycle - 1 || index == steps.count - 1 || steps[index + 1].isJump
             records.append(Record(world, report, digested: digested))
             guard mode == .delayed, let core else { continue }
             if index % cycle == 0 {

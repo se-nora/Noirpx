@@ -1,7 +1,7 @@
 ---
 id: test-suite-fable-verdicts
 title: Judge the remaining tests and carry out the deferred verdicts
-status: todo
+status: inprogress
 priority: 2
 epic: testing
 depends: [test-suite-profile-and-prune, boss-arena-daily-seeds]

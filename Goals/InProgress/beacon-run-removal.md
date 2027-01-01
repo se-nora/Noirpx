@@ -1,7 +1,7 @@
 ---
 id: beacon-run-removal
 title: Remove Beacon Run from the code, the tools and the docs
-status: todo
+status: inprogress
 priority: 30
 complexity: 8
 epic: engine

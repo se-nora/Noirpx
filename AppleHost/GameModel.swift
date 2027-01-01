@@ -547,8 +547,6 @@ final class GameModel: ObservableObject {
                 sessionBestLevel: sessionBestLevel,
                 sessionBestDepth: sessionBestDepth,
                 activePerks: bundle.activePerks,
-                collectedBeacons: 0,
-                warden: nil,
                 selectedMaterial: selectedMaterial,
                 brushRadius: brushRadius,
                 explosionBrushSelected: explosionBrushSelected,

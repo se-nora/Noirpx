@@ -989,7 +989,7 @@ final class SaveStoreTests: XCTestCase {
         defer { cleanup(dir) }
         try saveValid(store, slot: 1)
         var fields = try sidecarFields(store, slot: 1)
-        fields["runKind"] = "beacon"
+        fields["runKind"] = "dungeon"
         try JSONSerialization.data(withJSONObject: fields).write(to: store.slotMetaURL(1), options: .atomic)
 
         XCTAssertEqual(store.slotStatuses()[0], .corrupted)

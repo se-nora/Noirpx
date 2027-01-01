@@ -412,8 +412,6 @@ struct HUDRender {
             sessionBestLevel: died && !scene.streamed ? 3 : 1,
             sessionBestDepth: died ? scene.streamed ? depth : 212 : 0,
             activePerks: run.activePerks.union(scene.activePerks),
-            collectedBeacons: 0,
-            warden: nil,
             selectedMaterial: scene.material,
             brushRadius: scene.brushRadius,
             explosionBrushSelected: scene.explosionBrush,

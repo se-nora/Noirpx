@@ -187,8 +187,6 @@ final class PlayerStatusFlagsTests: XCTestCase {
             causeOfDeath: nil,
             sessionBestLevel: 0,
             sessionBestDepth: 0,
-            collectedBeacons: 0,
-            warden: nil,
             selectedMaterial: .sand,
             brushRadius: 1,
             explosionBrushSelected: false,

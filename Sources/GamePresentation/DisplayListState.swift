@@ -5,32 +5,13 @@ import GamePersistence
 /// World kind for HUD layout.
 public enum DisplayWorldKind: Equatable, Sendable {
     case cave
-    case beacon
     case streamed
 }
 
 /// Run outcome for HUD status line.
 public enum DisplayOutcome: Equatable, Sendable {
     case playing
-    case won
-    case fell
-    case exhausted
     case died
-}
-
-/// Warden state for beacon HUD.
-public struct DisplayWarden: Equatable, Sendable {
-    public let alive: Bool
-    public let shield: Int
-    public let burning: Bool
-    public let lastHazardName: String?
-
-    public init(alive: Bool, shield: Int, burning: Bool, lastHazardName: String?) {
-        self.alive = alive
-        self.shield = shield
-        self.burning = burning
-        self.lastHazardName = lastHazardName
-    }
 }
 
 /// Which settings tab is currently open.
@@ -117,10 +98,6 @@ public struct DisplayListState: Equatable, Sendable {
     public let dailyBestDepth: Int
     /// Perks the run holds (SnapshotBundle.activePerks); the death summary lists them.
     public let activePerks: Set<PerkType>
-
-    // Beacon HUD
-    public let collectedBeacons: Int
-    public let warden: DisplayWarden?
 
     // Brush / wand
     public let selectedMaterial: Material
@@ -280,8 +257,6 @@ public struct DisplayListState: Equatable, Sendable {
         sessionBestDepth: Int = 0,
         dailyBestDepth: Int = 0,
         activePerks: Set<PerkType> = [],
-        collectedBeacons: Int = 0,
-        warden: DisplayWarden? = nil,
         selectedMaterial: Material,
         brushRadius: Int = 1,
         explosionBrushSelected: Bool = false,
@@ -377,8 +352,6 @@ public struct DisplayListState: Equatable, Sendable {
         self.sessionBestDepth = sessionBestDepth
         self.dailyBestDepth = dailyBestDepth
         self.activePerks = activePerks
-        self.collectedBeacons = collectedBeacons
-        self.warden = warden
         self.selectedMaterial = selectedMaterial
         self.brushRadius = brushRadius
         self.explosionBrushSelected = explosionBrushSelected

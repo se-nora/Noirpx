@@ -176,6 +176,17 @@ public struct CaveRun {
     /// Completion band fraction: body bottom row ≤ extents.minY + height / 16 completes the level.
     public static let completionBandFraction: Int = 16
 
+    /// World generation seed of the run whose seed is `runSeed` at `level`.
+    /// Level 1 uses the run seed; level >= 2 mixes it with the level index.
+    static func generationSeed(runSeed: UInt64, level: Int) -> UInt64 {
+        level == 1 ? runSeed : runSeed &+ 0x9e3779b97f4a7c15 &* UInt64(level)
+    }
+
+    /// Run seed of the run for level `nextLevel`, derived from the current run's seed.
+    static func nextRunSeed(after runSeed: UInt64, nextLevel: Int) -> UInt64 {
+        runSeed &+ 0x9e3779b97f4a7c15 &* UInt64(nextLevel)
+    }
+
     /// Internal: the Y coordinate of the exit band (world bottom + height/16).
     internal var exitBandY: Int {
         world.extents.minY + size.height / Self.completionBandFraction
@@ -355,8 +366,7 @@ public struct CaveRun {
         }
 
         // Mix seed by level for deterministic per-level generation.
-        // Level 1 uses raw seed; level >= 2 uses seed mixed with level index.
-        let generationSeed = level == 1 ? seed : seed &+ 0x9e3779b97f4a7c15 &* UInt64(level)
+        let generationSeed = Self.generationSeed(runSeed: seed, level: level)
 
         // Determine biome config and name
         let effectiveBiomeConfig = biomeConfig ?? CaveBiomeRoster.config(forLevel: level, height: height)
@@ -1171,7 +1181,7 @@ public struct CaveRun {
             // Skip sanctuary: directly create the next level, preserving cross-level state.
             let nextLevelIndex = level &+ 1
             let newConfig = CaveBiomeRoster.config(forLevel: nextLevelIndex, height: size.height)
-            let mixedSeed = seed &+ 0x9e3779b97f4a7c15 &* UInt64(nextLevelIndex)
+            let mixedSeed = Self.nextRunSeed(after: seed, nextLevel: nextLevelIndex)
             guard var next = try? CaveRun(seed: mixedSeed, width: size.width, height: size.height,
                                           level: nextLevelIndex, biomeConfig: newConfig,
                                           modifiers: modifiers, progressCallback: nil,
@@ -1294,7 +1304,7 @@ public struct CaveRun {
         // Generate the actual next level.
         let nextLevelIndex = visit.level
         let newConfig = CaveBiomeRoster.config(forLevel: nextLevelIndex, height: size.height)
-        let mixedSeed = seed &+ 0x9e3779b97f4a7c15 &* UInt64(nextLevelIndex)
+        let mixedSeed = Self.nextRunSeed(after: seed, nextLevel: nextLevelIndex)
         guard var next = try? CaveRun(seed: mixedSeed, width: size.width, height: size.height,
                                       level: nextLevelIndex, biomeConfig: newConfig,
                                       modifiers: modifiers, progressCallback: nil,
@@ -2411,9 +2421,7 @@ public struct CaveRun {
                 throw SaveError.worldMetadataMismatch
             }
             let biomeConfig = CaveBiomeRoster.config(forLevel: state.level, height: state.worldHeight)
-            let generationSeed = state.level == 1
-                ? state.seed
-                : state.seed &+ 0x9e3779b97f4a7c15 &* UInt64(state.level)
+            let generationSeed = CaveRun.generationSeed(runSeed: state.seed, level: state.level)
             let generator = CaveWorldGenerator(
                 seed: generationSeed,
                 width: state.worldWidth,

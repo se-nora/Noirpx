@@ -278,20 +278,28 @@ It gains only when the timings file marks skipped tests that now run, as a slow-
 
 `--full` runs, after all builds and the memory headroom gate, three lanes at once: `hosted` (hosted tests, then the
 ThreadSanitizer replay tests), `runner-self-test` and `script-self-tests`. `--scripts` runs the last two. A failing lane
-stops the others, is printed last and gives the exit code; `scripts/stop-lanes.py` stops the lanes, also on SIGINT,
-SIGHUP and SIGTERM. Cases L1 to L6 in `scripts/test-checks-build-gate.sh` check this. The after log shows all three
+stops the others, is printed last and gives the exit code. Each lane has a process group of its own;
+`scripts/stop-lanes.py` stops the lanes, also on SIGINT, SIGHUP and SIGTERM, sent to `checks.sh` alone or to its
+process group. Cases L1 to L11 in `scripts/test-checks-build-gate.sh` check this. The after log shows all three
 lanes running at once ("lanes running: lane hosted, lane runner-self-test, lane script-self-tests"): they started at
 11:32:35 and 11:32:36, the hosted tests ended at 11:50:06 and the TSan tests at 11:59:35.
 
 The TSan tests run behind the hosted tests, not beside them, because the peak memory of the TSan test process was never
 measured. The memory headroom gate asks for 2190 MB, from the hosted tests' peak alone.
 
-Known gap: the case that sends SIGTERM to the whole process group, moved to the `--scripts` lanes under load, left three
-fake processes alive. That breaks "no process survives a signal". In the self-test the case runs only on `--full`'s
-lanes. A likely explanation, not proved: a child that ignores SIGTERM and starts after the last record of the lane's
-processes survives the group signal. The gap is part of the goal `test-suite-quiet-timing`. The later `kill_trees` fix
-(see the after run above) removes one demonstrated way a process survives, a `ps` that fails or stalls. It does not show
-that this sighting had that cause, so the limit stands.
+SIGTERM to the process group of `checks.sh` followed by SIGKILL of it (the loop's `main-check.py` does this after
+10 s): `stop-lanes.py` has left that group as it started, so it finishes the grace and the kill without `checks.sh`, up
+to the grace (35 s) and a few seconds after `checks.sh` is gone. Case L11 checks this.
+
+Limits: a process that has left its lane's group and loses its parent between two reads of the process table (every 2 s
+while the lanes run, every 0.5 s during the stop) is not found. A lane that no read saw while `checks.sh` lived is left
+alone once `checks.sh` is gone. Without a process table only the lanes' groups are ended, and `stop-lanes.py` reports an
+error. SIGKILL of the group before `stop-lanes.py` has left it (while the shell's trap and Python start), and SIGKILL of
+`checks.sh` or its group with no signal before it, leave the lanes running.
+
+Lanes that shared the group of `checks.sh` once left three fake processes alive after SIGTERM to that group, under load.
+Cases L7 and L8 bring processes into that position without load: they ignore SIGTERM and no read of the table saw their
+parent link. That the sighting came about this way is inferred, not shown.
 
 ThreadSanitizer: same flags and the same tests as before. The baseline and after logs both print "8 replay tests, 24
 trace lines, PhasedSchedule and StreamedPregeneration suites passed, 0 ThreadSanitizer warnings". After the separate
@@ -950,7 +958,5 @@ Classes under 5 s were not packeted in the first round, which cut at 5 s: 416 cl
   were not run against it, so whether the old matrix caught it is unknown.
 - No break shows that a wrong typed seed fails a route or host test; the evidence is the seed line each run logs.
 - Peak memory of the TSan gate inside a lane.
-- `stop-lanes.py` when `ps` fails.
-- The lane message "failed before its first step".
-- The cause of the process-group survivor gap (see "Lanes").
+- The cause of the three processes left after SIGTERM to the process group (see "Lanes").
 - No log of a `--rerun` or `--scripts` run on the final commit.

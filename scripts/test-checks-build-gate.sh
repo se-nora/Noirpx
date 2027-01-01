@@ -15,7 +15,10 @@
 # slot except for the build that a changed showcase-videos.sh needs, and every
 # self-test step of --full is one of --scripts too. A failing, killed or
 # signalled run of --full's or --scripts' lanes ends with the right exit code and
-# leaves no process, also one that ignores SIGTERM. phased-replay-gate.sh
+# leaves no process, also one that ignores SIGTERM, starts after the last record
+# of the lanes' processes or during the stop, also when SIGKILL of the group of
+# checks.sh follows during the stop; without a process table it ends the lanes'
+# groups and reports an error. phased-replay-gate.sh
 # --tsan-build builds with the options of --tsan. Each case runs
 # in its own copy of the throwaway worktree. The seven that mostly wait (T2, T3, R1, R2, C1, I, M3) run at once
 # and the others one after another beside them, so that at most eight run
@@ -58,12 +61,17 @@ case_name=setup
 case_pids=""
 reported=""
 
-# Kill what the running case started: checks.sh's process group and the
-# processes the hang fake recorded. The group gets TERM and up to 5 s first, so
-# that build-limit.py in it can kill its build, which has a session of its own.
+# Kill what the running case started: checks.sh's process group, what is under
+# checks.sh, such as its lanes with groups of their own, and the processes the
+# hang fake recorded. The group gets TERM and up to 5 s first, so that
+# build-limit.py can kill its build, which has a session of its own.
 kill_recorded() {
-    if [ -s "$work/pgid" ]; then
+    # While the group has a member, its id is no other process's pid. Without one,
+    # checks.sh has ended with nothing under it, and an unrelated process may have
+    # its pid by now: take no tree from it.
+    if [ -s "$work/pgid" ] && kill -0 -- "-$(cat "$work/pgid")" 2>/dev/null; then
         pgid="$(cat "$work/pgid")"
+        python3 "$top/shared/processes.py" snapshot "$pgid" "$work/at-kill" || :
         if kill -TERM -- "-$pgid" 2>/dev/null; then
             tries=0
             while [ "$tries" -lt 50 ] && kill -0 -- "-$pgid" 2>/dev/null; do
@@ -72,6 +80,7 @@ kill_recorded() {
             done
         fi
         kill -KILL -- "-$pgid" 2>/dev/null || :
+        python3 "$top/shared/processes.py" kill "$work/at-kill" || :
     fi
     if [ -s "$work/pids" ]; then
         while read -r pid; do kill -KILL "$pid" 2>/dev/null || :; done < "$work/pids"
@@ -163,6 +172,53 @@ git -C "$template" config user.email test@test.invalid
 git -C "$template" add -A
 git -C "$template" commit -qm base
 git -C "$template" checkout -q -b topic
+
+cat > "$top/shared/processes.py" <<'EOF'
+# usage: processes.py snapshot <pid> <file>   the tree under <pid>
+#        processes.py left <file>             what is left of it; status 1 if any
+#        processes.py kill <file>             SIGKILL to those of it still there
+import os, signal, subprocess, sys
+
+def table():
+    """(pid, parent, group, start time, command) of every process but zombies."""
+    text = subprocess.check_output(["ps", "-axo", "pid=,ppid=,pgid=,stat=,lstart=,comm="],
+                                   env=dict(os.environ, LC_ALL="C"), text=True)
+    rows = (line.split(None, 9) for line in text.splitlines())
+    return [(int(r[0]), int(r[1]), int(r[2]), " ".join(r[4:9]), "".join(r[9:]))
+            for r in rows if not r[3].startswith("Z")]
+
+def recorded(path):
+    with open(path) as file:
+        return [line.rstrip("\n").split("\t") for line in file]
+
+action = sys.argv[1]
+if action == "snapshot":
+    rows, found = table(), {int(sys.argv[2])}
+    while True:
+        more = {row[0] for row in rows if row[1] in found} - found
+        if not more:
+            break
+        found |= more
+    with open(sys.argv[3], "w") as out:
+        out.writelines("%d\t%d\t%s\n" % (row[0], row[2], row[3]) for row in rows if row[0] in found)
+elif action == "left":
+    # By pid, and by group for what started after the snapshot.
+    before = recorded(sys.argv[2])
+    pids = {(int(pid), started) for pid, _, started in before}
+    groups = {int(group) for _, group, _ in before}
+    left = ["%d %s" % (row[0], row[4]) for row in table()
+            if (row[0], row[3]) in pids or row[2] in groups]
+    print("; ".join(left))
+    sys.exit(1 if left or not before else 0)
+else:
+    pids = {(int(pid), started) for pid, _, started in recorded(sys.argv[2])}
+    for row in table():
+        if (row[0], row[3]) in pids:
+            try:
+                os.kill(row[0], signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+EOF
 
 ln -s /bin/sleep "$top/shared/bin/fake-sleeper"
 cat > "$top/shared/bin/xcodebuild" <<'EOF'
@@ -368,9 +424,9 @@ bad() {
 # by themselves then. One probe is bounded at 3 rounds of 3 starts of 10 s, 90 s.
 # So the longest single wait is 3573 s (case I), and a hanging case's waits add
 # up to at most about 3330 s (T2, T3, R1, R2, C1, L2, L4: 2829 s, 494 s and about
-# 5 s of kill_recorded's TERM grace between them) or about 3080 s (S1-S4). L3's
-# first wait ends when the sleepers start, so only the two after it count. These
-# figures include the 1 s that date +%s can hide in each wait and assume that
+# 5 s of kill_recorded's TERM grace between them) or about 3080 s (S1-S4). The
+# first wait of L3, L7, L8, L9 and L11 ends when the sleepers start, so only those
+# after it count. These figures include the 1 s that date +%s can hide in each wait and assume that
 # python3, date and sleep start promptly; a host that delays them adds to them.
 pace_unit_ms=150
 pace_cap=29
@@ -523,6 +579,14 @@ gone() {
     fi
     gone_pids="$(cat "$work/pids")"
     pace_wait "${1:-10}" 2 none_alive || bad "processes still alive:$alive$(pace_text)"
+}
+
+# snapshot: what is under checks.sh now. nothing_left: none of it, and nothing
+# else in its groups, is alive, given a few seconds.
+snapshot() { python3 "$top/shared/processes.py" snapshot "$(cat "$work/pgid")" "$work/before"; }
+none_left() { left="$(python3 "$top/shared/processes.py" left "$work/before")"; }
+nothing_left() {
+    pace_wait 10 2 none_left || bad "left of the run: ${left:-nothing was seen before the signal}$(pace_text)"
 }
 
 # A case's own copy of the throwaway worktree, beside the shared fakes.
@@ -1051,11 +1115,13 @@ case_L2() {
 # run once the hang fake runs in a lane, and wait for its end.
 stop_signalled() {
     if recorded; then
+        snapshot
         kill "-$1" -- "$2$(cat "$work/pgid")"
         # Longer than the lanes' 35 s grace.
         if await 45; then
             want "not exit status $3" [ "$(cat "$work/rc")" = "$3" ]
         fi
+        nothing_left
     fi
     gone
     finish
@@ -1122,6 +1188,151 @@ EOF
             'grep -A 1 "^=== lane script-self-tests ===$" "$1" | grep -q "^    start   "' sh "$work/out"
     fi
     gone
+    finish
+}
+
+# wrap_stop_lanes: replace the copy's stop-lanes.py by the python read from
+# stdin, which runs the real one, in its own process, with real().
+wrap_stop_lanes() {
+    mv "$wt/scripts/stop-lanes.py" "$wt/scripts/stop-lanes-real.py"
+    {
+        printf '%s\n' 'import os, runpy, sys' 'sys.dont_write_bytecode = True' 'def real():' \
+            '    runpy.run_path(os.path.join(os.path.dirname(__file__), "stop-lanes-real.py"), run_name="__main__")'
+        cat
+    } > "$wt/scripts/stop-lanes.py"
+}
+
+# `record` does nothing here, so all that the lanes started is newer than the last
+# record of their processes; `stop` is real.
+case_L7() {
+    wrap_stop_lanes <<'EOF'
+if sys.argv[1] != "record":
+    real()
+EOF
+    signalled_scripts_lanes TERM - 143
+}
+
+# A process that ignores SIGTERM, starts during the stop and loses its parent at
+# once: only its lane's group still names it.
+case_L8() {
+    cat > "$wt/scripts/test-run-unit-tests.sh" <<'EOF'
+trap 'trap "" TERM; "$FAKE_WORK/bin/fake-sleeper" 3600 & echo "$!" > "$FAKE_WORK/late"; exit 0' TERM
+"$FAKE_WORK/bin/fake-sleeper" 3600 &
+echo "$$" > "$FAKE_WORK/pids.tmp"
+mv "$FAKE_WORK/pids.tmp" "$FAKE_WORK/pids"
+wait
+EOF
+    # The grace leaves a loaded host time to start that process before the kill.
+    start --scripts NOIRPX_CHECKS_LANE_GRACE=10
+    if recorded; then
+        snapshot
+        kill -TERM "$(cat "$work/pgid")"
+        if await 45; then
+            want "not exit status 143" [ "$(cat "$work/rc")" = 143 ]
+        fi
+        want "nothing started during the stop" [ -s "$work/late" ]
+        nothing_left
+        [ ! -s "$work/late" ] || cat "$work/late" >> "$work/pids"
+    fi
+    finish
+}
+
+# Every read of the process table fails: the lanes' groups still end, and
+# stop-lanes.py says that it cannot tell about the rest (here the fake's
+# grandchild, in a session of its own) and returns non-zero.
+case_L9() {
+    mkdir "$work/no-table"
+    cat > "$work/no-table/ps" <<'EOF'
+#!/bin/sh
+case " $* " in *' -axo '*) exit 1 ;; esac
+exec /bin/ps "$@"
+EOF
+    chmod +x "$work/no-table/ps"
+    # checks.sh drops the status of stop-lanes.py: keep it.
+    wrap_stop_lanes <<'EOF'
+try:
+    real()
+except SystemExit as end:
+    if sys.argv[1] == "stop":
+        with open(os.environ["FAKE_WORK"] + "/stop-status", "w") as file:
+            file.write("%s\n" % end.code)
+    raise
+EOF
+    echo 'exec xcodebuild build' > "$wt/scripts/test-run-unit-tests.sh"
+    start --scripts FAKE_MAC=hang NOIRPX_CHECKS_LANE_GRACE=3 "PATH=$work/no-table:$work/bin:$PATH"
+    if recorded; then
+        kill -TERM -- "-$(cat "$work/pgid")"
+        if await 45; then
+            want "not exit status 143" [ "$(cat "$work/rc")" = 143 ]
+        fi
+        want "stop-lanes.py did not return 1" [ "$(cat "$work/stop-status" 2>/dev/null)" = 1 ]
+        want "no error about the process table" \
+            has 'error: stop-lanes: cannot read the process table' "$work/out"
+        gone_pids="$(head -n 2 "$work/pids")"
+        pace_wait 10 2 none_alive || bad "processes of the lane's group still alive:$alive$(pace_text)"
+    fi
+    finish
+}
+
+# A lane that ends before it writes its start line.
+case_L10() {
+    awk '{ print } /^runner_self_tests\(\) \{$/ { print "    echo \"fake: before the first step\"; return 7" }' \
+        "$here/checks.sh" > "$wt/scripts/checks.sh"
+    start --scripts
+    if await 60; then
+        want "not the lane's exit status" [ "$(cat "$work/rc")" = 7 ]
+        want "the failing lane is not the last block" last_header 'lane runner-self-test'
+        want "no reason" has '    reason  failed before its first step' "$work/out"
+        want "the lane's output is missing" has 'fake: before the first step' "$work/out"
+    fi
+    finish
+}
+
+# SIGKILL of the whole group while the lanes are being stopped, as main-check.py
+# does after SIGTERM: stop-lanes.py has to finish without checks.sh, here with no
+# reader on its stdout and stderr. The runner self-test notes the SIGTERM that
+# stop-lanes.py sends its lane and goes on; its child ignores SIGTERM.
+case_L11() {
+    cat > "$wt/scripts/test-run-unit-tests.sh" <<'EOF'
+trap "" TERM
+"$FAKE_WORK/bin/fake-sleeper" 3600 &
+child=$!
+trap ': > "$FAKE_WORK/termed"' TERM
+echo "$child" > "$FAKE_WORK/pids.tmp"
+mv "$FAKE_WORK/pids.tmp" "$FAKE_WORK/pids"
+while kill -0 "$child" 2>/dev/null; do wait "$child" || :; done
+EOF
+    wrap_stop_lanes <<'EOF'
+if sys.argv[1] == "stop":
+    with open(os.environ["FAKE_WORK"] + "/stopper", "w") as file:
+        file.write("%d\n" % os.getpid())
+    read, write = os.pipe()
+    os.close(read)
+    os.dup2(write, 1)
+    os.dup2(write, 2)
+real()
+EOF
+    # The grace leaves a loaded host time to see that SIGTERM and kill before it ends.
+    start --scripts NOIRPX_CHECKS_LANE_GRACE=10
+    if recorded; then
+        snapshot
+        child="$(cat "$work/pids")"
+        kill -TERM -- "-$(cat "$work/pgid")"
+        if pace_wait 30 1 test -e "$work/termed"; then
+            kill -KILL -- "-$(cat "$work/pgid")"
+            want "the grace ended before the SIGKILL of the group" kill -0 "$child"
+            if await 30; then
+                want "not killed by SIGKILL" [ "$(cat "$work/rc")" = 137 ]
+            fi
+            # Past the rest of the grace and the kill.
+            pace_wait 30 2 none_left || bad "left of the run: $left$(pace_text)"
+            gone_pids="$(cat "$work/stopper")"
+            pace_wait 10 2 none_alive || bad "stop-lanes.py did not end:$alive$(pace_text)"
+        else
+            bad "stop-lanes.py did not signal the lanes$(pace_text)"
+        fi
+        python3 "$top/shared/processes.py" kill "$work/before" || :
+    fi
     finish
 }
 
@@ -1315,6 +1526,12 @@ spawn_and_wait 36 "L3 SIGTERM of the process group stops the lanes" signalled_la
 spawn_and_wait 37 "L4 a lane that ignores SIGTERM is killed after the grace" case_L4
 spawn_and_wait 38 "L5 a lane killed alone fails the run and leaves nothing" case_L5
 spawn_and_wait 39 "L6 a wrong grace is refused before the slot" case_L6
+spawn_and_wait 42 "L3 SIGTERM of the process group stops the --scripts lanes" signalled_scripts_lanes TERM - 143
+spawn_and_wait 43 "L7 a child started after the last record does not survive SIGTERM of the group" case_L7
+spawn_and_wait 44 "L8 a process started during the stop does not survive it" case_L8
+spawn_and_wait 45 "L9 a ps that always fails is reported and the lanes end" case_L9
+spawn_and_wait 46 "L10 a lane that failed before its first step is named" case_L10
+spawn_and_wait 47 "L11 SIGKILL of the group during the stop leaves nothing" case_L11
 wait
 case_pids=""
 

@@ -604,13 +604,16 @@ final class StreamedRunTests: XCTestCase {
         max(abs(a.x - b.x), abs(a.y - b.y))
     }
 
-    /// Every tick of both scripts, every chunk of the grown view is resident,
-    /// and residency stays within the keep band of a 427-cell view (18 × 18
-    /// chunks at most).
+    /// The run streams by the priority rule: the start makes exactly the load
+    /// band resident. Every tick of both scripts, every chunk of the grown view
+    /// is resident, only the keep band is kept, and at most the priority cap is
+    /// installed, all inside the load band. Residency stays within the keep
+    /// band of a 427-cell view (18 × 18 chunks at most).
     func testPriorityRunKeepsGrownViewResident() throws {
         for script in ResidencyScript.allCases {
             var camera = StreamedRunCamera()
             var run = try StreamedRun(seed: Self.seed, start: script.start) { camera.residency(focus: $0) }
+            XCTAssertEqual(run.residentChunks, Set(loadSet(focus: run.focus)), "\(script) start")
             var driver = ScriptDriver(script, generator: run.world.generator)
             var peak = run.residentChunks.count
             for tick in 1...script.ticks {
@@ -623,33 +626,8 @@ final class StreamedRunTests: XCTestCase {
                 XCTAssertTrue(missing.isEmpty, "\(script) tick \(tick): \(missing.count) grown-view chunks not "
                               + "resident, e.g. \(missing.prefix(1))")
                 peak = max(peak, resident.count)
-            }
-            XCTAssertLessThanOrEqual(peak, 324, "\(script)")
-            XCTAssertLessThanOrEqual(peak, StreamedWorld.maxResidentSimulationChunks, "\(script)")
-            let moved = chebyshevDistance(run.spawn, run.character.position)
-            XCTAssertGreaterThanOrEqual(moved, 128, "\(script) moved \(moved) cells")
-            print("priority \(script): peak resident \(peak), moved \(moved) cells")
-        }
-    }
-
-    /// The run streams by the priority rule: the start makes exactly the
-    /// load band resident; every tick keeps only the keep band and installs
-    /// at most the priority cap, all inside the load band.
-    func testRunFollowsPriorityPolicy() throws {
-        for script in ResidencyScript.allCases {
-            var camera = StreamedRunCamera()
-            var run = try StreamedRun(seed: Self.seed, start: script.start) { camera.residency(focus: $0) }
-            XCTAssertEqual(run.residentChunks, Set(loadSet(focus: run.focus)), "\(script) start")
-            var driver = ScriptDriver(script, generator: run.world.generator)
-            for tick in 1...script.ticks {
-                let input = driver.input(for: run.character)
-                try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) {
-                    camera.residency(focus: $0)
-                }
                 let visible = StreamedRunCamera.visibleChunks(focus: run.focus)
-                let kept = run.residentChunks.filter {
-                    StreamedWorld.chunkGap($0, to: visible) > StreamedWorld.priorityKeepGap
-                }
+                let kept = resident.filter { StreamedWorld.chunkGap($0, to: visible) > StreamedWorld.priorityKeepGap }
                 XCTAssertTrue(kept.isEmpty, "\(script) tick \(tick): resident beyond the keep gap \(kept.prefix(1))")
                 let installed = run.lastReport.installed
                 XCTAssertLessThanOrEqual(installed.count, StreamedWorld.maxPriorityInstallsPerTick,
@@ -657,6 +635,11 @@ final class StreamedRunTests: XCTestCase {
                 let far = installed.filter { StreamedWorld.chunkGap($0, to: visible) > StreamedWorld.priorityLoadGap }
                 XCTAssertTrue(far.isEmpty, "\(script) tick \(tick): installed beyond the load gap \(far)")
             }
+            XCTAssertLessThanOrEqual(peak, 324, "\(script)")
+            XCTAssertLessThanOrEqual(peak, StreamedWorld.maxResidentSimulationChunks, "\(script)")
+            let moved = chebyshevDistance(run.spawn, run.character.position)
+            XCTAssertGreaterThanOrEqual(moved, 128, "\(script) moved \(moved) cells")
+            print("priority \(script): peak resident \(peak), moved \(moved) cells")
         }
     }
 

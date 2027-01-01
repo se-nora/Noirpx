@@ -145,6 +145,8 @@ public struct CaveBiomeConfig: Equatable, Sendable {
     /// - No registry lookup at query time — ambient stored on bands at `buildConfig` time.
     public func ambientAt(row: Int) -> (SIMD3<Float>, Float)
 }
+```
+
 ### Biome registry
 
 `BiomeRegistry` (in `Sources/SimulationCore/World/BiomeRegistry.swift`) is a unified,
@@ -1892,13 +1894,6 @@ See
 [Witch body of a run](ragdoll.md#witch-body-of-a-run),
 [Hat off her head](ragdoll.md#hat-off-her-head) and
 [Death](ragdoll.md#death).
-
-### Touches hazard
-
-`CaveRun.touchesHazard` checks the character body cells for `.fire`, `.lava`,
-or `.acid`. Player damage is 1 for all three materials. Note that
-`ChimeWarden.Hazard` models different damage values per material for the
-warden entity; the player always takes 1 damage per tick from any hazard.
 
 ### Creature floors
 

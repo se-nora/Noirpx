@@ -208,7 +208,7 @@ The lookup is a binary search over the sorted array.
 | `SimulationSnapshot.chunkFlows` | yes | Sorted array, copied from the simulation without re-sorting. |
 | `SimulationSnapshot.digest` | yes, since digest version 21 | Appended after the rigid-body block: a count word, then per entry in (chunkY, chunkX) order the x word, the y word, dx and dy as two little-endian bytes each. See `snapshots-digest.md`. |
 | Persisted digests (`computeV4Digest`, run decode) | yes | The same block is the last thing hashed. |
-| Beacon v1, Cave Run v3, run v11, streamed-world NRSW v11 | yes | Every format that restores a `Simulation` stores the flow block, so a restored session continues with the digests of a never-saved run unless the character was saved mid-push ([4.8](#48-character-coupling)). See `save-format.md`. |
+| Cave Run v3, run v11, streamed-world NRSW v11 | yes | Every format that restores a `Simulation` stores the flow block, so a restored session continues with the digests of a never-saved run unless the character was saved mid-push ([4.8](#48-character-coupling)). See `save-format.md`. |
 
 The flow field is saved because the first completed tick after a restore
 publishes a digest that includes it, and because a restored session must report
@@ -267,12 +267,12 @@ the field's only consumer; no material rule reads it.
   leaves the counted distance alone, unless it carries the character sideways
   over a different floor. Fall damage follows the distance.
 - **Order.** The push runs after walking and step-up and before the vertical move,
-  so one tick can move the character two cells sideways. `CaveRun` and
-  `BeaconRun` advance the character after the material tick and read the tick
-  that just completed. `StreamedRun` advances the character before the world
-  tick and reads the previous completed tick, so its push lags the flow by one
-  tick, as all its character physics do. A movement-blocking status zeroes the
-  input but not the push, as with gravity.
+  so one tick can move the character two cells sideways. `CaveRun` advances the
+  character after the material tick and reads the tick that just completed.
+  `StreamedRun` advances the character before the world tick and reads the
+  previous completed tick, so its push lags the flow by one tick, as all its
+  character physics do. A movement-blocking status zeroes the input but not the
+  push, as with gravity.
 - **Determinism.** The rule reads only the snapshot argument, draws no random
   number and uses integers. The flow is computed after the serial merge, so it
   does not depend on the worker count.

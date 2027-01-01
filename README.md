@@ -79,11 +79,10 @@ bests, or discovered materials. See PLAN.md "Sandbox scenarios".
 
 ### Other core content
 
-`SimulationCore` also contains **Beacon Run**, the earlier fixed-course
-challenge (beacons, gate, heat vent, Silt Pulse, Chime Warden enemy), the
-headless fixture (`HeadlessFixture.make(seed:)`), and a versioned save codec.
-None of these is reachable from the app today; they are covered by tests and,
-for Beacon Run, by the capture tool.
+`SimulationCore` also contains the headless fixture
+(`HeadlessFixture.make(seed:)`), which only tests use, and the versioned save
+codec (`SaveCodec`, see [Save format](docs/interfaces/save-format.md)), which
+writes the app's run saves.
 
 ## Build and test
 

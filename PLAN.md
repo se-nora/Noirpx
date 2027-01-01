@@ -58,10 +58,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 - **Gameplay in the core:** Cave world generation (cavern-first layered
   noise with character clearance, sealed vaults, sand and material pockets, spawn template, descent shaft), `CaveRun` session, a
   fixed-tick character, spells/recipes (ten recipes) with ray-cast
-  resolution, wand controller and mana pool, save codec, and the earlier
-  **Beacon Run** course (markers, gate, heat vent, Silt Pulse, Chime Warden
-  enemy). Beacon Run remains in the core, tests, and the capture tool, but is
-  no longer reachable from the app.
+  resolution, wand controller and mana pool, and save codec.
 - **Streamed world (`StreamedWorld`):** a finite 16,384 × 32,768-cell world
   from a stateless integer generator (eight depth bands, one per cave biome),
   held in memory only inside a bounded window: chunks install under a
@@ -112,7 +109,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 | --- | --- | --- |
 | Living material world | 16 materials, heat, burning, density, reactions between materials, round shadowed chain explosions, flying debris, rigid bodies | Tag-based reactions instead of hardcoded pairs (`material-reaction-graph`), rigid bodies that float and sink in liquids (`rigid-body-buoyancy`) |
 | Spellcraft | Recipes, mana, cooldown, crafting grid, instant ray-cast | Projectiles (`projectile-entities`), wand stats and modifiers (`wand-stats`), terrain-shaping spells (`digging-spells`) |
-| Hostile caves | One scripted Beacon Run enemy | Creature framework and cave enemies (`creatures`), per-biome rosters (`biome-creature-rosters`), gold drops (`gold-pickups`) |
+| Hostile caves | A cave creature catalog with per-biome rosters and gold drops | - |
 | Descent and run structure | One shaft, per-level regeneration, restart/new run; a Cave Run saved in the sanctuary resumes there with its shop as it was; the Streamed Run descends one continuous world with a sanctuary room at each of its seven band boundaries that restores health once, with no shop or perks, and collects gold from gold cells and kills with nowhere to spend it | Levels and biomes (`biome-descent`), eight-biome roster (`biome-roster-expansion`), optional branches and secrets (`cave-side-areas`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (streamed-run save in place: `streamed-world-save-codec`, `streamed-run-save-slots`; autosave is not yet queued) |
 | Survival kit | Move, jump and levitation (held jump, 180 ticks of energy, recharged on the ground); 100 health lost to creature bites, blasts and shots, fire, lava and acid contact, falls over 24 cells and falling ice in the Frozen Vault (level 5), plus burning (fire, lava) and poison (acid) damage over time; a blast stuns; frozen stops movement, casting and flask throws, stunned stops movement; water puts out burning and makes the player wet; the HUD lists the active statuses with the seconds left; a flask that collects and pours liquids. The streamed run has health, levitation, the death screen and the contact, creature and fall damage, but no statuses, falling ice or flask | Statuses driven by damage type (the type is recorded; statuses come from contacts) |
 | Presentation | Flat colors, unclamped camera; in a Cave Run: generated sound effects, music, spatial mix, ambience beds and volume settings. The Streamed Run is silent during play (no sound effects, music or beds) and the sandbox plays music only | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), sound effects in the Streamed Run (`streamed-run-sound-effects`), a decision on Streamed Run music and beds (`streamed-run-music-and-beds`) |
@@ -240,7 +237,7 @@ Decisions for the streamed run in the app:
   show what was there, only that it was seen.
 - **Streamed saves are a separate, bounded format.** `StreamedRunCodec`
   ("NRSW", `docs/interfaces/save-format.md`) has its own magic, version and
-  errors rather than extending the Cave/Beacon codec, so neither format's
+  errors rather than extending the Cave codec, so neither format's
   bytes or errors change with the other; it saves the resident set, changed
   and flagged chunk content, queued commands and brush work, the character
   and its vitals, and the modified chunk store, and drops in-flight entities. Worker count
@@ -307,7 +304,6 @@ bounds; the ranking is the useful part.
 | Tests over 3 s | 12 tests = 493 of 544 test-seconds |
 | `CaveSpawnReplayTests.testLiveReplayAllSeedsAndSizes` | 253 s (lower bound on any parallel run) |
 | `CaveWorldGenTests.testDeterminismMatrix` | 44 s |
-| `BeaconCourseTests.testRepresentativeCoursesAreFinishableWithoutPainting` | 40 s |
 | `CaveWorldGenTests.testSpawnContractMatrix` | 32 s |
 | Other matrices and replays (8 tests) | 10–16 s each |
 | `SimBenchmark` five Release scenes (600 ticks each) | sand_avalanche: P50=26.8µs P95=28.2µs MAX=40.3µs PUBLISH=26.9µs RASTER=17µs; water_oil_pool: P50=9.8µs P95=10.2µs MAX=11.7µs PUBLISH=9.8µs RASTER=7µs; fire_oil_burn: P50=12.2µs P95=12.7µs MAX=15.0µs PUBLISH=12.2µs RASTER=7µs; idle_cave: P50=2.3µs P95=2.7µs MAX=3.1µs PUBLISH=2.3µs RASTER=47µs; cave_run: P50=2.0µs P95=2.7µs MAX=3.0µs PUBLISH=2.1µs RASTER=50µs |
@@ -830,11 +826,7 @@ Slow tier (`NOIRPX_SLOW_TESTS=1 swift test --parallel`):
 | `CaveWorldGenTests.testNoNewExposureMatrix` | 16 s | 64 seeds × 2 sizes |
 | `CaveWorldGenTests.testMatrixActuallyStamps` | 15 s | 64 seeds × 2 sizes |
 | `CaveWorldGenTests.testShaftDescent32At256x128` | 15 s | 64 seeds × 1 size |
-| `BeaconCourseTests.testRepresentativeCoursesAreFinishableWithoutPainting` | 31 s | 64 + 3 special seeds |
-| `BeaconCourseTests.testBoundedGenerationAndVariation` | 0.76 s | 4096 seeds |
-| `BeaconHazardTests.testDamageCadenceAndFailureBeatsGoalAndPulse` | 0.45 s | sequential scenario |
 | `CaveRunTests.testDeterministicReplay` | 9.6 s | 2 seeds × 50 ticks + cross-seed |
-| `ChimeWardenTests.testSpawnBoundsPatrol_*` (16 chunks) | ~0.6 s each | 256 seeds each = 4096 total |
 
 Causes: Debug builds of a per-cell hot loop that dispatches through class
 instances and builds arrays and closures per cell, dictionary-hashed chunks,
@@ -2203,8 +2195,7 @@ it is merged into `main`; delivery moves its file to
   Compatibility: the same seed, commands and region jump on a press up to 4
   ticks before landing (a rules-version bump); saves and replays recorded
   before it are rejected (`SaveError.unsupportedRulesVersion`) and are not
-  replayed bit-identically. `BeaconRun` shares `FixtureCharacter`, so its
-  behavior changes under the same version.
+  replayed bit-identically.
 - **Keyboard and mouse adapter:** AppKit lives inside the `InputAdapters`
   target behind `#if os(macOS)`, not in a separate target: one adapter and one
   small `NSEvent` bridge do not justify manifest and Xcode project edits. The
@@ -2592,7 +2583,7 @@ it is merged into `main`; delivery moves its file to
   never feeds back into material rules (its one consumer is the character's
   liquid current push, see "Character liquid coupling"), so recording it does
   not move `rulesVersion`, but it is hashed (since digest version 21) and saved in
-  Beacon v1, Cave Run v3, run v11 and NRSW v11, so a restored session reports the
+  Cave Run v3, run v11 and NRSW v11, so a restored session reports the
   same field until its first advance and the digests of a resumed run match an
   uninterrupted one unless the character was saved mid-push (see "Character
   liquid coupling"). The
@@ -2769,7 +2760,7 @@ it is merged into `main`; delivery moves its file to
   and a full cap leaves the cells in the grid. The splash triggers live in
   `BodySplash`, a pure function of one character move, and the primitive knows
   nothing of characters, so another source needs only a rectangle, an impulse and
-  a cell limit. Cave Run and streamed runs use it; Beacon Run does not.
+  a cell limit. Cave Run and streamed runs use it.
   Rejected: erase and paint commands (they do not conserve matter and spend the
   148-command budget of the player's spells), applying the throw in the step that
   causes it (a streamed run knows only after its world tick whether the landing

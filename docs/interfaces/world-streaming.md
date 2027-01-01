@@ -310,7 +310,7 @@ commands.
 Writers go through the world and require a resident cell
 (`positionNotResident`): `enqueue` (only for the next tick,
 `commandTickNotNext`), `spawnProjectile` (origin), and the internal
-`excavateSand` and `queueExplosion`. The brush writers
+`queueExplosion`. The brush writers
 ([brush work](core-grid-commands.md#brush-work)) also take only the next tick:
 `enqueuePaintedBlast` needs a resident centre, and `enqueuePaintStroke` throws
 `notStarted` before the first focus and writes only inside `simulatedRegion`,
@@ -969,9 +969,8 @@ the visible-only `scanAndDiscover` scan, a real window and iPhone.
 ## Modified chunks
 
 A chunk is externally written when any writer outside the material pass
-changes it: commands (paint, spells), dig (`excavateSand`), thermal writes,
-explosions, projectile footprints, debris deposits and rigid-body sand
-displacement. The flag is set at the simulation's single dirty-marking point
+changes it: commands (paint, spells), thermal writes, explosions, projectile
+footprints, debris deposits and rigid-body sand displacement. The flag is set at the simulation's single dirty-marking point
 whenever the material pass is not running, so a new writer is covered without
 listing it. Material-pass changes (falling, flowing, reactions) never set it.
 

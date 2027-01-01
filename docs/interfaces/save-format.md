@@ -4,47 +4,58 @@
 
 ### Scope: what a save contains
 
-A v1 save covers exactly the state that determines the next `BeaconRun.advance`
-result. It persists:
+`SaveCodec` reads and writes two formats under the magic "NRSV": the run format
+(version 11), which the app saves, and the legacy Cave Run format (version 3),
+which `Simulation.encodedCaveRun` and `Simulation.loadCaveRun` use in tests. A
+run save covers the state that determines the next `CaveRun.advance` result.
+Both formats persist:
 
 - `Simulation.seed`, `Simulation.tick` (the completed tick), and
   `Simulation.randomState`. The SplitMix64 state is required: without it, the
-  next direction draws diverge even with an identical world.
-- Every allocated chunk: its `ChunkPosition`, all 4,096 `Material` cells, and
-  all 4,096 `ThermalCellState` values (`isBurning`, `burnElapsed`,
-  `fireElapsed`, `temperature`, `latentHeat`, `turnCount`). Allocation is already sparse: a chunk exists only while its
-  occupied-cell count is nonzero, and empty cells always have zero thermal state.
-- Every queued future command (`SimulationCommand`: tick, position, material),
-  including the per-tick enqueue order, because commands for one tick apply in
-  that order and the last write wins.
+  next draws diverge even with an identical world.
+- Every allocated chunk: its `ChunkPosition` and, for each nonempty cell, the
+  `Material` and the `ThermalCellState` (`isBurning`, `burnElapsed`,
+  `fireElapsed`, `steamDragPhase`, `temperature`, `latentHeat`, `turnCount`).
+  Allocation is sparse: a chunk is allocated only while it holds a nonempty cell,
+  and an empty cell has no entry and restores with zero thermal state.
+- Every queued future command (`SimulationCommand`: tick, position, material,
+  spell flag), including the per-tick enqueue order, because commands for one
+  tick apply in that order and the last write wins.
 - The completed tick's liquid flow field (`Simulation.chunkFlows`), because the
   digests of the next completed tick are hashed with it and a restored session
   reports it until then.
-- Character `FixtureCharacter` state: `position`, `grounded`, and the private
+- Character `FixtureCharacter` state: `position`, `grounded`, and
   `verticalVelocity` and `verticalRemainder`, which determine later jumps and
   falls.
-- `BeaconRun` gameplay state: `seed` (equal to the simulation seed), the complete
-  `BeaconCourse` (`gap`, `step`, `sand`, `sandHeight`, `beacons`, `ventX`,
-  `goal`, `patrolX`, `patrolSpawn`), `collected`, `outcome`, `facing`,
-  `pulseCooldown`, `health`, `damageCooldown`, `lastDamageSource`,
-  `ventCooling`, `pulseFlash`, `pulseFlashRemaining`, and the `ChimeWarden`
-  (`position`, `direction`, `phase`, `alive`).
 
-The tick-1 fixture placement commands created by `BeaconRun(seed:)` are part of
-the saved command queue. Load must not call `BeaconRun(seed:)` and replay
-generation; that would duplicate commands and would tie load to generator code.
+The run format also persists:
 
-Not saved, because it is presentation or host policy rather than authoritative
-state:
+- Each nonempty cell's motion, `velocityYQ8` and `travelRemainderQ8`.
+- The character's last landing impact and fall origin.
+- Live debris and the queued material throws.
+- `CaveRun` gameplay state: progression (health, gold, kills, level, biome,
+  outcome, damage causes, excavation counters), perks, flask, wands and their
+  runtime state, world metadata, creatures, player status, pickups, carried wand
+  parts, and the sanctuary, creature-relations and boss encounter state.
+
+Loading does not replay generation: cells, queued commands and gameplay state
+come from the save. `CaveRun.restore` runs the world generator only to check the
+saved world metadata (`SaveError.worldMetadataMismatch`).
+
+Not saved, because it is presentation, host policy or transient session state
+rather than authoritative state:
 
 - Brush selection (`MaterialBrush`), camera and viewport geometry, drawable
   size, resize/orientation state, HUD and diagnostics contents (submitted FPS,
   rendered and allocated chunk counts), help/stats/scroll positions, textures
   and other GPU resources.
-- `GameplayControls` / `GameplayInput` held keys, touch state, buffered jump and
-  pulse presses, accessibility one-shots, window focus, and the scheduler's
+- `GameplayControls` / `GameplayInput` held keys, touch state, buffered jump
+  presses, accessibility one-shots, window focus, and the scheduler's
   accumulator and time baseline. These live in the host and are consumed per
-  tick; `BeaconRun` stores no buffered input.
+  tick.
+- Live rigid bodies, in-flight spell projectiles, the `CraftingSession` and the
+  spell-mix RNG state. They are absent after a load; the saved cells already
+  reflect any terrain they carved.
 - `CaveRun.kickReadyTick`, the tick from which the next `kick(facing:)` is
   accepted: a restored or loaded run starts it at 0 and can kick up to 14 ticks
   earlier than the original ("Kick" in [Cave world and Cave Run](cave-world-and-cave-run.md)).
@@ -61,10 +72,6 @@ state:
 - App version, device, OS, file path, timestamps, and user-facing names. None is
   needed and any of them would make byte equality a poor test oracle.
 
-`pulseFlash` and `pulseFlashRemaining` are stored even though they only affect
-rendering: they are `BeaconRun` state, are cheap, and make a resumed run's visual
-feedback exact. They cannot change material or gameplay results.
-
 A streamed run (`StreamedRun`) has its own format, "NRSW", described in
 [Streamed run (NRSW)](#streamed-run-nrsw) below; neither codec accepts the
 other's bytes.
@@ -73,12 +80,13 @@ other's bytes.
 
 The codec is a stateless value type, `SaveCodec`, in
 `Sources/SimulationCore/Persistence/SaveCodec.swift`, with `SaveError` in
-`Sources/SimulationCore/Persistence/SaveError.swift`. The type imports nothing: no
-Foundation, Metal, SwiftUI, UIKit, AppKit, `Data`, `Date`, or file APIs, and no
-clock reads. It converts between a `BeaconRun` and `[UInt8]`; every byte is
+`Sources/SimulationCore/Persistence/SaveError.swift`. It imports Foundation (used
+to decode UTF-8 strings) and no Metal, SwiftUI, UIKit, AppKit, `Date` or file
+APIs, and it reads no clock. It converts between run state (`CaveRun` and
+`RunSaveState`, or the simulation parts of format 3) and `[UInt8]`; every byte is
 written and read explicitly, without `withUnsafeBytes` or `MemoryLayout`
-assumptions. `SimulationCore` keeps its existing rule of no UI, Metal, audio,
-platform input, or wall-clock dependency.
+assumptions. `SimulationCore` keeps its rule of no UI, Metal, audio, platform
+input, or wall-clock dependency.
 
 Writing the bytes to disk belongs to the host/store layer, the `GamePersistence`
 target with `Sources/GamePersistence/SaveStore.swift` and its `SaveStore` type.
@@ -112,9 +120,8 @@ Adding a raw code to any saved enum other than creature kind, biome hazard kind
 or material requires a `rulesVersion` bump or, for an enum only the canonical run
 format persists (`CaveRun.DamageCause`), a format version bump, so the
 load-failure classification stays valid.
-A slot file of 4 GiB + 24 bytes or more used to trap in
-`load(slot:)` and now returns `.corrupted(.corruptedSave)`; `slotStatuses()`
-lists it as corrupted.
+A slot file of 4 GiB + 24 bytes or more returns `.corrupted(.corruptedSave)`
+from `load(slot:)`, and `slotStatuses()` lists it as corrupted.
 
 A slot holds either run kind in the same `slot_N.nrsv` file: a Cave Run
 (`SaveCodec`, magic "NRSV") or a streamed run (`StreamedRunCodec`, magic
@@ -176,142 +183,198 @@ an empty or occupied slot it returns `false` and touches nothing.
 
 All multi-byte integers are little-endian regardless of host byte order, written
 one byte at a time. Fixed widths: `u8`, `u16`, `u32`, `u64`, and signed `i32`
-two's complement. `Int` never appears in the file; decode range-checks and
-converts. The file is not compressed or encrypted and has no string fields, so
-encoding is a pure function of state.
+two's complement. A string is a u16 byte count followed by that many bytes of
+UTF-8. `Int` never appears in the file; decode range-checks and converts. The
+file is not compressed or encrypted, and encoding is a pure function of state.
 
-Header, 24 bytes:
+Header, 24 bytes, shared by both formats:
 
 | Offset | Size | Field |
 | --- | --- | --- |
 | 0 | 4 | magic, ASCII `NRSV` = `0x4E 0x52 0x53 0x56` |
-| 4 | 2 | format version, `1` |
-| 6 | 2 | flags, defined per format version: format 1 defines none (`0`; nonzero is rejected), run format 11 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list), bit 3 (a creature-relations block follows the pickup and sanctuary blocks), bit 4 (the sanctuary shop was rerolled, one reroll byte ends the sanctuary block), bit 5 (a boss encounter block follows the creature-relations block) and bit 6 (a wand parts block ends the content); bits 1, 2 and 4 are valid only with the bits below them (bit 4 needs bits 0, 1 and 2), bits 3 and 6 with any of them and bit 5 with none of the sanctuary bits, so the accepted values are `0x0000`, `0x0001`, `0x0003`, `0x0007` and `0x0017`, each with or without `0x0008` and `0x0040`, plus `0x0020`, `0x0028`, `0x0060` and `0x0068`, and the encoder writes `0x0000`, `0x0007` or `0x0017`, with or without `0x0008` and `0x0040`, or `0x0020`, `0x0028`, `0x0060` or `0x0068` |
-| 8 | 2 | rules version, `40` |
+| 4 | 2 | format version: `11` run format, `3` legacy Cave Run |
+| 6 | 2 | flags, defined per format version: format 3 defines none (`0`; nonzero is rejected), run format 11 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list), bit 3 (a creature-relations block follows the pickup and sanctuary blocks), bit 4 (the sanctuary shop was rerolled, one reroll byte ends the sanctuary block), bit 5 (a boss encounter block follows the creature-relations block) and bit 6 (a wand parts block ends the content); bits 1, 2 and 4 are valid only with the bits below them (bit 4 needs bits 0, 1 and 2), bits 3 and 6 with any of them and bit 5 with none of the sanctuary bits, so the accepted values are `0x0000`, `0x0001`, `0x0003`, `0x0007` and `0x0017`, each with or without `0x0008` and `0x0040`, plus `0x0020`, `0x0028`, `0x0060` and `0x0068`, and the encoder writes `0x0000`, `0x0007` or `0x0017`, with or without `0x0008` and `0x0040`, or `0x0020`, `0x0028`, `0x0060` or `0x0068` |
+| 8 | 2 | rules version, `40`; format 3 writes `11` and its decoder accepts `11` or `40` |
 | 10 | 2 | digest version, `24` |
 | 12 | 4 | payload byte count u32, excluding the header |
 | 16 | 8 | material digest u64 of the saved world (digest version 24) |
 
-The payload, in this order:
+Both formats start their payload with these parts, in this order:
 
-1. World: `seed` u64, `tick` u64, `randomState` u64, `chunkCount` u32.
-2. Chunks in strictly increasing chunk `y` then `x` order. Each chunk is
-   `x` i32, `y` i32, `cellCount` u32, then `cellCount` entries in strictly
-   increasing row-major local index (`localY * 64 + localX`, local y increasing
-   upward). Each entry is `localIndex` u32, `material` u8,
-   `burning` u8 (0 or 1), `burnElapsed` u16, `fireElapsed` u16,
-   `temperature` u16 and `latentHeat` u16 (two's-complement bit patterns of the
-   signed fields; the pair must be the one the material has at its energy),
-   `turnCount` u8 (below the material's turn limit:
-   3 for `slime`, 8 for `magicLiquid`, 1 for every other material), then the
-   two motion fields. The thermal field order intentionally matches the digest
-   record order. A burning byte, turn count or temperature state out of range is
-   `invalidCellEntry`; the encoder refuses such a state too.
-3. Commands: `commandCount` u32, then entries in nondecreasing `tick` order and,
-   within a tick, enqueue order. Each is `tick` u64, `x` i32, `y` i32,
-   `material` u8.
-4. Liquid flow field: `flowCount` u32, then entries in strictly ascending
-   chunk `y` then `x` order, each chunk `x` i32, chunk `y` i32, `dx` u16 and
-   `dy` u16 (the two's-complement bit patterns of the Q8 components, within
-   ±2,048).
-5. Gameplay, in this fixed order:
-   `runSeed` u64; course `gap.lower`, `gap.upper`, `step.lower`, `step.upper`,
-   `sand.lower`, `sand.upper`, `sandHeight` (i32 each); exactly two beacon
-   positions as `x` i32, `y` i32; `ventX.lower`, `ventX.upper`; `goal.x`,
-   `goal.y`; `patrolX.lower`, `patrolX.upper`; `patrolSpawn.x`,
-   `patrolSpawn.y`; character `x` i32, `y` i32, `grounded` u8 (0/1),
-   `verticalVelocity` i32, `verticalRemainder` i32; warden `x` i32, `y` i32,
-   `direction` i32, `phase` u16, `alive` u8 (0/1); `collected[0]` u8,
-   `collected[1]` u8; `outcome` u8; `facing` i32; `pulseCooldown` u16;
-   `health` u8; `damageCooldown` u16; `lastDamageSource` u8;
-   `ventCooling` u16; `pulseFlashRemaining` u8; `pulseFlashCellCount` u16;
-   then that many flash positions as `x` i32, `y` i32.
+1. World: `seed` u64, `tick` u64, `randomState` u64.
+2. Character: `x` i32, `y` i32, `grounded` u8 (0/1), `verticalVelocity` i32,
+   `verticalRemainder` i32. The run format follows with
+   `lastLandingImpactVelocity` i32, a fall-origin presence flag u8 and
+   `fallStartY` i32.
+3. Chunks: `chunkCount` u32, then the chunks in strictly increasing chunk `y`
+   then `x` order. Each chunk is `x` i32, `y` i32, `cellCount` u32, then
+   `cellCount` entries in strictly increasing row-major local index
+   (`localY * 64 + localX`, local y increasing upward). Each entry is
+   `localIndex` u32, `material` u8, `burning` u8 (0 or 1), `burnElapsed` u16,
+   `fireElapsed` u16, `steamDragPhase` u16, `temperature` u16 and `latentHeat`
+   u16 (two's-complement bit patterns of the signed fields; the pair must be the
+   one the material has at its energy), `turnCount` u8 (below the material's turn
+   limit: 3 for `slime`, 8 for `magicLiquid`, 1 for every other material), then
+   in the run format only the two motion fields. The thermal field order matches
+   the digest record order, which does not include `steamDragPhase`. A burning
+   byte, turn count or temperature state out of range is `invalidCellEntry`; the
+   encoder refuses such a state too.
+4. Commands: `groupCount` u32, then one group per tick in strictly ascending tick
+   order: `tick` u64, `count` u32, then `count` commands in enqueue order, each
+   `x` i32, `y` i32, `material` u8 and a spell-command flag u8 (0/1).
+5. Liquid flow field: the [liquid flow block](#liquid-flow-block).
 
-Enum codes are fixed by this format rather than by Swift case order: outcome
-0 playing, 1 won, 2 fell, 3 exhausted; damage source 0 none, 1 fire, 2 vent,
-3 warden. Material bytes are the existing raw identifiers 0...6; an entry may
-not use 0 because allocated chunks contain only nonempty cells. Commands may
-use 0 to erase.
+Format 3 ends there. The run format goes on with the
+[debris block](#debris-block), the material digest u64, the run-state block, the
+blocks the flags select and the checksum
+([Version 11: canonical run format](#version-11-canonical-run-format)).
 
-Chunks are encoded sparsely because allocation is already sparse and Beacon Run
-allocated chunks are mostly empty; a dense 4,096-cell material array plus a
-dense thermal array would cost 53,248 bytes for a chunk holding one pitch cell.
-Sparse entries cost 23 bytes per nonempty cell and keep the encoder simple. The
-decoder still materializes full 4,096-entry arrays so the restored `Simulation`
-is byte-for-byte equivalent in layout to one built by gameplay.
+Enum codes are fixed by the format rather than by Swift case order: outcome 0
+playing, 1 died; the damage-cause codes are listed with the run format. Material
+bytes are the raw identifiers 0-29; a cell entry may not use 0 because only
+nonempty cells have entries. Commands may use 0 to erase.
 
-The material digest in the header is the existing `SimulationSnapshot.digest`
-(FNV-1a, digest version 24) of the reconstructed world. It intentionally covers
-only the completed world, RNG state and liquid flow field; it does not cover
-queued commands, live debris or the gameplay block. It detects accidental world corruption and mismatched
-version/layout, not tampering with gameplay scalars.
+Chunks are encoded sparsely because allocation is sparse: an entry costs 25 bytes
+per nonempty cell in the run format and 17 in format 3. The decoder materializes
+full 4,096-entry arrays, so the restored `Simulation` has the same layout as one
+built by gameplay.
+
+The material digest in the header is the persisted-state digest,
+`SimulationSnapshot.digest` (FNV-1a, digest version 24) without transient rigid
+bodies. It intentionally covers only the completed world, RNG state and liquid
+flow field; it does not cover queued commands, live debris or gameplay state. It
+detects accidental world corruption and mismatched version or layout, not
+tampering with gameplay values.
 
 ### Validation, limits, and errors
 
-Decode is all-or-nothing: it either returns a fully reconstructed `BeaconRun`
-or throws, and no partially built state escapes. `encode` is also throwing, but
-only the size caps below can fail for state produced by the current API.
+Decode is all-or-nothing: `decodeRun` returns a complete `RunSaveState` or
+throws, `CaveRun.restore` returns a complete `CaveRun` or throws, and
+`Simulation.loadCaveRun` replaces the simulation only after the whole save
+passes; no partially built state escapes. The encoders throw too: for the size
+caps below, for cell, flow or debris state that cannot be saved, and for the
+gameplay state the run format refuses.
 
 Limits are fixed constants on `SaveCodec`:
 
 - `maximumPayloadBytes = 16 * 1024 * 1024` (16 MiB)
 - `maximumChunkCount = 1_024`
 - `maximumCellEntryCount = 1_048_576` (total across chunks)
-- `maximumCommandCount = 65_536`
-- `maximumPulseFlashCellCount = 90` (five lanes times the 18-cell pulse range)
+- `maximumCommandCount = 65_536` (tick groups, and total commands)
+- `maximumCreatureCount = 2048`
+- `maximumWandCount = 8`
+- `maximumSpellSlots = 8`
+- `maximumHazardCount = 256`
 
-These are sized for Beacon Run, whose generated course spans on the order of
-200 by 40 cells, not measured for large worlds. A 1,024-chunk world of fully
-populated chunks would allocate roughly 52 MiB of cell and thermal arrays; the
-entry cap rejects more than 1,048,576 entries before that allocation is
-attempted. The counts exist to bound allocation before it happens, since Swift
-allocation failure is not recoverable. They must be revisited before saving
-larger worlds.
+The counts exist to bound allocation before it happens, since Swift allocation
+failure is not recoverable: decode checks each chunk's declared entry count
+against the running total before it allocates that chunk's arrays, and the chunk
+cap bounds how many arrays there are. The caps are threshold guesses and must be
+revisited before saving larger worlds.
 
-Decode enforces: header magic, exact format/rules/digest versions, only the
-flag bits the format defines, `payloadByteCount == bytes.count - 24`, payload within the byte cap, every read
-inside the payload, canonical chunk order with no duplicate positions, chunk
-coordinates in `-15_625...15_625` on each axis, nonzero `cellCount` not above
-4,096, strictly increasing in-range local indices, nonempty known materials,
-`burning` of 0 or 1, every reconstructed cell inside
-`Simulation.coordinateBounds` (this rejects nonempty padding outside the world),
-nondecreasing command ticks, command ticks greater than the completed tick,
-in-range command positions and known command materials, the course ranges
-ordered low-to-high with positions in bounds, and the gameplay range invariants
-the current code guarantees (all u8 flags 0 or 1; `health` 0...3, `facing` -1 or
-1, `phase` 0...59, warden direction -1 or 1, character vertical velocity
--12...12 and vertical remainder -3...3, `pulseCooldown` 0...18,
-`damageCooldown` 0...30, `ventCooling` 0...120, `pulseFlashRemaining` 0...4,
-`sandHeight` at least 0 and within the coordinate limit, flash cell count within
-the limit, zero flash cells when the remaining count is zero, and
-`runSeed == seed`). Character and warden positions, every flash cell, and every
-course marker and spawn position must lie inside `Simulation.coordinateBounds`.
-`lastDamageSource` must be none whenever `damageCooldown` is zero, matching the
-in-memory invariant that an expired shield clears the recorded source; a
-nonzero source with a zero cooldown is invalid. It recomputes `occupiedCount` per chunk and the
-material digest; the digest must equal the header value. Thermal data is
+Decode enforces: header magic, exact format and digest versions, the rules
+version (format 3 also accepts 11), only the flag bits the format defines,
+`payloadByteCount == bytes.count - 24`, payload within the byte cap, every read
+inside the payload, content that ends exactly where the payload does, canonical
+chunk order with no duplicate positions, chunk coordinates in `-15_625...15_625`
+on each axis, `cellCount` not above 4,096 (a chunk with no entry is accepted),
+strictly increasing in-range local indices, nonempty known materials, `burning`
+of 0 or 1, every reconstructed cell inside `Simulation.coordinateBounds` (this
+rejects nonempty padding outside the world), strictly ascending command group
+ticks greater than the completed tick, in-range command positions, known command
+materials and a spell flag of 0 or 1. It recomputes `occupiedCount` per chunk and
+the material digest; the digest must equal the header value. Thermal data is
 preserved verbatim for any nonempty material, including materials that are not
-currently flammable, because the simulation itself stores it. A saved string
-that is not valid UTF-8 is rejected with `SaveError.invalidGameplayField`
-naming that string's own field.
+currently flammable, because the simulation itself stores it. A saved string that
+is not valid UTF-8 is rejected with `SaveError.invalidGameplayField` naming that
+string's own field.
+
+The character's `grounded` byte must be 0 or 1
+(`.invalidGameplayField(.characterGrounded)`), its position inside
+`Simulation.coordinateBounds` (`.characterPosition`), its vertical velocity in
+-12...12, its vertical remainder in -3...3 and, in the run format, its last
+landing impact in 0...12 (`.characterMotion`). The run format also rejects a
+chunk count above one per 8 remaining bytes
+(`SaveError.excessiveEmptyChunks`) and cell motion out of range.
 
 ```swift
 public enum SaveCountField: Equatable, Sendable {
-    case chunks, cellEntries, commands, pulseFlashCells, pickups
+    case chunks, cellEntries, commands
+    case creatures
+    case wands
+    case hazards
+    case pickups
+    case sanctuaryOffers
+    case sanctuaryPerkOffers
+    case creatureRelations
+    case bossAdds
+    case bossRewards
+    case carriedParts
 }
 
 public enum SaveField: Equatable, Sendable {
-    case runSeed, courseRange, coursePosition, characterPosition, characterMotion
-    case wardenPosition, wardenDirection, wardenPhase, outcome, collected
-    case health, facing, pulseCooldown, damageCooldown, damageSource
-    case ventCooling, pulseFlash, nextPickupId, nextCreatureId
-    case biomeName, biomeHazardKind, wandSlotBlueprintId, wandModifierQueue, creatureKind
-    case creatureStatus, wandPartId, sanctuaryOfferPayload
+    case characterPosition, characterGrounded, characterMotion, outcome, health, damageSource
+    case biomeName
+    case biomeHazardKind
+    case wandCapacity, wandSlotCount, wandCastState
+    case wandSlotBlueprintId
+    case wandModifierQueue
+    case perkType
+    case creatureKind
+    case creatureStatus
+    case creatureBitePause
+    case creatureSegments
+    case creatureVelocity
+    case creatureWand
+    case playerStatus, playerStatusSource
+    case nextPickupId
+    case nextCreatureId
+    case sanctuaryLevel
+    case sanctuaryEnteredAtTick
+    case sanctuaryGenerationSeed
+    case sanctuaryOfferPrice
+    case sanctuaryOfferId
+    case sanctuaryOfferKind
+    case sanctuaryOfferPayload
+    case sanctuaryModifiers
+    case sanctuaryPerkOffer
+    case sanctuaryPerkOfferActive
+    case sanctuaryPerkTaken
+    case sanctuaryRerollIndex
+    case creatureRelationCount
+    case creatureRelationOrder
+    case creatureRelationId
+    case creatureRelationFlag
+    case creatureRelationEmpty
+    case creaturePackId
+    case creatureLockedTargetId
+    case bossSanctuary
+    case bossArena
+    case bossStatus
+    case bossHealth
+    case bossPosition
+    case bossStage
+    case bossStageTicks
+    case bossPatternIndex
+    case bossTarget
+    case bossHitFlash
+    case bossAddIds
+    case bossRewardIds
+    case bossDoor
+    case wandPartType
+    case wandPartTier
+    case wandPartFlags
+    case wandPartId
+    case installedPartSlot
+    case wandPartRecordFlag
+    case wandPartsEmpty
 }
 
 public enum SavePickupField: Equatable, Sendable {
-    case dropKind, goldAmount, flaskMaterial, flaskCells
-    case position, remainingTicks, idOrder, idNotBelowNextPickupId
+    case dropKind, goldAmount, flaskMaterial, flaskCells, position, remainingTicks
+    case partType, partTier, partFlags, partId
+    case idOrder
+    case idNotBelowNextPickupId
 }
 
 public enum SaveError: Error, Equatable, Sendable {
@@ -332,22 +395,47 @@ public enum SaveError: Error, Equatable, Sendable {
     case outOfRangeCell(CellPosition)
     case unknownMaterial(UInt8)
     case invalidCellEntry(chunk: ChunkPosition, localIndex: UInt32)
+    case invalidMotionState(chunk: ChunkPosition, localIndex: UInt32)
     case commandTickNotInFuture(tick: UInt64, completedTick: UInt64)
+    case invalidCommandFlag(UInt8)
     case invalidGameplayField(SaveField)
     case digestMismatch(stored: UInt64, recomputed: UInt64)
     case payloadChecksumMismatch(stored: UInt64, recomputed: UInt64)
+    case invalidChunkFlow(ChunkPosition)
+    case invalidDebris(id: UInt64)
+
+    case unsupportedWandCount(Int)
+    case invalidBlueprintId(String)
+    case worldMetadataMismatch
+    case creatureKindUnknown(String)
+    case biomeHazardKindUnknown(String)
+    case malformedChunk
+
+    case wandCountOutOfRange(count: Int, min: Int, max: Int)
+    case levelOutOfRange(level: Int, min: Int)
+    case worldHeightOutOfRange(height: Int, min: Int, max: Int)
+    case worldWidthOutOfRange(width: Int, min: Int, max: Int)
+    case worldDimensionProductOutOfRange(product: Int, max: Int)
+    case duplicateCreatureIds(ids: [UInt64])
+    case flaskCountOutOfRange(count: Int, min: Int, max: Int)
+    case flaskEntryCountOutOfRange(count: Int, min: Int, max: Int)
+    case flaskTotalCountOutOfRange(total: Int, capacity: Int)
+    case wandNextSlotIndexOutOfRange(index: Int, capacity: Int)
+    case wandActiveSlotIndexOutOfRange(index: Int, capacity: Int)
+    case biomeHazardSizeOutOfRange(size: Int, min: Int, max: Int)
+    case excessiveEmptyChunks(declared: Int, payloadBytes: Int)
+
     case invalidPickup(id: UInt64, field: SavePickupField)
     case duplicatePickupIds(ids: [UInt64])
 }
 ```
 
 `chunkCountMismatch` covers a chunk table that cannot yield exactly the declared
-number of distinct chunks, for example a payload that ends inside the table or
-a declared count inconsistent with the remaining bytes; per-entry damage uses
-the more specific cases. Error payloads are values, not localized strings;
-hosts map them to their own user-facing text. The pickup errors
-(`invalidPickup`, `duplicatePickupIds`) and `payloadChecksumMismatch` (the
-[canonical run format](#version-11-canonical-run-format) only) are damaged content
+number of distinct chunks; per-entry damage uses the more specific cases. Error
+payloads are values, not localized strings; hosts map them to their own
+user-facing text. The pickup errors (`invalidPickup`, `duplicatePickupIds`) and
+`payloadChecksumMismatch` (the
+[run format](#version-11-canonical-run-format) only) are damaged content
 (`RunLoadFailureKind.damagedContent`), and so is `invalidDebris(id:)`
 ([Debris block](#debris-block)).
 
@@ -355,19 +443,21 @@ hosts map them to their own user-facing text. The pickup errors
 
 Three independent numbers appear in the header:
 
-- **Format version** (1): the byte layout above. Any field, order, or encoding
-  change bumps it. A decoder supports exactly one version; unknown versions are
-  rejected. Trailing bytes and unknown flags are rejected rather than skipped,
-  so v1 is deliberately not forward-compatible. Flags are defined per format
-  version; a bit the version does not define is rejected as `unsupportedFlags`.
+- **Format version** (11 for the run format, 3 for legacy Cave Run): the byte
+  layout above. Any field, order, or encoding change bumps it. Each decoder
+  supports exactly one version; unknown versions are rejected. Trailing bytes and
+  unknown flags are rejected rather than skipped, so a format is deliberately not
+  forward-compatible. Flags are defined per format version; a bit the version
+  does not define is rejected as `unsupportedFlags`.
 - **Rules version** (40): the deterministic ruleset. It must be bumped whenever
   the same seed, commands, and active region could produce a different state
   than under the previous rules (movement order, reaction order, thermal
-  constants, RNG, material identifier reuse, character/course/warden behavior).
-  A save resumed under different rules is rejected instead of silently
-  producing a different game.
+  constants, RNG, material identifier reuse, character, world or creature
+  behavior). A run save resumed under different rules is rejected instead of
+  silently producing a different game. Format 3 writes `v3RulesVersion` (11) and
+  accepts 11 or the current version.
 - **Digest version** (24): the FNV-1a layout for `SimulationSnapshot` and the
-  header's `materialDigest`. `SaveCodec.digestVersion` derives from
+  header's material digest. `SaveCodec.digestVersion` derives from
   `SimulationSnapshot.digestVersion`, so the header cannot drift from the hash.
   A change that only adds state to the digest without changing what any rule
   computes (recording the liquid flow field) bumps the digest version and not the rules version, and so
@@ -377,22 +467,20 @@ Three independent numbers appear in the header:
   [snapshots and digest](snapshots-digest.md#cave-run-session-digest-creatures-and-debris)). The exact
   digest-version check rejects every other version's file.
 
-There is no v0 save and no migration: nothing has shipped, and no earlier save
-format exists. For future versions, migration is an explicit, tested transform
-from the old decoded value to the current in-memory value; it is never a silent
-reinterpretation of bytes. Because queued commands and gameplay state are
-outside the digest, byte equality plus digest equality is not a checksum of the
-whole file; it is a test oracle, not an integrity guarantee. The canonical run
-format carries a
-[whole-file checksum](#version-11-canonical-run-format); Beacon Run v1 does not.
+There is no migration. A migration is an explicit, tested transform from the old
+decoded value to the current in-memory value; it is never a silent
+reinterpretation of bytes. Because queued commands and gameplay state are outside
+the digest, byte equality plus digest equality is not a checksum of the whole
+file; it is a test oracle, not an integrity guarantee. The run format carries a
+[whole-file checksum](#version-11-canonical-run-format); format 3 does not.
 
 Same-device, same-build resume is guaranteed: for
-the same save bytes, same per-tick inputs, and same `activeChunks` region, the
-decoded run re-encodes to identical bytes, has an equal snapshot and digest at
-the resume tick, and the decoded simulation matches an unsaved control for every
-following tick. A CaveRun restored from a save matches an unsaved control that
-called `resetCreaturePathing()` at the save tick. Two restores of the same save
-are identical. A run that kept its path state can differ once a creature is
+the same run save bytes, same per-tick inputs, and same `activeChunks` region,
+the decoded run re-encodes to identical bytes, has an equal snapshot and digest
+at the resume tick, and the decoded simulation matches an unsaved control for
+every following tick. A CaveRun restored from a save matches an unsaved control
+that called `resetCreaturePathing()` at the save tick. Two restores of the same
+save are identical. A run that kept its path state can differ once a creature is
 chasing. The simulation uses integer-only arithmetic, but cross-device
 determinism remains unverified in this project and must not be relied on for
 saves, transfer between devices, or networking. A saved session is not a replay
@@ -401,75 +489,72 @@ log; it records no input history.
 ### Public API
 
 ```swift
-/// Stateless value codec for the deterministic Beacon Run save format.
+/// Stateless value codec for the run format and the legacy Cave Run format.
 public struct SaveCodec: Sendable {
     public static let headerByteCount = 24
-    public static let formatVersion: UInt16 = 1
+    public static let v3FormatVersion: UInt16 = 3
+    public static let v4FormatVersion: UInt16 = 4  // no encoder or decoder reads it
+    public static let runFormatVersion: UInt16 = 11
     public static let rulesVersion: UInt16 = 40
+    public static let v3RulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)  // 24
 
     public static let maximumPayloadBytes = 16 * 1024 * 1024
     public static let maximumChunkCount = 1_024
     public static let maximumCellEntryCount = 1_048_576
     public static let maximumCommandCount = 65_536
-    public static let maximumPulseFlashCellCount = 90
+    public static let maximumCreatureCount = 2048
+    public static let maximumWandCount = 8
+    public static let maximumSpellSlots = 8
+    public static let maximumHazardCount = 256
 
     public init()
 
-    /// Encodes the run's authoritative state. Throws `SaveError` only for the
-    /// size limits above.
-    public func encode(_ run: BeaconRun) throws -> [UInt8]
+    /// Run format. The `CaveRun` overload writes zeroed wand runtimes.
+    public func encodeRun(_ run: CaveRun) throws -> [UInt8]
+    public func encodeRun(_ state: RunSaveState) throws -> [UInt8]
+    public func decodeRun(_ bytes: [UInt8]) throws -> RunSaveState
 
-    /// Validates and reconstructs a runnable `BeaconRun`, or throws without
-    /// returning partial state.
-    public func decode(_ bytes: [UInt8]) throws -> BeaconRun
+    /// Legacy Cave Run format: a simulation and character, no gameplay state.
+    public func encodeCaveRun(
+        seed: UInt64, tick: UInt64, randomState: UInt64, digest: UInt64,
+        chunks: [ChunkSnapshot], commands: [SimulationCommand],
+        chunkFlows: [ChunkFlowVelocity], characterPosition: CellPosition,
+        characterGrounded: Bool, characterVerticalVelocity: Int,
+        characterVerticalRemainder: Int
+    ) throws -> [UInt8]
+    public func decodeCaveRun(_ bytes: [UInt8]) throws -> (
+        seed: UInt64, tick: UInt64, randomState: UInt64, storedDigest: UInt64,
+        chunks: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState])],
+        commands: [UInt64: [SimulationCommand]], chunkFlows: [ChunkFlowVelocity],
+        character: (position: CellPosition, grounded: Bool, verticalVelocity: Int, verticalRemainder: Int)
+    )
 }
 ```
 
-Encode is obtained from the live `BeaconRun`; there is no separate public save
-value to keep in sync with gameplay fields. `decode` builds the restored
-`Simulation` first, checks the digest, then constructs the `BeaconRun`. It does
-not call `BeaconRun(seed:)`, `BeaconCourse(seed:)`, `Simulation(seed:)`, or any
-command-enqueueing API other than validated restoration.
+A run is saved through `CaveRun.makeSaveState(wandRuntime:)` and `encodeRun`, and
+resumed through `decodeRun` and `CaveRun.restore(from:schedule:)`.
+`decodeCaveRun` returns the stored digest without checking it;
+`Simulation.loadCaveRun` builds the restored value, checks the digest and only
+then replaces the simulation.
 
 ### Known limits and open questions
 
-- No file I/O, atomic write, backup, recovery, autosave cadence, or user-facing
-  error text exists in this contract; those belong to the future
-  `GamePersistence`/`SaveStore` layer and its host integration.
-- The material digest covers only the completed world and RNG state. Corruption
-  confined to commands or gameplay scalars that still passes range checks is
-  not detected in Beacon Run v1. Adding a whole-file checksum there is a format
-  change, not a v1 patch.
-- The stored course is authoritative and is not regenerated or cross-checked
-  against `BeaconCourse(seed:)`. This keeps load independent of generator code,
-  but a forged or damaged-but-valid course cannot be detected structurally.
-  Whether to add a course checksum is open.
-- Saving a bare `Simulation` (headless fixture) is not in the public v1 API.
-  Tests can use the internal restoration path; a public simulation-only archive
-  is an open question for the host/store iteration.
-- The 16 MiB payload and the chunk/cell/command caps are threshold guesses for
-  the current Beacon Run, not measurements. Larger worlds, or many saved runs,
-  need size and memory measurements first.
+- The codec does no file I/O. Atomic write and failure reporting belong to
+  `SaveStore`, and user-facing error text to the host.
+- The material digest covers only the completed world, RNG state and liquid flow
+  field. In format 3, which has no whole-file checksum, corruption confined to
+  commands or character values that still passes range checks is not detected.
+  Adding a checksum there is a format change.
+- No format saves a `Simulation` without a character (the headless fixture).
+  Whether a simulation-only archive is wanted is open.
+- The 16 MiB payload and the chunk, cell and command caps are threshold guesses,
+  not measurements. Larger worlds, or many saved runs, need size and memory
+  measurements first.
 - Mobile backgrounding, interruption, and low-storage behavior are unverified;
   so are cross-device resume and any future iCloud or transfer feature.
-- `pulseFlash` is stored for visual continuity only. If a future renderer stops
-  using it, dropping it is a format change.
 
 ---
-
-## Version Bumps for Rigid Bodies
-
-**SaveCodec constants updated:**
-- `rulesVersion: 9 → 10` (new rigid body pass changes deterministic rules; command queue schema changed)
-- `digestVersion: 15 → 16` (derives from `SimulationSnapshot.digestVersion`)
-
-**Save payload:** No rigid body state or command queue changes. Rigid bodies are transient session state (like projectiles) and are **not saved**. The command queue shape changed (new `CommandKind` variants), which bumps `rulesVersion`.
-
-**Compatibility:**
-- Old saves (rulesVersion 9, digestVersion 15) are rejected with `SaveError.unsupportedRulesVersion(9)`
-- No migration provided; rigid bodies are not persisted
-- On load, in-flight rigid bodies vanish; world geometry already reflects any carved terrain
 
 ## Version 11: canonical run format
 
@@ -555,26 +640,22 @@ The character block ends with the fall origin: a u8 presence flag and an i32
 cell Y (`fallStartY`; 0 when absent). It is present only while airborne, so a
 run restored mid-fall charges the whole fall; anything else is rejected with
 `SaveError.invalidGameplayField(.characterPosition)`. Each occupied-cell entry
-holds its material and thermal fields (the Beacon v1 fields with
-`steamDragPhase` u16 between `fireElapsed` and `temperature`), then signed
-Int32 `velocityYQ8` and `travelRemainderQ8`, each little-endian. Empty cells are
-omitted and therefore have zero motion on restore. The arrays are part of the
-chunk snapshot and the saved-world digest.
-
-The Beacon Run v1 layout appends the same two motion fields after `turnCount`
-(23 bytes per nonempty cell) and shares `rulesVersion = 40` with the canonical
-run format. The legacy Cave Run v3 encoder does not carry motion.
+holds its material and thermal fields, then signed Int32 `velocityYQ8` and
+`travelRemainderQ8` (the entry layout is in [Wire format](#wire-format)). Empty
+cells are omitted and therefore have zero motion on restore. The arrays are part
+of the chunk snapshot and the saved-world digest. The legacy Cave Run v3 encoder
+does not carry motion.
 
 ### Liquid flow block
 
-Beacon Run v1, Cave Run v3 and run v11 each store the completed tick's liquid
+Cave Run v3 and run v11 each store the completed tick's liquid
 flow field (`SimulationSnapshot.chunkFlows`, see
 [liquid flow velocity](liquid-flow-velocity.md)) as a block placed after the
 command queue: u32 count, then per entry in strictly ascending (chunk y, chunk
 x) order x i32, y i32, dx u16 and dy u16 (the `FlowVelocity` components'
-two's-complement bit patterns, 12 bytes). In Beacon v1 the gameplay block
-follows it; in Cave Run v3 it ends the payload; in run v11 the
-[debris block](#debris-block) and then the digest and run state block follow it.
+two's-complement bit patterns, 12 bytes). In Cave Run v3 it ends the payload;
+in run v11 the [debris block](#debris-block) and then the digest and run state
+block follow it.
 
 The digest in the header ends with the same flow block bytes the snapshot
 digest ends with (`SimulationSnapshot.appendChunkFlows`), so a flow-only
@@ -648,7 +729,7 @@ restored run starts with an empty palette.
 
 Decode rejects other canonical run formats and rules rather than migrating
 them: a format 10 save fails with `SaveError.unknownFormatVersion(10)`, and a save
-at `rulesVersion` 39 or earlier (Beacon Run v1 included) fails with
+at `rulesVersion` 39 or earlier fails with
 `SaveError.unsupportedRulesVersion`. Version 30 is the creature relations:
 creature factions, packs, provocation and target locks decide whom a creature
 attacks, so the same seed, commands and region no longer reproduce a run
@@ -691,8 +772,7 @@ every live [debris particle](debris-particles.md), flying, waiting and held, the
 next debris id and the [material throws](debris-particles.md#material-throws)
 queued for the next tick. The block is always present, also with no particle and
 no throw. In run v11 it follows the liquid flow block; in NRSW it follows the flows section and
-precedes the gold section. Beacon Run
-v1 and Cave Run v3 do not carry it.
+precedes the gold section. Cave Run v3 does not carry it.
 
 | Field | Type |
 | --- | --- |
@@ -1051,7 +1131,7 @@ refuses a wand holding a record (`invalidWand(.installedParts)`).
 
 `StreamedRunCodec` encodes a `StreamedRun` to bytes in memory and decodes it
 back. It is a separate format with its own magic ("NRSW") and version, so the
-Cave and Beacon codecs ("NRSV") and it reject each other's bytes by magic, and
+Cave codec ("NRSV") and it reject each other's bytes by magic, and
 its errors are a separate type (`StreamedRunSaveError`, sections
 `StreamedRunSaveSection`) so `SaveError` and its consumers stay as they are.
 The app saves a streamed run to the same three slots as a Cave Run (see the

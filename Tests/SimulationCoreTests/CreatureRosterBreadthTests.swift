@@ -96,8 +96,12 @@ final class CreatureRosterBreadthTests: XCTestCase {
         }
     }
 
+    /// Every run places only its level's rostered species, a broad mix of them
+    /// over the daily worlds, and on level 1 no more attackers than the counts
+    /// the roster gives them.
     func testCaveRunsPlaceABroadRosterAtEveryLevel() throws {
         try skipUnlessSlowTier()
+        let attackerBudget = roster(level: 1).filter { canDamagePlayer($0.kind) }.reduce(0) { $0 + $1.countBudget }
         var placedByLevel: [Int: [Creature.Kind: Int]] = [:]
         for level in levels {
             var fewestSpecies = Int.max
@@ -107,6 +111,9 @@ final class CreatureRosterBreadthTests: XCTestCase {
                 let kinds = run.creatures.map(\.kind)
                 XCTAssertTrue(Set(kinds).isSubset(of: roster(level: level).map(\.kind)),
                               "seed \(seed) level \(level) places an unrostered species: \(Set(kinds))")
+                if level == 1 {
+                    XCTAssertLessThanOrEqual(kinds.filter(canDamagePlayer).count, attackerBudget, "seed \(seed)")
+                }
                 for kind in kinds {
                     placedByLevel[level, default: [:]][kind, default: 0] += 1
                 }
@@ -136,21 +143,16 @@ final class CreatureRosterBreadthTests: XCTestCase {
         print("zero rows: \(measured)")
     }
 
-    /// Level 1 holds its four original species and two that cannot hurt the
-    /// player, and its attackers stay within the counts the roster gives them.
-    func testLevelOneAddsOnlyHarmlessCreaturesToMain() throws {
-        let attackerBudget = roster(level: 1).filter { canDamagePlayer($0.kind) }.reduce(0) { $0 + $1.countBudget }
+    /// Level 1's roster holds its four original species and two that cannot hurt
+    /// the player.
+    func testLevelOneAddsOnlyHarmlessCreaturesToMain() {
         let originalSpecies: Set<Creature.Kind> = [.crawler, .scuttler, .bounder, .slimeskimmer]
         let harmlessAdditions: Set<Creature.Kind> = [.cowardmite, .healmender]
         for kind in harmlessAdditions {
             XCTAssertFalse(canDamagePlayer(kind), "\(kind)")
         }
-        for seed in DailyWorld.seeds {
-            let kinds = try CaveRun(seed: seed, width: width, height: height, level: 1).creatures.map(\.kind)
-            XCTAssertLessThanOrEqual(kinds.filter(canDamagePlayer).count, attackerBudget, "seed \(seed)")
-            let added = Set(kinds).subtracting(originalSpecies)
-            XCTAssertTrue(added.isSubset(of: harmlessAdditions), "seed \(seed) added: \(added)")
-        }
+        let added = Set(roster(level: 1).map(\.kind)).subtracting(originalSpecies)
+        XCTAssertTrue(added.isSubset(of: harmlessAdditions), "added: \(added)")
     }
 
     func testSameSeedRunsMatchAtEveryLevel() throws {

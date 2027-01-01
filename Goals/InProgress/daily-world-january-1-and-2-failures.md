@@ -51,3 +51,47 @@ The first four look like tests that take something about the world for granted. 
 - Each changed test still fails when the behaviour it covers is broken; `## Result` says how that was checked.
 
 ## Result
+
+Short chain: complexity 4, no hard area. Only test files changed. All failures came from what the tests assumed about
+the day's world; the game did what it should in each.
+
+| Test | Fails on | Cause (test) | Now |
+|---|---|---|---|
+| `ParityTest/testRasterizeParitySingleTick` | 01-01 | expected a creature near the spawn | adds a crawler in view |
+| `PlayerStatusSaveTests/testDecodeRejectsTamperedStatusBlock` | 01-01 | the world spawned a pack, so the save holds a creature relations block | clears the relations first |
+| `SaveChecksumTests/testChangingFlagsToAnotherAcceptedValueFailsTheChecksum` | 01-01 | the same block | the same |
+| `WandPartSaveTests/testBlockBytesArePinned` | 01-01 | the same block (flags 72, not 64) | the same |
+| `CreatureFactionCombatTests/testStreamedTerritoryMemberEngagesOnlyWithinDetectionAndKeepsItsLock` | 01-02 | picked a member at the edge of the simulated region, so the enemy beside it was evicted | picks a simulated, hostile member with no other enemy near |
+| `StreamedTerritoryAssignmentTests/testWanderedMemberKeepsMembershipAcrossRepopulation` | 01-09 | looked for a member at two places; about one place in three has none | looks at up to 24 places in the same world |
+
+The sixth was not in the goal; the run over ten days found it. The same assumptions are also gone from
+`StreamedCreaturesTests`, `CreatureExplosionEventsTests` and the other tests in `StreamedTerritoryAssignmentTests` and
+`CreatureFactionCombatTests`.
+
+Each changed test was run against a deliberately broken game and failed: creatures not drawn, the status check
+removed, the checksum range shortened, two saved fields swapped, membership dropped or kept too long, killed creatures
+respawning, the list of blasts not cleared, and creatures engaging beyond their detection range.
+
+Results with the seeds of 2027-01-01 to 2027-01-10:
+
+- World-generating package classes (180), slow tests on, final code: all ten pass, 2647 tests and 58 Swift Testing
+  tests each, 4 skipped.
+- Full slow package suite: 01-01 and 01-02 pass, 5660 tests each, 19 skipped. This ran before the last commit, which
+  changes three test files. The other eight days ran only the 180 classes, because the rest does not use the day's world.
+- Hosted suite, before the last commit, which changes no hosted test: all ten pass, 1173 tests each, 1 skipped.
+
+Nothing of these ten days is left over. `PickupSaveTests` fails on 01-08 only together with the larger witch and is
+fixed in `larger-witch-body`.
+
+Three tests pass on all ten days but still need the day's world to have a creature near a fixed path:
+`testWanderedCreatureKeepsIdentityAndIsNotRespawned`, `testRunPopulationAssignsCreaturesToTheirSpawnTerritory` and
+`testCreaturesStayInSimulatedChunksWhileStreaming`. `ParityTest`'s multi-tick and light map tests do not check that a
+creature is in view.
+
+Seen on 01-07 and left alone: a splitwing and a skitter stood side by side without biting until the skitter hopped
+away. The splitwing walks instead of flying and cannot step off a ledge one cell high; `creature-flight` covers that.
+The skitter later died with its 2 hit points intact and no damage recorded. The cause was not investigated;
+losing its floor or a blocking cell in its body would look like this (`HopperStepper.deathRule`), which
+`creatures-fall-instead-of-dying` is to change.
+
+`NOIRPX_WARNING_GATE=1 scripts/checks.sh <worktree> --quick` passes on the final code.

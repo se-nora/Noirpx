@@ -1,7 +1,7 @@
 ---
 id: ios-build-in-main-check
 title: Build the iOS app in the full check of main, not in every merge
-status: todo
+status: inprogress
 priority: 5
 epic: tooling
 depends: [merge-gate-without-tsan-replay]

@@ -1,7 +1,7 @@
 ---
 id: cave-water-pools
 title: Make water pools appear in the caves
-status: inprogress
+status: todo
 priority: 1
 complexity: 6
 epic: world

@@ -45,10 +45,9 @@ The cast:
 
 The wall:
 
-- Sizes derive from the witch's box, never from literals, because the box is
-  growing from 5 x 9 to 7 x 16 (`larger-witch-body`, not a dependency): range
+- Sizes derive from the witch's box (7 x 16 cells), never from literals: range
   `height / 2 + 3`, length `height + 2`, 2 cells thick. This fits the 37-cell
-  footprint cap at both sizes.
+  footprint cap.
 - It lies across the aim, chosen by the shot's dominant velocity axis (an exact
   diagonal is upright): upright for a sideways cast, flat for a vertical one.
   Its far face is the last open cell and the thickness grows back toward her.

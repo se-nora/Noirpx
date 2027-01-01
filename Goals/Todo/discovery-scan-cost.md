@@ -23,8 +23,8 @@ snapshot cells on the main thread in every drawn frame:
 
 - A cave run (`residentChunks == nil`, Sanctuary too) covers every live chunk
   in the world, not only the visible ones: up to 16x8 chunks, 524,288 cells.
-- A streamed run covers the chunks of the view around the camera focus: 81
-  chunks at the 509-cell view.
+- A streamed run covers the chunks of the view around the camera focus: up to 64
+  chunks at the 427-cell view.
 - It does not ask whether this snapshot tick was already scanned. Frames can
   outnumber publishes (fps setting up to 240).
 - It builds sets and arrays on every scan, and `fullChunks` sorts all chunk

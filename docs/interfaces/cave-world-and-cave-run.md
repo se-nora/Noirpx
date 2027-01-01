@@ -509,7 +509,7 @@ the noise-corridor, rectangular-chamber, walled-shaft, and side-branch passes.
 - **Supports**: sand, ice, slime, gold, lava, and pockets sit on rock below them (`gy - 1`;
   rows ascend). A later pass removes loose material left over open space and terrain
   tiers cut off from all rock (see [Terrain tiers](materials-reactions.md#terrain-tiers-identifiers-21-29)).
-- **Material passes** may narrow local clearance. `repairConnectivity` carves 7×11.
+- **Material passes** may narrow local clearance. `repairConnectivity` carves 9×18.
 
 ### Sealed vaults
 

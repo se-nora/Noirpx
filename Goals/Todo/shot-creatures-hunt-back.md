@@ -18,7 +18,7 @@ refinement-costs-po: 0.48
 
 A creature notices her only within its `detectionRadius` or its territory
 (`Creature.swift`, `noticesPlayer`), and being hit changes neither. Most radii
-are 15 to 50 cells, the view's long edge is 509 cells and shots have no range
+are 15 to 50 cells, the view's long edge is 427 cells and shots have no range
 limit unless a blueprint sets one. A hit makes a neutral creature `provoked`
 and alerts pack mates, but the creature that was hit is left as it was
 (`alertPackMates` skips the victim). She can stand off and kill it while it

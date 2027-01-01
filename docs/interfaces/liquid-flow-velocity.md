@@ -83,7 +83,7 @@ All designs assume the query is **read-only** and **deterministic**. Consumers: 
 | **Snapshot/save/digest** | ⚠️ New field in `SimulationSnapshot` (not `ChunkSnapshot`). The digest includes the chunk flows (since digest version 21) and every save format that restores a `Simulation` stores them, so a restored session reports the flows it was saved with. Older files are rejected by the exact digest-version check; `rulesVersion` is unchanged. |
 | **Chunk dirty tracking** | No per-cell writes → no extra dirty marks. Only the map update (serial). |
 | **Parallel chunk stepping** | ✅ Trivial — single-threaded after merge. |
-| **Resolution** | ⚠️ 64×64 cells share one vector. Character (≈10 cells wide) sees same push across body. Acceptable for "current pushes you" feel? Noita uses per-cell but coarse is defensible. |
+| **Resolution** | ⚠️ 64×64 cells share one vector. Character (7 cells wide) sees same push across body. Acceptable for "current pushes you" feel? Noita uses per-cell but coarse is defensible. |
 | **Staleness risk** | Snapshot published *after* tick. Consumers querying mid-tick (if any) see previous tick's flow. Current architecture: `CaveRun.advance` → snapshot → host reads snapshot → character advance. So query is always on completed tick's snapshot. Safe. |
 
 ---

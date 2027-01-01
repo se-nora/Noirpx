@@ -125,9 +125,9 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
   too: `GameModel.digToExit()` (macOS) is its one sender, and it returns false
   unless a Cave Run is being played above the exit band. The worker drops the
   command when its generation is not the current run's; otherwise it clears a
-  4-row by 7-column window under the character on every tick until the run
-  latches the exit band, dies, or is replaced, so the character falls through
-  the band whatever the tick it was sent on.
+  4-row by 9-column window under the character (her columns and one each side)
+  on every tick until the run latches the exit band, dies, or is replaced, so
+  the character falls through the band whatever the tick it was sent on.
 - **Sanctuary panel keys (macOS):** after its other keys, the view's key monitor
   offers a key to `onPanelKey` as a `SanctuaryPanelKey` (Return, E, P, one
   letter per shop row and Y, I, O for the three perk rows). Movement keys and Command, Control or Option chords are

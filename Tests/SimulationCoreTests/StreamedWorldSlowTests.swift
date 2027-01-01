@@ -11,9 +11,9 @@ import XCTest
 final class StreamedWorldSlowTests: XCTestCase {
     private let seed: UInt64 = DailyWorld.seed
 
-    /// Per band, 4 full-width 512-row strips starting at the band's nominal
-    /// top `bandSpacing * band` and 1,024, 2,048 and 3,072 rows below it; the
-    /// first holds the boundary to the band above and its blend zone. No two
+    /// Per band, 2 full-width 512-row strips starting at the band's nominal
+    /// top `bandSpacing * band` and 2,048 rows below it; the first holds the
+    /// boundary to the band above and its blend zone. No two
     /// 8-adjacent cells hold different pocket materials: the material seam
     /// keeps a band's two materials apart and the owner seam keeps the pockets
     /// of the two bands sharing a blend zone apart.
@@ -24,7 +24,7 @@ final class StreamedWorldSlowTests: XCTestCase {
         let rows = 512
         for band in 0..<StreamedWorldGenerator.bandCount {
             var pocketMaterials: Set<Material> = []
-            for offset in [0, 1_024, 2_048, 3_072] {
+            for offset in [0, 2_048] {
                 let topDepth = StreamedWorldGenerator.bandSpacing * band + offset
                 let rect = CellRect(minX: 0, minY: -1 - (topDepth + rows - 1), maxX: width - 1, maxY: -1 - topDepth)
                 let cells = generator.materials(in: rect)

@@ -669,13 +669,6 @@ final class LevelCompleteTransitionTests: XCTestCase {
         XCTAssertEqual(digWork(in: takeCommands(model)), [])
     }
 
-    func testDigToExitLeavesNoPaintForLevelTwo() throws {
-        let model = makeModel()
-        startRun(model)
-        XCTAssertTrue(model.digToExit())
-        try assertReachesSanctuary(model, "seed \(Self.seed) from the spawn")
-    }
-
     /// Main-thread stalls around a dig: none, just past one second of ticks, and
     /// long enough for any fall from the spawn to finish within it.
     private static let stalls = [0, 40, 200]

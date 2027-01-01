@@ -1050,12 +1050,6 @@ public struct Simulation {
                                           cellLimit: materialThrow.cellLimit, matter: materialThrow.matter))
     }
 
-    /// Game rules may remove sand after physics, before publishing the completed game tick.
-    mutating func excavateSand(at position: CellPosition) {
-        guard isInBounds(position), material(at: position) == .sand else { return }
-        set(.empty, at: position)
-    }
-
     /// Writes `material` into `cells` at once, between ticks: no command budget
     /// can drop the write. Indestructible cells keep their material.
     mutating func sealCells(_ cells: [CellPosition], with material: Material) {
@@ -1267,7 +1261,7 @@ public struct Simulation {
         }
         // else: keep previous lastBlastFlash and its original tick
 
-        // Disable stamping; from here on, set() writes (e.g., excavateSand) must NOT stamp.
+        // Disable stamping; from here on, set() writes must NOT stamp.
         isAdvancing = false
         tickPassHook?(.flashRetention)
 

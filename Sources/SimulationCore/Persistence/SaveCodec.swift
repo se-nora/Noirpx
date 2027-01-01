@@ -93,7 +93,6 @@ public struct SaveCodec: Sendable {
     /// Writes the thermal fields of one cell entry; refuses a state that
     /// `readThermalState` would reject.
     private static func writeThermalState(_ state: ThermalCellState, of material: Material,
-                                          includesSteamDragPhase: Bool = true,
                                           chunk: ChunkPosition, localIndex: UInt32,
                                           to encoder: Encoder) throws {
         guard isValidThermalState(state, of: material) else {
@@ -102,15 +101,14 @@ public struct SaveCodec: Sendable {
         encoder.writeU8(state.isBurning ? 1 : 0)
         encoder.writeU16(state.burnElapsed)
         encoder.writeU16(state.fireElapsed)
-        if includesSteamDragPhase { encoder.writeU16(state.steamDragPhase) }
+        encoder.writeU16(state.steamDragPhase)
         encoder.writeU16(UInt16(bitPattern: state.temperature))
         encoder.writeU16(UInt16(bitPattern: state.latentHeat))
         encoder.writeU8(state.turnCount)
     }
 
     /// Reads and checks the thermal fields that `writeThermalState` writes.
-    private static func readThermalState(of material: Material, includesSteamDragPhase: Bool = true,
-                                         chunk: ChunkPosition, localIndex: UInt32,
+    private static func readThermalState(of material: Material, chunk: ChunkPosition, localIndex: UInt32,
                                          u8: () throws -> UInt8, u16: () throws -> UInt16) throws -> ThermalCellState {
         var state = ThermalCellState()
         let burningRaw = try u8()
@@ -120,7 +118,7 @@ public struct SaveCodec: Sendable {
         state.isBurning = burningRaw == 1
         state.burnElapsed = try u16()
         state.fireElapsed = try u16()
-        if includesSteamDragPhase { state.steamDragPhase = try u16() }
+        state.steamDragPhase = try u16()
         state.temperature = Int16(bitPattern: try u16())
         state.latentHeat = Int16(bitPattern: try u16())
         state.turnCount = try u8()

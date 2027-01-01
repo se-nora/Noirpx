@@ -32,7 +32,7 @@ public enum SaveField: Equatable, Sendable {
     /// A saved biome hazard's kind is not valid UTF-8.
     case biomeHazardKind
     // Wand loadout validation fields (added for save-decode-hardening)
-    case wandCapacity, wandActiveSlotIndex, wandSlotCount, wandCastState, wandNextSlotIndex
+    case wandCapacity, wandSlotCount, wandCastState
     /// A wand slot's saved blueprint id is not valid UTF-8.
     case wandSlotBlueprintId
     /// A saved entry of a wand's modifier queue is not valid UTF-8.
@@ -44,7 +44,6 @@ public enum SaveField: Equatable, Sendable {
     case creatureKind
     /// The saved creature state is unknown or not valid UTF-8.
     case creatureStatus
-    case creatureStatusSource
     case creatureBitePause
     /// A worm without a segment, with more than its species has or with one
     /// outside the coordinate range, or a segmented body on any other creature.

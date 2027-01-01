@@ -154,7 +154,9 @@ the body (Cave Run counts only lava, acid and fire cells inside the body).
   `testBurningRunsOutAfterLeavingTheFire`, `testLavaPocketDamagesEveryTickThenStopsAfterRemoval`. Quenching:
   `testOilWaterCreatesSteamAndExtinguishesOil`, `testWaterExtinguishesBurningOilAndKeepsItsBurnElapsed`,
   `testQuenchAndSaturation`, `testHeatingCreatesSteamAndExtinguishesPitch`,
-  `testColdPitchCreatesSteamAndExtinguishesOnWaterContact`.
+  `testColdPitchCreatesSteamAndExtinguishesOnWaterContact`. Queued fire quenched or erased before sampling has no
+  single test: `testQueuedCommandsApplyWithLastWriteWinsAfterDecode` and
+  `testContactIsSampledAfterTheMoveInAFrozenRegion` cover the two halves, not the combination on player health.
 - `PitchTests.testPulseStillTreatsPitchAsBlocking` and the Beacon tables in `SaveRulesVersionGuardTests`: rules removed.
 - `SaveCodecTests` version 1 round trips: tick zero is `testResumeMatchesWithAndWithoutActiveChunks`,
   `testIndexAfterLoadRunSaveState`, `testEncodingIsDeterministicAndReencodeIsIdentity` and

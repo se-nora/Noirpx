@@ -412,8 +412,10 @@ final class BossArenaGenerationTests: XCTestCase {
 
     func testTooSmallWorldHasNoArena() {
         for (width, height) in [(1023, 512), (1024, 511), (256, 128)] {
-            let flagged = Self.generator(base: 42, level: 8, width: width, height: height, includesBossArena: true)
-            let plain = Self.generator(base: 42, level: 8, width: width, height: height, includesBossArena: false)
+            let flagged = Self.generator(base: DailyWorld.seed, level: 8, width: width, height: height,
+                                         includesBossArena: true)
+            let plain = Self.generator(base: DailyWorld.seed, level: 8, width: width, height: height,
+                                       includesBossArena: false)
             let world = flagged.generate()
             XCTAssertNil(world.arena, "\(width)x\(height)")
             XCTAssertTrue(world == plain.generate(), "\(width)x\(height) changed without an arena")

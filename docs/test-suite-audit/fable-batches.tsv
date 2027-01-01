@@ -1,5 +1,5 @@
 batch	tests	classes	free_classes	held_classes	status
-worldgen-1	35	BossArenaGenerationTests,CreatureRosterBreadthTests,NestPlacementTests	-	BossArenaGenerationTests,CreatureRosterBreadthTests,NestPlacementTests	judged (trial); every class held, every change deferred
+worldgen-1	35	BossArenaGenerationTests,CreatureRosterBreadthTests,NestPlacementTests	-	BossArenaGenerationTests,CreatureRosterBreadthTests,NestPlacementTests	judged twice; changes carried out except testBossArenaKeepsShaftExitOpen (test-suite-apply-judged-batches)
 worldgen-2	48	CaveWorldGenTests	-	CaveWorldGenTests	not judged: held
 worldgen-3	30	CaveWorldGenTests,GeneratedRangedCreatureTests,CaveStructureTemplateTests	-	CaveWorldGenTests,GeneratedRangedCreatureTests,CaveStructureTemplateTests	not judged: held
 worldgen-4	20	CreatureSpawnTests	CreatureSpawnTests	-	not judged: not reached before the cut

@@ -195,13 +195,7 @@ final class PhasedScheduleBoundaryTests: XCTestCase {
         for _ in 0..<saveTick {
             try simulation.advance(activeChunks: Self.materialRegion)
         }
-        let run = BeaconRun(seed: seed, course: BeaconCourse(seed: seed), simulation: simulation,
-                            character: FixtureCharacter(), collected: [false, false], outcome: .playing,
-                            facing: 1, pulseCooldown: 0, pulseFlash: [], pulseFlashRemaining: 0,
-                            health: 3, damageCooldown: 0, lastDamageSource: nil, ventCooling: 0,
-                            warden: ChimeWarden(position: CellPosition(x: 0, y: -1)))
-        let codec = SaveCodec()
-        var restored = try codec.decode(try codec.encode(run)).simulation
+        var restored = try reloadedThroughRunSave(simulation, carriedBy: CaveRun(seed: seed, width: 128, height: 64))
         XCTAssertEqual(restored.snapshot.digest, simulation.snapshot.digest, "after restore")
         for tick in saveTick + 1...endTick {
             try simulation.advance(activeChunks: Self.materialRegion)

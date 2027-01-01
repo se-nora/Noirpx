@@ -279,12 +279,13 @@ final class StreamedWorldErrorTests: XCTestCase {
             _ = try $0.spawnProjectile(blueprint: RecipeRegistry.blueprintById["firebolt"]!, origin: far,
                                        target: self.focus)
         }
-        assertWorldThrows(.positionNotResident(far), &world) { try $0.excavateSand(at: far) }
         assertWorldThrows(.positionNotResident(far), &world) {
             try $0.queueExplosion(ExplosionInput(center: far, radius: 4, power: 100))
         }
         let outside = CellPosition(x: -5, y: 5)
-        assertWorldThrows(.positionNotResident(outside), &world) { try $0.excavateSand(at: outside) }
+        assertWorldThrows(.positionNotResident(outside), &world) {
+            try $0.queueExplosion(ExplosionInput(center: outside, radius: 4, power: 100))
+        }
     }
 
     func testFocusOutsideWorldThrows() throws {

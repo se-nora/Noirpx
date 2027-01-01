@@ -104,16 +104,18 @@ final class MaterialVelocityMotionTests: XCTestCase {
     }
 
     func testReactionOnDisplacedWaterNeverYieldsUnsavableMotion() throws {
-        var run = try BeaconRun(seed: DailyWorld.seed)
+        let carrier = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
+        var simulation = Simulation(seed: DailyWorld.seed)
+        for x in -64..<64 { simulation.set(.solid, at: .init(x: x, y: -1)) }
         for x in 0...8 {
-            try run.paint(.water, at: .init(x: x, y: 30))
-            try run.paint(.lava, at: .init(x: x, y: 31))
-            try run.paint(.sand, at: .init(x: x, y: 32))
+            for (y, material) in [(30, Material.water), (31, .lava), (32, .sand)] {
+                try simulation.enqueue(SimulationCommand(tick: 1, position: .init(x: x, y: y), material: material))
+            }
         }
-        for _ in 0..<60 {
-            try run.advance(horizontal: 0, jump: false)
-            let decoded = try SaveCodec().decode(SaveCodec().encode(run))
-            XCTAssertEqual(decoded.simulation.snapshot.digest, run.simulation.snapshot.digest)
+        for tick in 1...60 {
+            try simulation.advance()
+            let restored = try reloadedThroughRunSave(simulation, carriedBy: carrier)
+            XCTAssertEqual(restored.snapshot.digest, simulation.snapshot.digest, "tick \(tick)")
         }
     }
 

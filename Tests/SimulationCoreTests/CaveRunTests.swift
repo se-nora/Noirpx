@@ -1,6 +1,6 @@
 /// Tests for CaveRun core session.
 /// Covers idle stability, live replay, determinism, mutations, paint rules,
-/// and that existing BeaconRun/character tests still pass.
+/// the host contract and health.
 import InputAdapters
 @testable import SimulationCore
 import WorldTestSupport
@@ -594,9 +594,11 @@ final class CaveRunTests: XCTestCase {
         let bodyPos = CellPosition(x: charPos.x + FixtureCharacter.width / 2, y: charPos.y + FixtureCharacter.height / 2)
         let tickBefore = run.simulation.snapshot.tick
         let digestBefore = run.simulation.snapshot.digest
+        let commandsBefore = run.simulation.pendingCommands
         try run.paint(.solid, at: bodyPos)
         // Should not throw, just silently rejected
         XCTAssertEqual(run.outcome, .playing)
+        XCTAssertEqual(run.simulation.pendingCommands, commandsBefore, "Paint in body should queue nothing")
         XCTAssertEqual(run.simulation.snapshot.tick, tickBefore, "Tick should not advance after paint rejected in body")
         XCTAssertEqual(run.simulation.snapshot.digest, digestBefore, "Digest should not change after paint rejected in body")
     }

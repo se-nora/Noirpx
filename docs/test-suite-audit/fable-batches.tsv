@@ -1,14 +1,14 @@
 batch	tests	classes	free_classes	held_classes	status
-worldgen-1	35	BossArenaGenerationTests,CreatureRosterBreadthTests,NestPlacementTests	-	BossArenaGenerationTests,CreatureRosterBreadthTests,NestPlacementTests	judged (trial); every class held, every change deferred
-worldgen-2	48	CaveWorldGenTests	-	CaveWorldGenTests	not judged: held
-worldgen-3	30	CaveWorldGenTests,GeneratedRangedCreatureTests,CaveStructureTemplateTests	-	CaveWorldGenTests,GeneratedRangedCreatureTests,CaveStructureTemplateTests	not judged: held
+worldgen-1	35	BossArenaGenerationTests,CreatureRosterBreadthTests,NestPlacementTests	-	BossArenaGenerationTests,CreatureRosterBreadthTests,NestPlacementTests	judged twice; changes carried out except testBossArenaKeepsShaftExitOpen (test-suite-apply-judged-batches)
+worldgen-2	45	CaveWorldGenTests	-	CaveWorldGenTests	judged (48 tests when packeted); recorded, not carried out (test-suite-apply-judged-batches)
+worldgen-3	35	CaveWorldGenTests,GeneratedRangedCreatureTests,CaveStructureTemplateTests	-	CaveWorldGenTests,GeneratedRangedCreatureTests,CaveStructureTemplateTests	judged (30 tests when packeted); recorded, not carried out (test-suite-apply-judged-batches)
 worldgen-4	20	CreatureSpawnTests	CreatureSpawnTests	-	not judged: not reached before the cut
 streamed-1	31	StreamedWorldSlowTests,StreamedPregenerationTests,StreamedRunBodySplashTests,StreamedWorldPrioritySlowTests,StreamedWorldBlendTests	StreamedRunBodySplashTests,StreamedWorldPrioritySlowTests	StreamedWorldSlowTests,StreamedPregenerationTests,StreamedWorldBlendTests	judged
 streamed-2	39	StreamedCreaturesTests,StreamedRunTests	StreamedCreaturesTests	StreamedRunTests	judged
 streamed-3	33	StreamedRunVitalsTests,StreamedWitchHatTests,StreamedWitchCollapseTests	StreamedWitchHatTests,StreamedWitchCollapseTests	StreamedRunVitalsTests	judged
 streamed-4	41	StreamedWorldPriorityTests,StreamedCreatureSpawnPlanTests	-	StreamedWorldPriorityTests,StreamedCreatureSpawnPlanTests	not judged: held
 streamed-5	59	StreamedWorldGenerationTests,StreamedRunGoldTests,StreamedWorldResidencyTests	-	StreamedWorldGenerationTests,StreamedRunGoldTests,StreamedWorldResidencyTests	not judged: held
-saves-1	19	StreamedRunSaveResumeTests,BossSaveTests	-	StreamedRunSaveResumeTests,BossSaveTests	not judged: held
+saves-1	19	StreamedRunSaveResumeTests,BossSaveTests	-	StreamedRunSaveResumeTests,BossSaveTests	judged; recorded, not carried out (test-suite-apply-judged-batches)
 saves-2	40	SaveResumeTests,CreatureRelationsSaveTests	-	SaveResumeTests,CreatureRelationsSaveTests	not judged: held
 saves-3	9	DebrisSaveTests	-	DebrisSaveTests	not judged: held
 saves-4	39	SaveCodecTests	-	SaveCodecTests	not judged: held
@@ -23,7 +23,7 @@ scenarios-1	49	ScenarioCaptureTests,StreamedFallDeathTests,StreamedFallThenHazar
 scenarios-2	30	StreamedLavaBandTests,StreamedBiomeTransitionTests,GuideCorridorDescentTests,ScenarioCaptureLightingTests,StreamedLitBackgroundTests,StreamedTerritoryPatrolScenarioTests,StreamedGoldPickupTests	StreamedLavaBandTests,StreamedBiomeTransitionTests,GuideCorridorDescentTests,ScenarioCaptureLightingTests,StreamedLitBackgroundTests,StreamedTerritoryPatrolScenarioTests,StreamedGoldPickupTests	-	judged
 scenarios-3	47	ScenarioFingerprintTests,SandboxRunnerTests,StreamedSandboxRunnerTests,StreamedTerritoryAggroScenarioTests,StreamedCreatureEncounterTests,StreamedRangedCreatureShotTests,WitchCaptureTests,CaptureComparisonRefModeTests	ScenarioFingerprintTests,SandboxRunnerTests,StreamedSandboxRunnerTests,StreamedTerritoryAggroScenarioTests,StreamedCreatureEncounterTests,StreamedRangedCreatureShotTests,WitchCaptureTests,CaptureComparisonRefModeTests	-	judged
 scenarios-4	43	SandboxShowcaseTests,WandLightDarkCaveTests	SandboxShowcaseTests,WandLightDarkCaveTests	-	judged
-presentation-1	32	IncrementalSnapshotTests	-	IncrementalSnapshotTests	not judged: held
+presentation-1	31	IncrementalSnapshotTests	-	IncrementalSnapshotTests	judged (32 tests when packeted); recorded, not carried out (test-suite-apply-judged-batches)
 presentation-2	30	BossRunTests	-	BossRunTests	not judged: held
 presentation-3	35	CaveRunLevelTransitionTests	-	CaveRunLevelTransitionTests	not judged: held
 presentation-4	23	UICatalogTests,HeadlessWatchdogTests,LightingBenchmarkTests	UICatalogTests,LightingBenchmarkTests	HeadlessWatchdogTests	judged

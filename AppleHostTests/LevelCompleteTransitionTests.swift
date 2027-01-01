@@ -669,13 +669,6 @@ final class LevelCompleteTransitionTests: XCTestCase {
         XCTAssertEqual(digWork(in: takeCommands(model)), [])
     }
 
-    func testDigToExitLeavesNoPaintForLevelTwo() throws {
-        let model = makeModel()
-        startRun(model)
-        XCTAssertTrue(model.digToExit())
-        try assertReachesSanctuary(model, "seed \(Self.seed) from the spawn")
-    }
-
     /// Main-thread stalls around a dig: none, just past one second of ticks, and
     /// long enough for any fall from the spawn to finish within it.
     private static let stalls = [0, 40, 200]
@@ -771,7 +764,7 @@ final class LevelCompleteTransitionTests: XCTestCase {
     /// The dig must reach the sanctuary alive from any run tick and stall, with
     /// nothing left queued to paint the sanctuary or the next level.
     func testDigToExitReachesTheSanctuaryWhateverTickItDigsOn() throws {
-        for digTick in [0, 40, 70, 80, 200] {
+        for digTick in [0, 70, 200] {
             for stallTicks in Self.stalls {
                 let cell = "seed \(DailyWorld.seed) dig tick \(digTick) stall \(stallTicks)"
                 let model = makeModel()
@@ -815,10 +808,11 @@ final class LevelCompleteTransitionTests: XCTestCase {
         return false
     }
 
-    /// The dig reaches the sanctuary from any fall height, the shortest of which
-    /// latches within a tick or two, whatever the main thread's stall around it.
-    func testDigToExitFromEveryHeightAboveTheBand() throws {
-        for height in [1, 2, 3, 4, 5, 8, 13, 20, 40] {
+    /// The dig reaches the sanctuary whatever the main thread's stall around it,
+    /// from sampled fall heights: the exit shaft clears four rows a tick, so 1 and
+    /// 4 are within one tick's clear, 5 is one row past it and 40 is a long fall.
+    func testDigToExitFromHeightsAboveTheBand() throws {
+        for height in [1, 4, 5, 40] {
             for stallTicks in Self.stalls {
                 let cell = "seed \(Self.seed) height \(height) stall \(stallTicks)"
                 let model = makeModel()

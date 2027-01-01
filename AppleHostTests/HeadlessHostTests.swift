@@ -369,9 +369,8 @@ final class HeadlessHostTests: XCTestCase {
 
     func testASliderDragFromThePauseMenuSettingsNeverPaints() async throws {
         try await startOnTitle()
-        for line in ["click-tag titleNewRun", "click-tag titleSeedDigit:4", "click-tag titleSeedDigit:2",
-                     "click-tag titleSeedStart", "until loaded", "key escape",
-                     "click-tag pauseSettings"] {
+        for line in ["click-tag titleNewRun"] + dailySeedClicks
+            + ["click-tag titleSeedStart", "until loaded", "key escape", "click-tag pauseSettings"] {
             await run(line)
         }
         XCTAssertEqual(host.model.appScreen, .settings)
@@ -529,10 +528,14 @@ final class HeadlessHostTests: XCTestCase {
         host.view.onActionTag = { spy.tags.append($0) }
     }
 
+    /// The keypad clicks that type the day's seed.
+    private var dailySeedClicks: [String] {
+        String(DailyWorld.seed).map { "click-tag titleSeedDigit:\($0)" }
+    }
+
     private func startRun() async throws {
         try await startOnTitle()
-        for line in ["click-tag titleNewRun", "click-tag titleSeedDigit:4", "click-tag titleSeedDigit:2",
-                     "click-tag titleSeedStart", "until loaded"] {
+        for line in ["click-tag titleNewRun"] + dailySeedClicks + ["click-tag titleSeedStart", "until loaded"] {
             await run(line)
         }
         XCTAssertEqual(host.model.appScreen, .playing)
@@ -706,8 +709,7 @@ final class HeadlessHostTests: XCTestCase {
     /// camera is held at the world's corner around its spawn.
     func testPointerCellRecomputedAsCameraMoves() async throws {
         try await startOnTitle(streamedRun: "gallery:0")
-        for line in ["click-tag titleNewRun", "click-tag titleSeedDigit:2", "click-tag titleSeedStart",
-                     "until loaded"] {
+        for line in ["click-tag titleNewRun"] + dailySeedClicks + ["click-tag titleSeedStart", "until loaded"] {
             await run(line)
         }
         host.mouseMove(x: viewCentre.x, y: viewCentre.y)

@@ -156,6 +156,13 @@ final class BossArenaGenerationTests: XCTestCase {
         for (base, world) in worlds {
             let arena = try XCTUnwrap(world.arena, "seed \(base)")
             assertMatchesTemplate(arena, "seed \(base)") { world.material(at: $0) }
+            for row in BossArena.mainFloorRow..<(BossArena.mainFloorRow + BossArena.doorHeight) {
+                let cell = CellPosition(x: arena.mirrored ? arena.originX + 104 : arena.originX - 1,
+                                        y: arena.originY + row)
+                let material = world.material(at: cell)
+                XCTAssertTrue([.empty, .static].contains(material.properties.phase),
+                              "seed \(base): \(material) beside the door at \(cell)")
+            }
             let placed = world.vaults.map { $0.wallCells.union($0.interiorCells) }
                 + world.structures.map { $0.wallCells.union($0.interiorMaterials.keys) }
             for key in placed.reduce(into: Set<Int>(), { $0.formUnion($1) }) {
@@ -285,19 +292,6 @@ final class BossArenaGenerationTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(character.position.y - -1, 180)
     }
 
-    func testNoLooseMaterialBesideTheDoor() throws {
-        for (base, world) in worlds {
-            let arena = try XCTUnwrap(world.arena, "seed \(base)")
-            for row in BossArena.mainFloorRow..<(BossArena.mainFloorRow + BossArena.doorHeight) {
-                let cell = CellPosition(x: arena.mirrored ? arena.originX + 104 : arena.originX - 1,
-                                        y: arena.originY + row)
-                let material = world.material(at: cell)
-                XCTAssertTrue([.empty, .static].contains(material.properties.phase),
-                              "seed \(base): \(material) beside the door at \(cell)")
-            }
-        }
-    }
-
     // MARK: - Spawn shaft
 
     func testConnectorKeepOutGeometry() throws {
@@ -344,12 +338,19 @@ final class BossArenaGenerationTests: XCTestCase {
         }
     }
 
-    /// Compares a level with the same level without an arena: the pad, the shaft
-    /// and the end of the fall are untouched but for `shaftExitCells`, and no fall
-    /// became long.
+    /// Compares a level with the same level without an arena: the spawn, the goal,
+    /// the vaults and the structures are the same, the pad, the shaft and the end of
+    /// the fall are untouched but for `shaftExitCells`, and no fall became long.
     private func assertKeepsTheSpawnShaft(base: UInt64, world: CaveWorld, shaftExitCells: Set<Int>) throws {
         let arena = try XCTUnwrap(world.arena, "seed \(base)")
         let plain = Self.generator(base: base, level: 8, includesBossArena: false).generateStructureInspected()
+        XCTAssertNil(plain.world.arena, "seed \(base)")
+        XCTAssertNil(plain.world.materialCounts[.sanctuaryWall], "seed \(base)")
+        XCTAssertEqual(world.extents, plain.world.extents, "seed \(base)")
+        XCTAssertEqual(world.spawn, plain.world.spawn, "seed \(base)")
+        XCTAssertEqual(world.goal, plain.world.goal, "seed \(base)")
+        XCTAssertEqual(world.vaults, plain.world.vaults, "seed \(base)")
+        XCTAssertEqual(world.structures, plain.world.structures, "seed \(base)")
         let layout = try XCTUnwrap(CaveSpawnTemplate.layout(width: Self.worldWidth, height: Self.worldHeight))
         // Structures keep off the landing floor, a full row of rock that no
         // other pass reserves; the shaft opens a body height above it.
@@ -407,30 +408,14 @@ final class BossArenaGenerationTests: XCTestCase {
         }
     }
 
-    // MARK: - Levels without an arena
-
-    func testFlagOffLeavesEveryLevelWithoutAnArena() {
-        for level in 1...8 {
-            let world = Self.generator(base: 42, level: level, includesBossArena: false).generate()
-            XCTAssertNil(world.arena, "level \(level)")
-            XCTAssertNil(world.materialCounts[.sanctuaryWall], "level \(level)")
-        }
-    }
-
-    func testArenaKeepsSpawnGoalVaultsAndStructures() throws {
-        let (base, world) = try XCTUnwrap(worlds.first)
-        let plain = Self.generator(base: base, level: 8, includesBossArena: false).generate()
-        XCTAssertEqual(world.extents, plain.extents)
-        XCTAssertEqual(world.spawn, plain.spawn)
-        XCTAssertEqual(world.goal, plain.goal)
-        XCTAssertEqual(world.vaults, plain.vaults)
-        XCTAssertEqual(world.structures, plain.structures)
-    }
+    // MARK: - No room for an arena
 
     func testTooSmallWorldHasNoArena() {
         for (width, height) in [(1023, 512), (1024, 511), (256, 128)] {
-            let flagged = Self.generator(base: 42, level: 8, width: width, height: height, includesBossArena: true)
-            let plain = Self.generator(base: 42, level: 8, width: width, height: height, includesBossArena: false)
+            let flagged = Self.generator(base: DailyWorld.seed, level: 8, width: width, height: height,
+                                         includesBossArena: true)
+            let plain = Self.generator(base: DailyWorld.seed, level: 8, width: width, height: height,
+                                       includesBossArena: false)
             let world = flagged.generate()
             XCTAssertNil(world.arena, "\(width)x\(height)")
             XCTAssertTrue(world == plain.generate(), "\(width)x\(height) changed without an arena")

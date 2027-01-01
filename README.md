@@ -352,10 +352,16 @@ The game and the package tests use no cache.
 
 `scripts/checks.sh <worktree> --full` runs every
 automated test: the warning gate, the test inventory, the unit tests with the
-slow tier and the env-gated tests (`NOIRPX_SLOW_TESTS` and `NOIRPX_BENCHMARK`
-are set by the step), the script self-tests, all of `AppleHostTests`, the audio
-origin check of the Release bundle, the replay cross-check, the phased replay
-gate under ThreadSanitizer, the headless smoke test and the repository gates.
+slow tier and the env-gated tests (`NOIRPX_SLOW_TESTS`, `NOIRPX_BENCHMARK` and
+`NOIRPX_BENCHMARK_GATE` are set by the step; the last cuts the lighting
+benchmarks to minimal samples and changes no assertion), the script self-tests,
+all of `AppleHostTests`, the audio origin check of the Release bundle, the
+replay cross-check, the phased replay gate under ThreadSanitizer, the headless
+smoke test and the repository gates. The ThreadSanitizer replay is built in a
+step of its own, in `.build/tsan`. After the memory headroom gate three lanes
+run side by side: the hosted tests and then the ThreadSanitizer replay, the
+`run-unit-tests.py` self-test, and the other script self-tests. Each lane's
+output is printed whole, not interleaved, and a failing lane stops the others.
 It ends with the executed and skipped counts. The host tests run against a
 Release build (`ENABLE_TESTABILITY=YES`, into
 `DerivedData/mac-release-testable`): the app's Metal shaders compile only at run

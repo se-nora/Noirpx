@@ -8,8 +8,11 @@ quiet machine. Summed per-test seconds are not step wall time, because the unit 
 
 ## Result in short
 
-- 392 tests and 14 script self-tests judged. 22 test methods deleted (21 package, 1 hosted), 16 made cheaper and 1 in
-  part, 23 verdicts deferred, 330 kept.
+- The first round judged 392 tests and 14 script self-tests and kept 330 of the tests. In two rounds 28 test methods
+  were deleted (26 package, 2 hosted), 4 more folded into other tests, and the cheaper versions built. Of the 23
+  verdicts the first round deferred, 18 are done, 4 overtaken and 1 not done.
+- Four more batches (130 tests) are judged and nothing from them is carried out: keep 96, cheaper 13, duplicate 9,
+  covered 8, low value 4. Follow-up `test-suite-apply-judged-batches`.
 - The last test steps of `--full` run in three lanes, and the ThreadSanitizer build is a step of its own before them.
 - `--full` took 3575 s before (baseline run, load not recorded) and 4192 s after (loaded). The two totals cannot be
   compared.
@@ -23,8 +26,8 @@ quiet machine. Summed per-test seconds are not step wall time, because the unit 
 | file in `test-suite-audit/` | content |
 |---|---|
 | `steps.tsv` | every step of `--full`: wall and CPU seconds, lane, whether `--rerun` runs it |
-| `unit-tests.tsv` | every XCTest unit test, ranked, with sampled cause and verdict (CPU per test not measured) |
-| `hosted-tests.tsv` | every hosted test, ranked, with verdict |
+| `unit-tests.tsv` | every XCTest unit test, ranked, with sampled cause and first-round verdict (CPU per test not measured) |
+| `hosted-tests.tsv` | every hosted test, ranked, with first-round verdict |
 | `sampled-causes.tsv` | the 83 tests with stack samples and their shares |
 | `merge-durations.tsv` | 203 landed merges split into checks, restarts, queueing and waits |
 | `fable-batches.tsv` | batch to classes: judged, held, not judged |
@@ -162,21 +165,23 @@ was not reached. The rest is "not sampled".
 
 ### The slowest unit tests
 
-The 30 slowest of call 1, in summed per-test seconds; all rows are in `unit-tests.tsv`.
+The 30 slowest of call 1, in summed per-test seconds; all rows are in `unit-tests.tsv`. The verdict column of this and
+the next table gives each test's state now; "recorded" is a verdict that is not carried out (see "Recorded and not
+carried out").
 
 | test | call 1 s | baseline s | after s | sampled cause | verdict |
 |---|---|---|---|---|---|
-| `BossArenaGenerationTests/testPlacementSucceedsOnThreeHundredSeeds` | 909.621 | 291.252 | 561.411 | world generation 100% (15 sample files) | covered, deferred: file held by boss-arena-daily-seeds |
-| `NestPlacementTests/testFullMatrixOneToFiveValidNests` | 793.501 | 166.908 | 358.487 | world generation 100% (10 sample files) | cheaper, deferred: file held by boss-arena-daily-seeds |
-| `IncrementalSnapshotTests/testDirtyChunkPrecisionSlowTier` | 625.067 | 148.357 | 300.018 | save encode, decode, digest 97%; world generation 3% (7 sample files) | not judged |
-| `GeneratedRangedCreatureTests/testGeneratedCaveRunsPlaceRangedKindsFromLevelThree` | 605.085 | 141.472 | 321.218 | world generation 99%; simulation stepping 1% (8 sample files) | not judged |
-| `CreatureRosterBreadthTests/testCaveRunSamplePlacesEveryRosteredSpeciesButTheListedGaps` | 558.465 | 141.633 | 316.947 | world generation 100% (7 sample files) | cheaper, deferred: file held by boss-arena-daily-seeds |
-| `StreamedRunSaveResumeTests/testResumeMatchesUninterruptedRun` | 516.111 | 177.751 | 340.639 | save encode, decode, digest 97%; simulation stepping 3%; world generation 1% (15 sample files) | not judged |
+| `BossArenaGenerationTests/testPlacementSucceedsOnThreeHundredSeeds` | 909.621 | 291.252 | 561.411 | world generation 100% (15 sample files) | covered, overtaken: the test no longer exists |
+| `NestPlacementTests/testFullMatrixOneToFiveValidNests` | 793.501 | 166.908 | 358.487 | world generation 100% (10 sample files) | cheaper, done |
+| `IncrementalSnapshotTests/testDirtyChunkPrecisionSlowTier` | 625.067 | 148.357 | 300.018 | save encode, decode, digest 97%; world generation 3% (7 sample files) | cheaper, recorded |
+| `GeneratedRangedCreatureTests/testGeneratedCaveRunsPlaceRangedKindsFromLevelThree` | 605.085 | 141.472 | 321.218 | world generation 99%; simulation stepping 1% (8 sample files) | cheaper, recorded |
+| `CreatureRosterBreadthTests/testCaveRunSamplePlacesEveryRosteredSpeciesButTheListedGaps` | 558.465 | 141.633 | 316.947 | world generation 100% (7 sample files) | cheaper, overtaken: the test no longer exists |
+| `StreamedRunSaveResumeTests/testResumeMatchesUninterruptedRun` | 516.111 | 177.751 | 340.639 | save encode, decode, digest 97%; simulation stepping 3%; world generation 1% (15 sample files) | cheaper, recorded |
 | `ScenarioCaptureTests/testRenderStreamsCeilHalfDurationFramesAndKeepsTheFingerprint` | 326.748 | 128.561 | 107.147 | render and capture 58%; save encode, decode, digest 27%; world generation 14%; other test code 0% (4 sample files) | cheaper, done |
-| `StreamedPregenerationTests/testOffOnAndDelayedRunsMatchEveryStep` | 306.892 | 79.039 | 176.381 | save encode, decode, digest 84%; world generation 10%; simulation stepping 5%; other test code 1% (3 sample files) | cheaper, deferred: the TSan gate selects this test |
+| `StreamedPregenerationTests/testOffOnAndDelayedRunsMatchEveryStep` | 306.892 | 79.039 | 176.381 | save encode, decode, digest 84%; world generation 10%; simulation stepping 5%; other test code 1% (3 sample files) | cheaper, done |
 | `StreamedWorldSlowTests/testFullDescentMeetsCeilingsAndTickBudget` | 203.840 | 64.660 | 123.028 | simulation stepping 91%; world generation 7%; other test code 1% (3 sample files) | keep, kept |
-| `BossArenaGenerationTests/testArenaKeepsTheSpawnShaftOnEnclosedSeeds` | 181.422 | 77.247 | 128.673 | world generation 100% (2 sample files) | cheaper, deferred: file held by boss-arena-daily-seeds |
-| `StreamedRunBodySplashTests/testEntryThrowsExactlyOnceFromEveryHeight` | 178.453 | 42.477 | 64.005 | simulation stepping 74%; world generation 26%; other test code 0% (3 sample files) | cheaper, deferred: file held by boss-arena-daily-seeds (fixture file) |
+| `BossArenaGenerationTests/testArenaKeepsTheSpawnShaftOnEnclosedSeeds` | 181.422 | 77.247 | 128.673 | world generation 100% (2 sample files) | cheaper, overtaken: the test no longer exists |
+| `StreamedRunBodySplashTests/testEntryThrowsExactlyOnceFromEveryHeight` | 178.453 | 42.477 | 64.005 | simulation stepping 74%; world generation 26%; other test code 0% (3 sample files) | cheaper, not done: generation is not the cost |
 | `DebrisSaveTests/testStreamedRunResumeMatchesUninterrupted` | 173.894 | 61.589 | 58.259 | save encode, decode, digest 99%; simulation stepping 1% (2 sample files) | not judged |
 | `StreamedFallDeathTests/testTwoFreshRunnersEndEqual` | 172.433 | 73.530 | 8.917 | save encode, decode, digest 90%; simulation stepping 7%; world generation 3% (2 sample files) | cheaper, done |
 | `StreamedWorldPrioritySlowTests/testPriorityReplayDigestsEqualEveryTick` | 171.432 | 51.259 | deleted | save encode, decode, digest 79%; world generation 21%; simulation stepping 0% (1 sample files) | covered, done |
@@ -185,17 +190,17 @@ The 30 slowest of call 1, in summed per-test seconds; all rows are in `unit-test
 | `SaveResumeTests/testFullRunResumeDeterministic` | 142.974 | 37.452 | 48.367 | save encode, decode, digest 88%; world generation 12% (1 sample files) | not judged |
 | `CaveRunLevelTransitionTests/testReachabilityMeasurement` | 135.525 | 50.204 | 67.123 | world generation 100% (2 sample files) | not judged |
 | `StreamedFallThenHazardTests/testTwoFreshRunnersEndEqual` | 135.102 | 60.068 | 8.015 | save encode, decode, digest 98%; simulation stepping 2%; world generation 0% (2 sample files) | cheaper, done |
-| `CreatureRosterBreadthTests/testSameSeedRunsMatchAtEveryLevel` | 134.412 | 45.342 | 67.057 | world generation 100% (2 sample files) | cheaper, deferred: file held by boss-arena-daily-seeds |
+| `CreatureRosterBreadthTests/testSameSeedRunsMatchAtEveryLevel` | 134.412 | 45.342 | 67.057 | world generation 100% (2 sample files) | cheaper, done |
 | `HeadlessWatchdogTests/testTenThousandTicksFireOverOilCompletes` | 126.374 | 38.241 | 79.233 | simulation stepping 100% (1 sample files) | not judged |
 | `StreamedBandBoundaryTests/testTwoFreshRunnersEndEqual` | 121.980 | 39.950 | deleted | save encode, decode, digest 96%; simulation stepping 4% (1 sample files) | covered, done |
-| `StreamedWorldSlowTests/testDifferentPocketMaterialsAreNeverAdjacent` | 109.412 | 32.704 | 27.469 | world generation 100% (1 sample files) | cheaper, deferred: file held by boss-arena-daily-seeds |
+| `StreamedWorldSlowTests/testDifferentPocketMaterialsAreNeverAdjacent` | 109.412 | 32.704 | 27.469 | world generation 100% (1 sample files) | cheaper, done |
 | `StreamedSanctuaryCrossingTests/testTwoFreshRunnersEndEqual` | 104.851 | 41.408 | deleted | save encode, decode, digest 77%; world generation 20%; simulation stepping 2% (1 sample files) | covered, done |
-| `CaveWorldGenTests/testDeterminismMatrix` | 104.767 | 31.164 | 42.120 | not sampled | not judged |
+| `CaveWorldGenTests/testDeterminismMatrix` | 104.767 | 31.164 | 42.120 | not sampled | covered, recorded |
 | `StreamedRunBodySplashTests/testReplayMatchesAfterSaveBetweenQueueAndApply` | 103.946 | 23.832 | 43.964 | save encode, decode, digest 92%; simulation stepping 8% (1 sample files) | keep, kept |
-| `IncrementalSnapshotTests/testDigestInvarianceSlowTier` | 89.070 | 20.806 | 57.329 | save encode, decode, digest 100% (1 sample files) | not judged |
+| `IncrementalSnapshotTests/testDigestInvarianceSlowTier` | 89.070 | 20.806 | 57.329 | save encode, decode, digest 100% (1 sample files) | cheaper, recorded |
 | `StreamedCreaturesTests/testSettledSkipMatchesFullPassOverScriptedRunTicks` | 88.218 | 13.758 | 50.578 | not sampled | keep, kept |
 | `ParityTest/testRasterizeParityMultiTick` | 85.336 | 12.781 | 22.882 | render and capture 76%; other test code 24%; world generation 0% (1 sample files) | not judged |
-| `CaveWorldGenTests/testSpawnContractMatrix` | 77.974 | 24.912 | 19.717 | not sampled | not judged |
+| `CaveWorldGenTests/testSpawnContractMatrix` | 77.974 | 24.912 | 19.717 | not sampled | cheaper, recorded |
 
 ### The slowest hosted tests
 
@@ -203,8 +208,8 @@ The 15 slowest of the baseline run; all rows are in `hosted-tests.tsv`. Hosted t
 
 | test | baseline s | after s | verdict |
 |---|---|---|---|
-| `LevelCompleteTransitionTests/testDigToExitFromEveryHeightAboveTheBand` | 115.728 | 161.093 | cheaper, deferred: file held by boss-arena-daily-seeds |
-| `LevelCompleteTransitionTests/testDigToExitReachesTheSanctuaryWhateverTickItDigsOn` | 35.612 | 50.301 | cheaper, deferred: file held by boss-arena-daily-seeds |
+| `LevelCompleteTransitionTests/testDigToExitFromEveryHeightAboveTheBand` | 115.728 | 161.093 | cheaper, done (now `testDigToExitFromHeightsAboveTheBand`) |
+| `LevelCompleteTransitionTests/testDigToExitReachesTheSanctuaryWhateverTickItDigsOn` | 35.612 | 50.301 | cheaper, done |
 | `HeadlessStateRouteTests/testRouteGroup5` | 24.748 | 25.943 | keep, kept (assertions added after dig-to-exit) |
 | `HeadlessStateRouteTests/testRouteGroup2` | 24.267 | 26.132 | keep, kept (assertions added after dig-to-exit) |
 | `SimulationWorkerInputTests/testQueueAndSnapshotNeverApplyOneActionTwice` | 19.835 | 26.405 | not judged |
@@ -248,16 +253,16 @@ The options of the goal's Scope 3. "Calculated" figures come from step times; "e
 
 | option | saving | risk | decision |
 |---|---|---|---|
-| (a) prunings and cheaper versions | deleted: 271.2 summed per-test s (baseline). Cheaper: 352.8 to 158.1 summed per-test s, although the whole suite's summed per-test seconds rose from 4208.0 to 7696.9. Not wall time of a step | less is caught in the places listed under "Cheaper versions that check less" | built for free files; 23 verdicts deferred |
-| (b) splitting the very long tests | unknown. The unit step cannot be shorter than its longest test (291 s baseline, 561 s after, both the 300-seed arena sweep); hosted tests run one at a time, so splitting saves nothing there | none known | not built: the longest tests are in files held by other work. Follow-up `test-suite-fable-verdicts` |
+| (a) prunings and cheaper versions | first round, deleted: 271.2 summed per-test s (baseline). Cheaper: 352.8 to 158.1 summed per-test s, although the whole suite's summed per-test seconds rose from 4208.0 to 7696.9. Not wall time of a step. Second round: times per test under "Deferred verdicts" | less is caught in the places listed under "Cheaper versions that check less" | built; the 23 verdicts the first round deferred are closed (18 done, 4 overtaken, 1 not done) |
+| (b) splitting the very long tests | unknown. The unit step cannot be shorter than its longest test (291 s baseline, 561 s after, both the 300-seed arena sweep, which no longer exists); hosted tests run one at a time, so splitting saves nothing there | none known | not built. Whether to split the hosted tests is decided in `test-suite-quiet-timing` |
 | (c) running independent steps at the same time: test lanes | calculated at most 939 s with three separate lanes; at most 527 s as built, with the TSan tests behind the hosted tests in one lane. Derived: about 145 s; size UNVERIFIED | lanes compete for cores; a process of a stopped lane can survive (see "Lanes") | built |
 | (c) overlapping the builds | unknown; the builds took 1197 s (baseline, with about 395 s of TSan build, from the goal's spec; source log not kept) and 1373 s (after) | builds compete for cores and memory | not built; follow-up `test-suite-overlapping-builds` |
-| (d) hosted tests in several host processes, or moved to package tests | unmeasured | the watchdog stops every process under one host path; each host needs about 2 GB; `Package.swift` and the Xcode project are held by other work | not built; follow-up `test-suite-hosted-shards` |
+| (d) hosted tests in several host processes, or moved to package tests | unmeasured | the watchdog stops every process under one host path; each host needs about 2 GB; `Package.swift` and the Xcode project are held by other work | not built. Whether to split or move the hosted tests is decided in `test-suite-quiet-timing`, from step times |
 | (d) `starting-run-cache-hosted` (existing goal) | hosted tests 1343 s to 667 s in one loaded prototype run (586 to 82 worlds generated, 505 cache hits, 1131 tests) | see that goal | stays its own goal |
 | (e) TSan build with the other builds | none by itself (the build is no faster; it moves out of the lanes) | none known | built |
 | (e) TSan tests split into shards | 0 s if the TSan tests had a lane beside the hosted tests; as built they run behind them, where the effect is unmeasured | more TSan processes at once need more memory | rejected on the three-lane layout |
 | (e) building only `SimulationCoreTests` for TSan | unmeasured (the build was about 395 s in the baseline, from the goal's spec; source log not kept) | the filter must still find the same 8 tests | follow-up `test-suite-overlapping-builds` |
-| (e) a smaller TSan replay | about 64 s estimate (a sparse digest schedule in one test) | the thread-safety proof sees fewer digests | deferred: the TSan gate selects the test |
+| (e) a smaller TSan replay | about 64 s estimate (a sparse digest schedule in one test) | the thread-safety proof sees fewer digests | done in the second round ("Take pregeneration digests at the same steps in both tiers"); the gate passed with it |
 | (e) building the TSan replay incrementally | not evaluated; no figure | not evaluated | not evaluated, not built |
 | (f) a self-test only when its scripts changed | up to 527 s serial, near 0 s with lanes: the self-test lanes (558 s and 391 s) end before the hosted lane (1620 s) | a skipped self-test misses a change it does not list | not built: an exception to the gate rule, and it would save nearly nothing now |
 | parallel cases inside the two long self-tests | 0 s in `--full` while the hosted lane is longer than them | timing cases disturb each other | not built |
@@ -366,6 +371,8 @@ CaptureComparison launch) share it inside one test method, so one process always
 
 ## Test counts
 
+First round:
+
 | count | tests |
 |---|---|
 | XCTest unit tests, call 1 on ec1edacb0 (5373 run and 7 skipped) | 5380 |
@@ -387,8 +394,27 @@ files: b490c6231 has two more test methods in `SoundCatalogTests.swift` and anot
 - `StreamedLavaBandTests/testSeedIsTheFirstWhoseWidestCameraShowsLavaUnhurt` is now `testWidestCameraShowsLavaUnhurt`.
 
 `Tests/skip-list.tsv` is unchanged and the test inventory check passes (34 files, 51 skip points).
-`git diff main...HEAD -- Sources Tests/ScenarioFingerprints` is empty, and no file of the
-`boss-arena-daily-seeds` held list (205 entries) is changed.
+The first round's branch changed nothing under `Sources/` or `Tests/ScenarioFingerprints`, and no file of the
+`boss-arena-daily-seeds` held list (205 entries).
+
+Second round (before - deleted - merged + added = after):
+
+| count | tests |
+|---|---|
+| XCTest unit tests, on the branch's base | 5681 |
+| test methods deleted | -5 |
+| test methods merged into another (1 streamed run, 3 wand light) | -4 |
+| added (the merged wand light test) | +1 |
+| XCTest unit tests, on the branch | 5673 |
+| Swift Testing tests, before and after | 65 |
+| hosted test methods on the branch's base | 1174 |
+| hosted test methods deleted | -1 |
+| hosted test methods on the branch | 1173 |
+
+The package counts are from the test list (5746 before, 5738 after), taken before the branch was rebased onto a newer
+`main`; the hosted counts are test methods counted on that newer base. One hosted test is renamed. This round changes
+two files under `Sources/` (`HUDRender/UICatalog.swift`, and a doc comment in `StreamedLavaBand.swift`) and none under
+`Tests/ScenarioFingerprints`.
 
 ## Script self-tests: assertions moved or changed
 
@@ -422,32 +448,46 @@ the runs above. No time limit was raised.
 
 ## Verdicts
 
-Every suite touched up to the after run passes in it (one opt-in test, `testEmitterMergePictures`, is skipped), and
-`WandLightDarkCaveTests` passes in a focused run after its shared play was reverted. The code changes since then are
-that revert (e57d5bd18), a comment in `scripts/checks.sh` and the `kill_trees` fix; what ran on the fix, and what did
-not, is stated with the runs above. `merge-goal.sh`'s `--full` is the gate proof for the final tree.
+The verdicts were carried out in two rounds: the first by goal `test-suite-profile-and-prune`, the second, which closes
+what the first deferred, by `test-suite-fable-verdicts`.
+
+- First round: every suite touched up to the after run passes in it (one opt-in test, `testEmitterMergePictures`, is
+  skipped), and `WandLightDarkCaveTests` passes in a focused run after its shared play was reverted. The code changes
+  since then are that revert (e57d5bd18), a comment in `scripts/checks.sh` and the `kill_trees` fix; what ran on the fix,
+  and what did not, is stated with the runs above.
+- Second round: the slow tier of ten package suites (seven in `SimulationCore`, `UICatalogTests` and `BossBarTests` in
+  `HUDRender`, `WandLightDarkCaveTests` in `SandboxScenarios`) passed on each of the five daily seeds and the TSan gate
+  passed, both before the branch was rebased. The changed hosted classes passed.
+
+The gate proof for the second round's final tree is the merge gate of `merge-goal.sh`, which leaves out the
+ThreadSanitizer replay, and then the full check of `main`, which runs it.
+
 Every verdict is a Fable subagent's, given on evidence without the pass's opinion. The pass adds no opinion of its own
-on any test. Statuses: **kept**, **done** (carried out), **deferred** (with why). The reports, with their exact actions
-and proofs, are in `test-suite-audit/verdicts/`; `verdicts/worldgen-1.md` is a trial batch whose classes are all held.
-Times are baseline per-test seconds.
+on any test. Statuses: **kept**, **done** (carried out), **overtaken** (other work removed the test first), **not done**
+(with why). The reports, with their exact actions and proofs, are in `test-suite-audit/verdicts/`;
+`verdicts/worldgen-1.md` holds the trial batch and, below it, its second judgement. Times are baseline per-test seconds.
+
+The first round's 392 verdicts, with each test's state now (`unit-tests.tsv` and `hosted-tests.tsv` record the state
+after the first round):
 
 | verdict | status | tests | baseline s |
 |---|---|---|---|
 | keep | kept | 330 | 725.0 |
-| cheaper | done | 16 | 352.8 |
-| cheaper | done in part | 1 | 6.6 |
-| cheaper | deferred | 18 | 787.6 |
-| covered | done | 22 | 271.3 |
-| covered | deferred | 2 | 306.7 |
-| duplicate | deferred | 2 | 1.7 |
-| low value | deferred | 1 | 0.0 |
+| cheaper | done | 32 | 885.7 |
+| cheaper | overtaken | 2 | 218.8 |
+| cheaper | not done | 1 | 42.5 |
+| covered | done | 23 | 286.8 |
+| covered | overtaken | 1 | 291.3 |
+| duplicate | done | 1 | 1.7 |
+| duplicate | overtaken | 1 | 0.0 |
+| low value | done | 1 | 0.0 |
 
 The H2 hosted test was first judged "cheaper" and then, on a second look, "covered"
 (`verdicts/h2-rejudgement.md`).
 
 ### Deleted tests
 
-Each deletion is a `covered` verdict. Break switches were temporary and never committed; line numbers are in the
+Each deletion of the first round is a `covered` verdict. Break switches were temporary and never committed; line numbers are in the
 final test files. "Fingerprint test" is
 `ScenarioFingerprintTests/testCommittedFingerprintsMatchEveryCatalogScenario`; "render test" is
 `ScenarioCaptureTests/testRenderStreamsCeilHalfDurationFramesAndKeepsTheFingerprint`.
@@ -479,6 +519,19 @@ final test files. "Fingerprint test" is
 
 Deleted: 22 tests, 271.2 baseline s (21 unit tests 266.8, 1 hosted 4.4).
 
+Second round. The saving is the deleted test's baseline seconds; assertions that moved add to the test that took them.
+
+| deleted test | baseline s | verdict and reason | what holds its assertions | break | assertion that failed | no longer caught |
+|---|---|---|---|---|---|---|
+| `BossArenaGenerationTests/testNoLooseMaterialBesideTheDoor` | 9.7 | cheaper: a heavy test runs in its own process, so it generated the fixture again | moved to `testArenaMatchesTheTemplateAndOverlapsNothing` | sand placed beside the door | `BossArenaGenerationTests.swift:150` "sand beside the door" | nothing |
+| `BossArenaGenerationTests/testArenaKeepsSpawnGoalVaultsAndStructures` | 9.0 | cheaper: `testArenaKeepsTheSpawnShaft` already holds the arena-free twin | moved to `testArenaKeepsTheSpawnShaft` | goal one cell to the right on a level with an arena | `BossArenaGenerationTests.swift:338` | nothing |
+| `BossArenaGenerationTests/testFlagOffLeavesEveryLevelWithoutAnArena` | 5.7 | cheaper: same | moved to `testArenaKeepsTheSpawnShaft` | arena placed without the flag | `BossArenaGenerationTests.swift:334` and `:335`, all five seeds | the generator's flag-off check on levels 1 to 7 (`BossRunTests/testOtherLevelsAndPacifistRunsHaveNoBoss` still asserts no arena on level 7) |
+| `NestPlacementTests/testPlacementTime` | 0.0 | low value: asserts nothing | nothing to hold | none | | one printed call time |
+| `StreamedWorldSlowTests/testReplayDigestsEqualEveryTick` | 15.5 | covered by the default-tier replay | `StreamedWorldReplayTests/testTwoRunsMatchEveryTick` | each phase worker's random state salted with its index | `StreamedWorldReplayTests.swift:103` "workers 2 diverge from workers 1 at tick 16" (and 4) | a cell difference between worker counts that heals within 16 ticks with no dirty, random or report change |
+| `StreamedRunTests/testRunFollowsPriorityPolicy` | 3.1 | cheaper: the same run as `testPriorityRunKeepsGrownViewResident` | moved there, none dropped | none (merge) | | nothing |
+| `WandLightDarkCaveTests/testTheTipChangesSideAtTheTurn`, `testTheGlowSlidesAlongTheCeilingWithTheTip`, `testSheRunsTurnsAndStopsAtTheTicksTheRationaleNames` | 3.9 | cheaper: three plays of one scenario | merged into `testTheGlowFollowsHerTipAsSheRunsTurnsAndStops` | none (merge) | | nothing |
+| `LevelCompleteTransitionTests/testDigToExitLeavesNoPaintForLevelTwo` (hosted) | 1.7 | duplicate of the arrival section of another test | `testExitShaftEndsWithItsRunGeneration` | `exitShaftGeneration = nil` deleted in `SimulationWorker.swift` | `LevelCompleteTransitionTests.swift:907` "arrival: the exit shaft job outlived the level" (also `:886`, `:909`; the deleted test failed too) | nothing known |
+
 ### Cheaper versions that check less
 
 | test or group | no longer caught |
@@ -502,6 +555,19 @@ The cheaper determinism tests still fail under the random-seed break: `StreamedF
 `StreamedFallThenHazardTests.swift:68`, `StreamedTerritoryPatrolScenarioTests.swift:123`,
 `StreamedGoldPickupTests.swift:83`, and the render test at `ScenarioCaptureTests.swift:383` and `:388`.
 
+Second round (breaks temporary; line numbers are from the run that had the break):
+
+| test | no longer caught | break | assertion that failed |
+|---|---|---|---|
+| `testLevelOneAddsOnlyHarmlessCreaturesToMain` (static roster check; the attacker cap moved into the broad roster test) | the attacker cap in a local run without `NOIRPX_SLOW_TESTS=1` | `.basher` added to level 1's roster; each species' spawn budget tripled | `CreatureRosterBreadthTests.swift:155` "added: [... basher]"; `:115` "(9) is greater than (7)" |
+| `testSameSeedRunsMatchAtEveryLevel` (quarter-size worlds) | digest equality on full-size worlds, the level-8 arena included (still held by `testEverySeedHasOneArenaAndRepeats` and `BossRunTests/testFightIsTheSameForEveryWorkerCount`) | one creature turn in 20 skipped by an unseeded draw | `CreatureRosterBreadthTests.swift:169`, all eight levels |
+| `testFullMatrixOneToFiveValidNests` (8 worlds, not 40) | the one-to-five count and rule check on the other four seeds at full size | minimum distance from the spawn set to 0 | `NestPlacementTests.swift:292` in `testExclusionZones`; the matrix itself passed |
+| `testOffOnAndDelayedRunsMatchEveryStep` (slow tier digests the same steps as the default tier) | a difference that appears and heals between two digest steps | the background worker generates from another seed | `StreamedPregenerationTests.swift:27` "on: first step that differs from the off run" and "delayed" |
+| UI catalog tests (one starting run per call) | nothing: the catalog pictures are byte-identical (63 entries) | none | |
+| `testDifferentPocketMaterialsAreNeverAdjacent` (strips at rows 0 and 2,048 of each band) | the strips at rows 1,024 and 3,072 of each band | no seam between the pocket materials | `StreamedWorldSlowTests.swift:41` "ice at (8002, -505) touches slime" |
+| `testDigToExitReachesTheSanctuaryWhateverTickItDigsOn` (ticks 0, 70, 200) | digs on ticks 40 and 80 | none | |
+| `testDigToExitFromHeightsAboveTheBand` (heights 1, 4, 5, 40) | heights 2, 3, 8, 13 and 20 | none | |
+
 ### Determinism, replay, save and resume, thread safety
 
 | guarantee | state |
@@ -510,26 +576,98 @@ The cheaper determinism tests still fail under the random-seed break: `StreamedF
 | save and resume | untouched: no deleted or cheapened test guarded it (the three scenario deletions above also compared debris and used sanctuaries between two fresh runs) |
 | thread safety | the deleted priority replay is covered by the worker-count break; the TSan gate runs the same flags and tests |
 
+Second round:
+
+| guarantee | state |
+|---|---|
+| determinism and replay | the deleted slow replay digest: `StreamedWorldReplayTests/testTwoRunsMatchEveryTick` fails under a break in the worker random state. The cheaper same-seed and pregeneration tests each fail under their own break, and the arena comparisons fail where they moved (`testArenaKeepsTheSpawnShaft`). Lines in the two tables above |
+| save and resume | no deleted or cheapened test guards it |
+| thread safety | the TSan gate still selects `testOffOnAndDelayedRunsMatchEveryStep` and passed with its 8 replay tests |
+
 ### Deferred verdicts
 
-All go to the goal `test-suite-fable-verdicts`.
+The first round deferred these; the second closes each. **Overtaken** means that the merge "boss-arena-daily-seeds:
+merge agent/boss-arena-daily-seeds into main" had already removed what the verdict was about. Commits are named by their
+subject. Times are summed per-test seconds of the test named, before and after, loaded and indicative only.
 
-| test or change | verdict | why deferred |
+| # | test or change, and verdict | state | commit, or reason | s before -> after |
+|---|---|---|---|---|
+| 1 | `testPlacementSucceedsOnThreeHundredSeeds`: covered. Gone at the second judgement, so no second verdict | overtaken | | |
+| 2 | `testArenaKeepsTheSpawnShaftOnEnclosedSeeds`: cheaper, a synthetic-grid placer test. Gone at the second judgement; `testPoolThatSealsTheSpawnInBecomesRock` is that test (keep) | overtaken | | |
+| 3 | `testNoLooseMaterialBesideTheDoor`: cheaper, both judgements | done | Check the cells beside the arena door in the template test | 11.5 -> deleted |
+| 4 | `testArenaKeepsSpawnGoalVaultsAndStructures`: cheaper. First answer: generate one daily world. Second, carried out: fold the equalities into `assertKeepsTheSpawnShaft`, so they run on five seeds, not one | done | Compare spawn, goal, vaults and structures beside the spawn shaft | 15.2 -> deleted |
+| 5 | `testFlagOffLeavesEveryLevelWithoutAnArena`: cheaper. First answer: assert on the flag-off level-8 world of another test. Second, carried out: assert on `plain.world` in `assertKeepsTheSpawnShaft` | done | Check the flag-off level in the spawn shaft comparison | 19.7 -> deleted |
+| 6 | `testCaveRunSamplePlacesEveryRosteredSpeciesButTheListedGaps`: cheaper, stored output, 72 runs to 40. Gone at the second judgement, replaced by `testCaveRunsPlaceABroadRosterAtEveryLevel` (keep) | overtaken | | |
+| 7 | `testLevelOneAddsOnlyHarmlessCreaturesToMain`: cheaper | done | Check level 1's additions on the roster | 9.9 -> 0.0 |
+| 8 | `testSameSeedRunsMatchAtEveryLevel`: cheaper; its daily-seed part was already done | done | Replay the eight levels in quarter-size worlds | 59.3 -> 11.7 |
+| 9 | `testFullMatrixOneToFiveValidNests`: cheaper | done | Place nests in one daily world per level | 137.8 -> 27.5 |
+| 10 | `testPlacementTime`: low value | done | Delete the nest placement timing without an assertion | 0.0 -> deleted |
+| 11 | `testOffOnAndDelayedRunsMatchEveryStep`: cheaper | done | Take pregeneration digests at the same steps in both tiers | 98.9 -> 15.6 |
+| 12 | shared `CaveRun` in `UICatalog.swift`: cheaper | done | Generate the UI catalog's starting run once per call | `testRenderingTwiceGivesIdenticalBytes` 21.3 -> 6.1; entry tests 8 to 10 -> 0.1 to 0.2 |
+| 13 | three `WandLightDarkCaveTests` moments on one play: cheaper. One test holds all three, because the unit runner puts separate tests in separate processes | done | Play the wand light cave once for its three checks | 4.4 -> 0.9 |
+| 14 | `testDifferentPocketMaterialsAreNeverAdjacent`: cheaper | done | Scan two strips per band for touching pocket materials | 33.5 -> 16.7 |
+| 15 | `StreamedWorldSlowTests/testReplayDigestsEqualEveryTick`: covered | done | Delete the slow per-tick replay digest | 14.8 -> deleted |
+| 16 | `testEntryThrowsExactlyOnceFromEveryHeight`: cheaper, supply empty chunks | not done | Chunk generation is not the cost: of 13,721 main-thread samples, `Simulation.advance` 54.6%, chunk generation 15.0%, `makeRun` 14.8% | |
+| 17 | `testRunFollowsPriorityPolicy`: cheaper, merge with row 18 | done | Check streaming policy and view residency in one run per script | 3.1 -> deleted |
+| 18 | `testPriorityRunKeepsGrownViewResident`: cheaper, takes row 17's assertions | done | Check streaming policy and view residency in one run per script | |
+| 19 | `testDigToExitLeavesNoPaintForLevelTwo`: duplicate | done | Delete the dig-to-exit test the exit shaft test repeats | 2.4 -> 0 |
+| 20 | `testDigToExitReachesTheSanctuaryWhateverTickItDigsOn`: cheaper | done | Dig to the exit on three run ticks instead of five | 55.6 -> 31.6 |
+| 21 | `testDigToExitFromEveryHeightAboveTheBand`: cheaper; now `testDigToExitFromHeightsAboveTheBand` | done | Dig to the exit from four heights instead of nine | 255.4 -> 106.2 |
+| 22 | pinned-seed kind assertions of `testArenaKeepsTheSpawnShaft` (part of a keep) | overtaken | | |
+| 23 | seed 42 in `testTooSmallWorldHasNoArena` (part of a keep) | done | Take the too-small arena worlds from the daily seed | 11.7 -> 7.0 |
+| extra | doc comment in `StreamedLavaBand.swift`: trim | done | Describe the lava band seed by what it shows | no test |
+
+Of rows 1 to 23, 18 are done, 4 overtaken and 1 not done.
+
+`StreamedWorldBlendTests/testTerrainVersionIsFour` (duplicate) is not among the rows. The first round did not delete it
+(its totals counted it deferred, while `unit-tests.tsv` and its batch table said done); it is overtaken, removed by
+"daily-world-january-3-failures: Give every streamed world a floor under its start".
+
+The second judgement of `worldgen-1` has one non-keep verdict on a test that none of the rows covers:
+`BossArenaGenerationTests/testBossArenaKeepsShaftExitOpen`, cheaper. It is not carried out here; follow-up
+`test-suite-apply-judged-batches`.
+
+The first round's deletions that lean on `StreamedRunReplayTests` and `StreamedWorldPriorityReplayTests` stand:
+`boss-arena-daily-seeds` changed only an import, a seed literal and comments in the former, and a comment in the latter.
+
+### Typed seeds in hosted tests
+
+A test that types a seed into the app takes the day's seed (`DailyWorld.seeds`) unless what it asserts holds only for
+the recorded world. The route scripts themselves are unchanged: `HeadlessStateRouteTests` puts the day's seed in for
+every route that types a seed, except those in `fixedSeedRoutes`.
+
+- On the day's seed: the routes `boss-arena`, `brush-outline`, `cave-run`, `debug-panel`, `died`, `inventory`, `map`,
+  `material-picker`, `paused`, `sanctuary`, `sanctuary-perk-taken`, `sanctuary-shop-rerolled`,
+  `sanctuary-wand-assembly` and `streamed-creature`; in `HeadlessHostTests`, the `startRun` helper, the slider drag test
+  and `testPointerCellRecomputedAsCameraMoves`. Both classes passed on each of the five daily seeds.
+- Not done, still on a fixed seed; follow-up `hosted-route-daily-seeds`. The routes below compare no stored output, so
+  the stored-output exception of `AGENTS.md` does not cover them. They were not tried on the daily seeds.
+
+| route | seed | what holds only for that world |
 |---|---|---|
-| `StreamedPregenerationTests/testOffOnAndDelayedRunsMatchEveryStep` | cheaper | the TSan gate selects the test |
-| shared CaveRun row in `UICatalog.swift` (the rest of `testShopSmallPhoneEntriesDrawALitReroll`) | cheaper | under `Sources/` |
-| doc comment in `StreamedLavaBand.swift` | trim | under `Sources/` |
-| `WandLightDarkCaveTests`: the three tests of the moments share one play | cheaper | saved nothing and was reverted: the unit runner puts the three tests in separate processes, so each played the scenario |
-| `LevelCompleteTransitionTests`: from-every-height and whatever-tick (cheaper), no-paint-for-level-two (duplicate) | cheaper, duplicate | file held by `boss-arena-daily-seeds` |
-| `StreamedWorldSlowTests` pocket materials (cheaper), replay digests (covered); `StreamedRunBodySplashTests/testEntryThrowsExactlyOnceFromEveryHeight` (cheaper) | | held |
-| `StreamedRunTests`: two tests merged into one | cheaper | held |
-| `BossArenaGenerationTests` (300 seeds covered; enclosed seeds, loose material, spawn-goal-vaults, flag-off cheaper), `CreatureRosterBreadthTests` (3 cheaper), `NestPlacementTests` (full matrix cheaper, placement time low value) | | held (trial batch `worldgen-1`) |
-| pinned-seed kind assertions of `testArenaKeepsTheSpawnShaft`; seed 42 in `testTooSmallWorldHasNoArena` | part of a keep | held |
+| `sanctuary-shop-bought` | 42 | buys offers 10, 7, 5 and 0 of that seed's 11-offer list |
+| `streamed-hurt` | 2 | a first fall that hurts |
+| `streamed-corridor` | 28 | a first fall that hurts and does not kill; seed 7 dies from the same start (`docs/game-states.md`) |
+| `streamed-died` | 351 | a lethal first fall |
+| `streamed-map`, `streamed-map-local` | 7 | two blasts at a fixed pixel, then a recorded survivable drop of about 290 cells |
+| `streamed-sanctuary` | 6275742153477980177 | a recorded path walked to fixed depths |
+| `streamed-run`, `streamed-gallery`, `explosion-brush` | 7 | the test asserts full health; `explosion-brush` lost health in 3 of 46 runs on random seeds |
 
-Some deletions lean on `StreamedRunReplayTests` and `StreamedWorldPriorityReplayTests`, which `boss-arena-daily-seeds`
-changes. If that branch changes more than imports, seed literals or comments there, those two proofs must be repeated.
+Other typed numbers in hosted tests name no generated world (text entry, slot metadata, authored fixtures, parser
+input, audio and renderer keys), with one exception that is left as it is:
+`GameModelTitleScreenTests` types a seed and calls `restart()`, which discards the text and loads the app's default
+world, seed 42.
 
-Hosted tests still type seeds 42 and 2, against the daily-seed rule of `AGENTS.md`.
+### Break proofs added for existing assertions
+
+Four assertions of the first round had no break of their own. Each break was temporary; line numbers are from the run.
+
+| assertion | break | failing line |
+|---|---|---|
+| the app screen is `.playing` after `dig-to-exit` | `model.pause()` at `.arrived` in `HeadlessSession.swift` | `HeadlessStateRouteTests.swift:220`: `("paused") is not equal to ("playing") - sanctuary-perk-taken` |
+| gate self-test: unit tests get the benchmark gate variable | the variable removed from `checks.sh` | `L1 --full runs its steps and no others: the unit tests did not get NOIRPX_BENCHMARK_GATE=1` |
+| gate self-test: one CPU time line per step | the CPU line removed | `L1 --full runs its steps and no others: not one CPU time, in seconds, for each step` |
+| gate self-test: TSan build is a step of its own | the build step removed | `L1 --full runs its steps and no others: not exactly the --full steps` |
 
 ### Judged tests by batch
 
@@ -537,11 +675,11 @@ Hosted tests still type seeds 42 and 2, against the daily-seed rule of `AGENTS.m
 
 | class | tests | s | verdict | status | Fable's reason |
 |---|---|---|---|---|---|
-| LevelCompleteTransitionTests | testDigToExitFromEveryHeightAboveTheBand | 115.7 | cheaper | deferred: file held by boss-arena-daily-seeds | the worker clear does not depend on height; keep heights 1, 4, 5, 40 (about 51 s) |
-| LevelCompleteTransitionTests | testDigToExitReachesTheSanctuaryWhateverTickItDigsOn | 35.6 | cheaper | deferred: file held by boss-arena-daily-seeds | outcome did not depend on the dig tick; keep ticks 0, 70, 200 (about 21 s) |
+| LevelCompleteTransitionTests | testDigToExitFromEveryHeightAboveTheBand | 115.7 | cheaper | done: renamed testDigToExitFromHeightsAboveTheBand | the worker clear does not depend on height; keep heights 1, 4, 5, 40 (about 51 s) |
+| LevelCompleteTransitionTests | testDigToExitReachesTheSanctuaryWhateverTickItDigsOn | 35.6 | cheaper | done | outcome did not depend on the dig tick; keep ticks 0, 70, 200 (about 21 s) |
 | LevelCompleteTransitionTests | testExitShaftEndsWithItsRunGeneration | 8.9 | keep | kept | only test of a restart before the request, mid-fall, and a stale generation |
 | LevelCompleteTransitionTests | testTriggerRearmsForLevelTwoLatch, testNewRunAfterLatchRearms, testCompletionSendsOneNextLevelThenSanctuaryThenLevelTwo, testLevelTransitionsKeepRunIdentity, testPlayTimeNeverDropsThroughSanctuaryAndLevelTwo, testTwoContinueTapsEnterLevelTwoOnce, testSaveAndQuitInSanctuaryLoadsBackAndExits, testBuySpellAndWandShowInEditAndCarryToLevelTwo, testNoSanctuaryStartsLevelTwoDirectly, testExitReadoutFallsAndHidesInSanctuary, testSaveInSanctuaryWritesSlotWithNextLevel, testDigToExitRefusesTitlePausedAndSanctuary, testPausedLatchSendsNothingUntilResume, testIndexedBuyTagBuysEachKind, testOutOfRangeBuyTagIgnored, testGoldGrantHasNoPlayerPath, testPanelKeysActOnlyWhilePanelShown, testExitShaftClearHasNoPlayerPath, testRenderFrameCarriesExitBoundaryRowOnFullAndIncrementalPaths | 24.2 | keep | kept | each pins a distinct behaviour, including the sanctuary save and resume tests |
-| LevelCompleteTransitionTests | testDigToExitLeavesNoPaintForLevelTwo | 1.7 | duplicate | deferred: file held by boss-arena-daily-seeds | covered by the arrival section of testExitShaftEndsWithItsRunGeneration |
+| LevelCompleteTransitionTests | testDigToExitLeavesNoPaintForLevelTwo | 1.7 | duplicate | done | covered by the arrival section of testExitShaftEndsWithItsRunGeneration |
 | HeadlessStateRouteTests | testRouteGroup5, testRouteGroup2, testRouteGroup1, testRouteGroup3, testRouteGroup6, testRouteGroup4, testRouteGroup8, testRouteGroup0, testRouteGroup7, testRouteGroup9 | 140.3 | keep | kept (assertions added after dig-to-exit) | only test that runs the 30 goto route scripts; pacing is written into the routes |
 | HeadlessStateRouteTests | testStreamedRoutesTypeTheirSeed, testRunSummaryNamesTheSeedOrSaysNoRun, testRoutesLeaveUntilOnTheSharedLimit, testEveryAppScreenHasARoute, testRouteGroupsStayBounded | 0.1 | keep | kept | static guards on the route files |
 
@@ -579,7 +717,7 @@ Hosted tests still type seeds 42 and 2, against the daily-seed rule of `AGENTS.m
 | class | tests | s | verdict | status | Fable's reason |
 |---|---|---|---|---|---|
 | StreamedLavaBandTests | testTwoFreshRunnersEndEqual | 27.6 | covered | done | covered by the committed fingerprint test (and the catalog render test): same end state, and across processes |
-| StreamedLavaBandTests | testSeedIsTheFirstWhoseWidestCameraShowsLavaUnhurt | 1.1 | cheaper | done | the loop over seeds 1 and 2 pins two unused worlds; renamed testWidestCameraShowsLavaUnhurt (doc trim under Sources/ deferred) |
+| StreamedLavaBandTests | testSeedIsTheFirstWhoseWidestCameraShowsLavaUnhurt | 1.1 | cheaper | done | the loop over seeds 1 and 2 pins two unused worlds; renamed testWidestCameraShowsLavaUnhurt; the scenario's doc comment was trimmed in the second round |
 | StreamedLavaBandTests | testLavaComesIntoViewAtTheMeasuredTickAndStays | 0.7 | keep | kept | no reason given in the report |
 | StreamedLavaBandTests | testEveryCapturedFollowViewIsResident | 0.5 | covered | done | covered by the render test, which asserts framesWithUnloadedChunks == 0 for every streamed scenario; the three sizes give one viewport |
 | StreamedBiomeTransitionTests | testTwoFreshRunnersEndEqual | 27.7 | covered | done | covered by the committed fingerprint test (and the catalog render test): same end state, and across processes |
@@ -607,12 +745,12 @@ Hosted tests still type seeds 42 and 2, against the daily-seed rule of `AGENTS.m
 | class | tests | s | verdict | status | Fable's reason |
 |---|---|---|---|---|---|
 | StreamedWorldSlowTests | testFullDescentMeetsCeilingsAndTickBudget | 64.7 | keep | kept | only enforcement of the streaming benchmark's dwell reasons |
-| StreamedWorldSlowTests | testDifferentPocketMaterialsAreNeverAdjacent | 32.7 | cheaper | deferred: file held by boss-arena-daily-seeds | one full-width interior strip still exercises the seam; offsets 0 and 2048 (about 16 s) |
-| StreamedWorldSlowTests | testReplayDigestsEqualEveryTick | 15.5 | covered | deferred: file held by boss-arena-daily-seeds | covered by StreamedWorldReplayTests/testTwoRunsMatchEveryTick (about 15 s) |
+| StreamedWorldSlowTests | testDifferentPocketMaterialsAreNeverAdjacent | 32.7 | cheaper | done | one full-width interior strip still exercises the seam; offsets 0 and 2048 (about 16 s) |
+| StreamedWorldSlowTests | testReplayDigestsEqualEveryTick | 15.5 | covered | done | covered by StreamedWorldReplayTests/testTwoRunsMatchEveryTick (about 15 s) |
 | StreamedWorldSlowTests | testPerCellReferenceMatchesRectsAcrossEveryBoundary | 1.2 | keep | kept | no reason given in the report |
-| StreamedPregenerationTests | testOffOnAndDelayedRunsMatchEveryStep | 79.0 | cheaper | deferred: the TSan gate selects this test | the gate's slow tier forces a digest on every step; the sparse schedule still puts every installed chunk in one (about 64 s) |
+| StreamedPregenerationTests | testOffOnAndDelayedRunsMatchEveryStep | 79.0 | cheaper | done | the gate's slow tier forces a digest on every step; the sparse schedule still puts every installed chunk in one (about 64 s) |
 | StreamedPregenerationTests | testCacheStaysBoundedAndInsideKeep, testIdleWorkersServeNextStepFromCache, testCacheInstallsKeepCreatureSpawnPlansUntilEviction, testStalledWorkersNeverBlockSteps, testLateWorkerResultIsDiscardedAndTickGenerates, testPregenerationIsOnByDefault, testReleasingWorldStopsWorkers, testCacheByteCostMatchesDocumentedBound | 6.2 | keep | kept | only class testing ChunkPregenerator; also the TSan lane's thread-safety proof |
-| StreamedRunBodySplashTests | testEntryThrowsExactlyOnceFromEveryHeight | 42.5 | cheaper | deferred: file held by boss-arena-daily-seeds (fixture file) | supply empty chunks for the restored window instead of generating terrain (up to about 35 s, unmeasured) |
+| StreamedRunBodySplashTests | testEntryThrowsExactlyOnceFromEveryHeight | 42.5 | cheaper | not done: generation is not the cost | supply empty chunks for the restored window instead of generating terrain (up to about 35 s, unmeasured) |
 | StreamedRunBodySplashTests | testReplayMatchesAfterSaveBetweenQueueAndApply | 23.8 | keep | kept | only streamed save between queueing and applying a throw; save/resume and worker-count proof |
 | StreamedRunBodySplashTests | testFailedStepQueuesNoThrow, testJumpShortDropAndLongFallSplashWaterAndOil, testFatalLandingAndDeadCharacterThrowNothing, testHardSandLandingThrowsBesideFeet | 7.3 | keep | kept | no reason given in the report |
 | StreamedWorldPrioritySlowTests | testPriorityReplayDigestsEqualEveryTick | 51.3 | covered | done | covered by StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick |
@@ -621,14 +759,14 @@ Hosted tests still type seeds 42 and 2, against the daily-seed rule of `AGENTS.m
 | StreamedWorldBlendTests | testDeeperOwnerShareRisesAcrossEveryZone | 11.5 | keep | kept | only share-gradient proof for the blend zones |
 | StreamedWorldBlendTests | testDeeperPaletteShareRisesOnEqualThresholdBoundaries | 8.8 | keep | kept | named in an open goal; its 32-seed pool is removed by the other session's pending diff |
 | StreamedWorldBlendTests | testBlendZonesStayWithinActingBudget, testRectPathMatchesReferenceInBlendZones, testCellsOutsideBlendZonesMatchPinnedFingerprint, testOwnerNoiseStepBetweenNeighboursIsAtMost2304, testBoundaryMovesAtMostOneRowPerColumn, testBlendWeightRisesFromZeroToFullAcrossTheZone | 2.7 | keep | kept | includes stored output on two recorded seeds, which the seed rule allows |
-| StreamedWorldBlendTests | testTerrainVersionIsFour | 0.0 | duplicate | done | StreamedWorldGeneratorFingerprintTests asserts the same constant |
+| StreamedWorldBlendTests | testTerrainVersionIsFour | 0.0 | duplicate | overtaken | StreamedWorldGeneratorFingerprintTests asserts the same constant |
 
 #### presentation-4
 
 | class | tests | s | verdict | status | Fable's reason |
 |---|---|---|---|---|---|
 | UICatalogTests | testRenderingTwiceGivesIdenticalBytes | 14.5 | keep | kept | only determinism test for the catalog pictures and only duplicate-name check |
-| UICatalogTests | testShopSmallPhoneEntriesDrawALitReroll | 6.6 | cheaper | done in part: catalog built once in the loop; shared CaveRun row deferred (Sources/) | built the whole catalog once per name |
+| UICatalogTests | testShopSmallPhoneEntriesDrawALitReroll | 6.6 | cheaper | done: catalog built once in the loop, and one CaveRun shared inside `UICatalog.swift` | built the whole catalog once per name |
 | UICatalogTests | testBoughtSanctuaryEntryLacksTheFirstOfferOfEachKind, testHostErrorEntriesShowTheErrorWithTheDebugPanelClosed, testEveryStandardHUDComponentDrawsInSomeEntry, testStreamedGoldEntriesShowTheTotal, testShopPhoneEntryDrawsEveryOfferInsideTheSafeArea, testPerkEffectsEntriesShowTheEffectiveManaCost, testQuickHandsWandPanelEntriesShowTheEffectiveRecharge, testWandAssemblyEntryDrawsAPanelReadyToAssemble, testRerollUsedEntryKeepsKindCountsAndDimsReroll, testSanctuaryPerkEntriesShowTheChoice, testDeathSummaryEntriesListPerksAndWand, testLevitationMasterEntryShowsAHalfFullBarOfTheEffectiveMaximum, testCatalogPlayerStatusesSceneCarriesStatuses, testStreamedEntriesShowDepthAndMap | 55.1 | keep | kept | each pins that a named entry shows what its name promises |
 | LightingBenchmarkTests | testLightingPassTimings, testEmitterMergeTimings | 33.4 | cheaper | done | asserts no timing; gate samples are read by nobody; fewer samples keep every assertion |
 | LightingBenchmarkTests | testEmitterMergePictures | 0.0 | keep | kept | skips in the gate; the documented hand tool |
@@ -660,9 +798,9 @@ Hosted tests still type seeds 42 and 2, against the daily-seed rule of `AGENTS.m
 | StreamedCreaturesTests | testSettledSkipMatchesFullPassOverScriptedRunTicks | 13.8 | keep | kept | only proof of the settled skip on the whole run path |
 | StreamedCreaturesTests | testSettledSkipMatchesFullPassOverScriptedSteps | 9.1 | keep | kept | same optimisation on bare population steps, a different path |
 | StreamedCreaturesTests | testCreaturesStayInSimulatedChunksWhileStreaming, testKilledBroodmawSplitsAndTheRunRoundTrips, testContactDeathDropsQueuedWrites, testCreaturesStayFrozenAfterCharacterDies, testSplitSpawnsFewerChildrenAtTheCreatureCap, testCreatureDamagedRunRoundTrips, testKilledRecordForgetsOldestKill, testRestoreDropsCreaturesAndRepopulatesFromPlan, testCreatureBlastHurtsAndBlocksSaveWhileQueued, testCastSpellKillsCreature, testKilledSpawnDoesNotReturn, testCreatureLeavingSimulatedChunksReturnsFromPlan, testCrawlerBitesCharacter, testMaterialDeathDropsQueuedWrites, testPaintedBlastDoesNotDamageStreamedCharacter, testWanderedCreatureKeepsIdentityAndIsNotRespawned, testDisabledPopulationSpawnsNothing, testPopulationMatchesPlanOfSimulatedChunks | 4.1 | keep | kept | all under 0.9 s |
-| StreamedRunTests | testRunFollowsPriorityPolicy | 3.1 | cheaper | deferred: file held by boss-arena-daily-seeds | identical run to the next test; merge, no assertion dropped (about 2.7 s for the pair) |
+| StreamedRunTests | testRunFollowsPriorityPolicy | 3.1 | cheaper | done | identical run to the next test; merge, no assertion dropped (about 2.7 s for the pair) |
 | StreamedRunTests | testStoreRoundTripThroughSession, testGalleryWalk, testFocusStepNeverExceedsDeclaredSpeed, testDescentCrossesThreeGenerationChunks, testCastChangesOnlyResidentChunks, testGalleryStartNamesItsBand, testBottomEdgeStartKeepsOnlyInWorldChunks, testAdvanceRejectsStaleResidencyAndKeepsRun, testPaintNonResidentDropsAndChangesNothing, testBiomeNameFollowsTheCharacterAcrossBoundaryOne, testResidencyMaskSemantics, testFocusClampsAtWorldEdges, testSpawnOnPadInsideSpawnRoomAndResident, testInvalidStartsThrow, testPaintResidentAppearsNextSnapshot, testFastestCharacterMovesStayWithinFocusSpeed | 13.5 | keep | kept | each under 3 s |
-| StreamedRunTests | testPriorityRunKeepsGrownViewResident | 2.7 | cheaper | deferred: file held by boss-arena-daily-seeds | identical run to the previous test; merge, no assertion dropped (about 2.7 s for the pair) |
+| StreamedRunTests | testPriorityRunKeepsGrownViewResident | 2.7 | cheaper | done | identical run to the previous test; merge, no assertion dropped (about 2.7 s for the pair) |
 | StreamedRunTests | testFocusPolicyGrownViewHoleCount | 1.7 | keep | kept | pins the focus-radius policy the gated benchmark and PLAN.md rest on |
 
 #### streamed-3
@@ -684,28 +822,31 @@ Hosted tests still type seeds 42 and 2, against the daily-seed rule of `AGENTS.m
 |---|---|---|---|---|---|
 | SandboxShowcaseTests | testLavaMeetsWaterBoilsFarMoreWaterThanItTurnsToStone, testLevelExitBandShowcaseDrawsMarkerThroughScenarioRender, testPlayerHazardStatusesOutlastContact, testMaterialTerrainTiersInteractionsWithinTimeBox, testBombCraterDigsSandAndRockWithinTimeBox, testBrakedFallClimbsAtFullSpeedThenBrakesTheDropAndLandsUnharmed, testLiquidImpactSplashPlaysEachLanding, testWaterGlintLightsSurfaceAtGrazingAngles, testLavaPoursThroughTheBurningFireColumn, testFireboltsIgniteTheOilPool, testPlayerStatusEffectsShowsBurningThenWetThenStun, testPayloadSpeedUpThrowsTheSecondBombFarther, testLightThroughLiquidsTintsSubmergedSand, testCreatureUnderpassChaseReachesPlayer, testCreaturePaletteLineupKeepsAllSixSpeciesAliveBesideLava, testCorpseSettlesBurnsToAshAndLootIsCollected, testGlassCannonShardKillsTheCrawlerWhoseBiteDoesNoHarm, testBombCraterDebrisLandsInWater, testWandPartFlagsInteractionFinishesInsideTheTimeBox, testCreaturesChaseHaltAtTheTrenchesAndBurn, testLiquidCurrentCarryMovesTheAirbornePlayerDownstream, testExplosionBlastShapeCratersRoundAndShadowsBehindWallWithinTimeBox, testNestedPayloadChainReleasesBothHopsInsideTimeBox, testWandPartFlagsCastsBothGroupsFreeStraightAndChained, testWandPartFlagsWithoutNoSpreadScattersTheSpells, testHazardDamageTicksLowersHealthEveryTick, testDrawManyVolleyFiresTwoSpellsTogetherAndThirdOneStepLater, testWandPartFlagsWithoutChainCastFiresOneSpellPerStep, testWandPartDropsAndIsCollectedInsideTimeBox, testHexmageVolleyHitsThePlayer, testEmissiveSelfLightKeepsLoneEmittersReadable, testWandPartFlagsWithoutAlwaysCastFiresNoFirebolts, testTimerBoltReleasesItsBombSixtyTicksIntoFlight, testLevelTransitionShowcaseErasesFallsAndLatchesInTheBand, testTurretmothBoltLowersPlayerHealthOnce, testExplosionFlashBurstFadesWithinTimeBox, testJumpBufferLandingJumpsOnFirstGroundedTick, testWandPartFlagsWithoutManaFreeCannotStartTheCast, testCreatureSpeciesGalleryKeepsEverySpeciesAliveInItsOwnChamberAndInFrame | 6.1 | keep | kept | the time-box tests AGENTS.md requires per showcase scenario; slowest 1.1 s |
 | WandLightDarkCaveTests | testOnlyThisScenarioIsRenderedWithTheGamesAmbient | 2.1 | cheaper | done | only frame 20 is compared; stop each render after it |
-| WandLightDarkCaveTests | testTheTipChangesSideAtTheTurn, testTheGlowSlidesAlongTheCeilingWithTheTip, testSheRunsTurnsAndStopsAtTheTicksTheRationaleNames | 3.9 | cheaper | deferred: the shared play saved nothing and was reverted | three tests replay the same scenario; build it once |
+| WandLightDarkCaveTests | testTheTipChangesSideAtTheTurn, testTheGlowSlidesAlongTheCeilingWithTheTip, testSheRunsTurnsAndStopsAtTheTicksTheRationaleNames | 3.9 | cheaper | done: merged into testTheGlowFollowsHerTipAsSheRunsTurnsAndStops | three tests replay the same scenario; build it once |
 
 #### worldgen-1
 
+The first answers. A second judgement of the three classes, as they were before the verdicts were carried out, is in
+`verdicts/worldgen-1.md`.
+
 | class | tests | s | verdict | status | Fable's reason |
 |---|---|---|---|---|---|
-| BossArenaGenerationTests | testPlacementSucceedsOnThreeHundredSeeds | 291.3 | covered | deferred: file held by boss-arena-daily-seeds | covered by testEverySeedHasOneArenaAndRepeats (the other session's pending diff deletes it) |
-| BossArenaGenerationTests | testArenaKeepsTheSpawnShaftOnEnclosedSeeds | 77.2 | cheaper | deferred: file held by boss-arena-daily-seeds | drop 45 pinned seeds for a synthetic-grid placer test |
+| BossArenaGenerationTests | testPlacementSucceedsOnThreeHundredSeeds | 291.3 | covered | overtaken | covered by testEverySeedHasOneArenaAndRepeats |
+| BossArenaGenerationTests | testArenaKeepsTheSpawnShaftOnEnclosedSeeds | 77.2 | cheaper | overtaken | drop 45 pinned seeds for a synthetic-grid placer test |
 | BossArenaGenerationTests | testDoorIsReachableFromTheBottomRow, testClosedDoorSealsTheArena, testEverySeedHasOneArenaAndRepeats, testOpenRouteFromSpawnToDoorAndGoal, testArenaMatchesTheTemplateAndOverlapsNothing, testBossAndAddBodiesStandInOpenCells, testFullChargeClimbsAtLeastTheSearchBudget, testTemplateGeometryInBothOrientations, testConnectorKeepOutGeometry, testContainsBodyNeedsTheWholeBodyInside, testNoFreePositionLeavesTheGridUnchanged | 91.0 | keep | kept | five daily seeds, or 0.001 s tests |
-| BossArenaGenerationTests | testArenaKeepsTheSpawnShaft | 17.8 | keep | kept (drop pinned-seed kind assertions: deferred, file held) | five daily seeds |
-| BossArenaGenerationTests | testNoLooseMaterialBesideTheDoor | 9.7 | cheaper | deferred: file held by boss-arena-daily-seeds | move the 12-cell loop into the template test |
-| BossArenaGenerationTests | testArenaKeepsSpawnGoalVaultsAndStructures | 9.0 | cheaper | deferred: file held by boss-arena-daily-seeds | generate one daily-seed world |
-| BossArenaGenerationTests | testFlagOffLeavesEveryLevelWithoutAnArena | 5.7 | cheaper | deferred: file held by boss-arena-daily-seeds | drop the 8-level loop |
-| BossArenaGenerationTests | testTooSmallWorldHasNoArena | 3.7 | keep | kept (seed 42 to daily seed: deferred, file held) | no other reason given |
-| CreatureRosterBreadthTests | testCaveRunSamplePlacesEveryRosteredSpeciesButTheListedGaps | 141.6 | cheaper | deferred: file held by boss-arena-daily-seeds | treat as stored output: five recorded seeds, 72 runs to 40 |
-| CreatureRosterBreadthTests | testSameSeedRunsMatchAtEveryLevel | 45.3 | cheaper | deferred: file held by boss-arena-daily-seeds | daily seed at 512x256, with a non-empty assertion |
-| CreatureRosterBreadthTests | testLevelOneAddsOnlyHarmlessCreaturesToMain | 16.9 | cheaper | deferred: file held by boss-arena-daily-seeds | check the species statically; move the attacker cap into the sweep |
+| BossArenaGenerationTests | testArenaKeepsTheSpawnShaft | 17.8 | keep | kept (the pinned-seed kind assertions it was to drop: overtaken) | five daily seeds |
+| BossArenaGenerationTests | testNoLooseMaterialBesideTheDoor | 9.7 | cheaper | done | move the 12-cell loop into the template test |
+| BossArenaGenerationTests | testArenaKeepsSpawnGoalVaultsAndStructures | 9.0 | cheaper | done | generate one daily-seed world |
+| BossArenaGenerationTests | testFlagOffLeavesEveryLevelWithoutAnArena | 5.7 | cheaper | done | drop the 8-level loop |
+| BossArenaGenerationTests | testTooSmallWorldHasNoArena | 3.7 | keep | kept (seed 42 to daily seed: done) | no other reason given |
+| CreatureRosterBreadthTests | testCaveRunSamplePlacesEveryRosteredSpeciesButTheListedGaps | 141.6 | cheaper | overtaken | treat as stored output: five recorded seeds, 72 runs to 40 |
+| CreatureRosterBreadthTests | testSameSeedRunsMatchAtEveryLevel | 45.3 | cheaper | done | daily seed at 512x256, with a non-empty assertion |
+| CreatureRosterBreadthTests | testLevelOneAddsOnlyHarmlessCreaturesToMain | 16.9 | cheaper | done | check the species statically; move the attacker cap into the sweep |
 | CreatureRosterBreadthTests | testEverySpeciesIsDistinct, testEffectiveBudgetsStayWithinTheGlobalCap, testNoTwoBiomesHoldTheSameSpecies, testRostersAndSplitsReachNineteenSpecies | 0.0 | keep | kept | no reason given in the report |
-| NestPlacementTests | testFullMatrixOneToFiveValidNests | 166.9 | cheaper | deferred: file held by boss-arena-daily-seeds | one full-size world per level |
+| NestPlacementTests | testFullMatrixOneToFiveValidNests | 166.9 | cheaper | done | one full-size world per level |
 | NestPlacementTests | testPlacementValidity | 1.8 | keep | kept | five daily seeds |
 | NestPlacementTests | testBiomeVariation, testExclusionZones, testMaxNestsPerLevel, testBiomeNameChangesNests, testSmallWorldAndEmptyRoster, testConfigTable | 0.3 | keep | kept | no reason given in the report |
-| NestPlacementTests | testPlacementTime | 0.0 | low value | deferred: file held by boss-arena-daily-seeds | asserts nothing |
+| NestPlacementTests | testPlacementTime | 0.0 | low value | done | asserts nothing |
 | NestPlacementTests | testDeterminism | 0.0 | keep | kept | stored output |
 
 ### Script self-tests
@@ -729,52 +870,71 @@ Batch `gate-scripts` (`verdicts/gate-scripts.md`, per case there).
 
 No script verdict touches determinism, replay, save or thread safety.
 
+### Recorded and not carried out
+
+Four batches the first round left are judged, with every test named in `verdicts/`. Nothing from them is carried out:
+`test-suite-apply-judged-batches` takes the verdicts other than keep. No `duplicate` or `covered` row is proved by a
+deliberate break yet. The test counts are those of the tree when judged.
+
+| batch | tests | keep | cheaper | duplicate | covered | low value |
+|---|---|---|---|---|---|---|
+| worldgen-2 | 45 | 31 | 5 | 5 | 4 | 0 |
+| worldgen-3 | 35 | 28 | 2 | 3 | 1 | 1 |
+| saves-1 | 19 | 15 | 4 | 0 | 0 | 0 |
+| presentation-1 | 31 | 22 | 2 | 1 | 3 | 3 |
+| total | 130 | 96 | 13 | 9 | 8 | 4 |
+
 ## Classes not judged
 
-Held classes are in files that `boss-arena-daily-seeds` changes. Some held classes in a judged batch got a verdict all
-the same; those are recorded and deferred above. `HeadlessWatchdogTests` (4 tests, shown as context in
-`presentation-4`) got no verdict because it is held.
+A batch is judged when a report in `verdicts/` names its tests. The batches below are not: "held" means their files
+were being changed by other work during the first round, "cut" that the round ended before reaching them. Judging costs
+about USD 2.5 a batch, so each has a goal that takes it.
 
-| batch | classes | why not judged |
-|---|---|---|
-| worldgen-2 | CaveWorldGenTests | held |
-| worldgen-3 | CaveWorldGenTests, GeneratedRangedCreatureTests, CaveStructureTemplateTests | held |
-| worldgen-4 | CreatureSpawnTests | not reached before the cut |
-| streamed-4 | StreamedWorldPriorityTests, StreamedCreatureSpawnPlanTests | held |
-| streamed-5 | StreamedWorldGenerationTests, StreamedRunGoldTests, StreamedWorldResidencyTests | held |
-| saves-1 | StreamedRunSaveResumeTests, BossSaveTests | held |
-| saves-2 | SaveResumeTests, CreatureRelationsSaveTests | held |
-| saves-3 | DebrisSaveTests | held |
-| saves-4 | SaveCodecTests | held |
-| saves-5 | StreamedRunDecodeMutationTests, SaveChecksumTests | not reached before the cut |
-| saves-6 | SaveDecodeHardeningTests | held |
-| saves-7 | SanctuarySaveCodecTests | held |
-| saves-8 | StreamedRunCodecTests | held |
-| saves-9 | PickupSaveTests, MaterialThrowSaveTests, StreamedRunWandSaveTests | held |
-| replay-1 | StreamedRunReplayTests, CaveSpawnReplayTests, PhasedScheduleTests | held |
-| replay-2 | WorkerInputDeterminismTests, StreamedWorldPriorityReplayTests, ReplayPlayerTests, AudioContactPhasedTests, StreamedWorldReplayTests | not reached before the cut |
-| presentation-1 | IncrementalSnapshotTests | held |
-| presentation-2 | BossRunTests | held |
-| presentation-3 | CaveRunLevelTransitionTests | held |
-| presentation-5 | SanctuaryShopRerollTests, SimBenchmarkAllocationRunTests, CaveRunBodySplashTests | held |
-| presentation-6 | CaveRunTests | held |
-| presentation-7 | RenderFrameContractTests, HUDOverLavaEvidenceTests, WitchCollapseTests, ParityTest, PaintStrokeCoalescingTests | not reached before the cut |
-| presentation-8 | BossBarTests, CreatureRenderingTests, RenderGraphTests, PaintStrokeTests | held |
-| presentation-9 | WitchHatRunTests, CreatureFactionCombatTests, SnapshotTableRetentionTests | not reached before the cut |
-| presentation-10 | PaintedBlastTests, SanctuaryPerkChoiceTests, SanctuaryTests | held |
-| presentation-11 | CaveRunJumpBufferTests, WitchMotionTests, LightTileListsTests, StreamedSaveHeavyDigBenchmark | not reached before the cut |
-| hosted-run-3 | RunLoadTransitionTests | held |
-| hosted-run-4 | RunSavePermadeathHostTests, SanctuaryPerkHostTests, LevelBuildFailureTests, WandAssemblyHostTests | held |
-| hosted-run-5 | RestartKeepsRunModifiersTests, DailyRunTests, CraftingDeliveryTests, StreamedRunSaveSlotHostTests | not reached before the cut |
-| hosted-run-6 | StreamedRunHostTests | held |
-| hosted-io-1 | SimulationWorkerInputTests, GameModelInputAdapterTests, WitchMetalTests | held |
-| hosted-io-2 | HostPhasedScheduleTests, AudioOcclusionLiveWiringTests, GameModelStingerTests | held |
-| hosted-io-3 | ReplayRecorderHostTests, MetalRendererTests | held |
-| hosted-io-4 | GameModelTitleScreenTests, AudioEngineTests | not reached before the cut |
-| hosted-io-5 | PaintStrokeWorkerTests, AudioEngineMusicLayersTests, GameModelMusicTests, AudioEngineMixerTests | not reached before the cut |
-| hosted-io-6 | SandboxWorkerTests, WorkerWandOwnershipTests | held |
+| batch | classes | why not judged in the first round | taken by |
+|---|---|---|---|
+| saves-2 | SaveResumeTests, CreatureRelationsSaveTests | held | `test-suite-judge-slow-batches` |
+| saves-3 | DebrisSaveTests | held | `test-suite-judge-slow-batches` |
+| saves-5 | StreamedRunDecodeMutationTests, SaveChecksumTests | cut | `test-suite-judge-slow-batches` |
+| replay-1 | StreamedRunReplayTests, CaveSpawnReplayTests, PhasedScheduleTests | held | `test-suite-judge-slow-batches` |
+| presentation-2 | BossRunTests | held | `test-suite-judge-slow-batches` |
+| presentation-3 | CaveRunLevelTransitionTests | held | `test-suite-judge-slow-batches` |
+| presentation-5 | SanctuaryShopRerollTests, SimBenchmarkAllocationRunTests, CaveRunBodySplashTests | held | `test-suite-judge-slow-batches` |
+| presentation-7 | RenderFrameContractTests, HUDOverLavaEvidenceTests, WitchCollapseTests, ParityTest, PaintStrokeCoalescingTests | cut | `test-suite-judge-slow-batches` |
+| presentation-8 | BossBarTests, CreatureRenderingTests, RenderGraphTests, PaintStrokeTests | held | `test-suite-judge-slow-batches` |
+| hosted-run-4 | RunSavePermadeathHostTests, SanctuaryPerkHostTests, LevelBuildFailureTests, WandAssemblyHostTests | held | `test-suite-judge-slow-batches` |
+| hosted-run-5 | RestartKeepsRunModifiersTests, DailyRunTests, CraftingDeliveryTests, StreamedRunSaveSlotHostTests | cut | `test-suite-judge-slow-batches` |
+| hosted-io-1 | SimulationWorkerInputTests, GameModelInputAdapterTests, WitchMetalTests | held | `test-suite-judge-slow-batches` |
+| hosted-io-2 | HostPhasedScheduleTests, AudioOcclusionLiveWiringTests, GameModelStingerTests | held | `test-suite-judge-slow-batches` |
+| worldgen-4 | CreatureSpawnTests | cut | `test-suite-judge-remaining-batches` |
+| streamed-4 | StreamedWorldPriorityTests, StreamedCreatureSpawnPlanTests | held | `test-suite-judge-remaining-batches` |
+| streamed-5 | StreamedWorldGenerationTests, StreamedRunGoldTests, StreamedWorldResidencyTests | held | `test-suite-judge-remaining-batches` |
+| saves-4 | SaveCodecTests | held | `test-suite-judge-remaining-batches` |
+| saves-6 | SaveDecodeHardeningTests | held | `test-suite-judge-remaining-batches` |
+| saves-7 | SanctuarySaveCodecTests | held | `test-suite-judge-remaining-batches` |
+| saves-8 | StreamedRunCodecTests | held | `test-suite-judge-remaining-batches` |
+| saves-9 | PickupSaveTests, MaterialThrowSaveTests, StreamedRunWandSaveTests | held | `test-suite-judge-remaining-batches` |
+| replay-2 | WorkerInputDeterminismTests, StreamedWorldPriorityReplayTests, ReplayPlayerTests, AudioContactPhasedTests, StreamedWorldReplayTests | cut | `test-suite-judge-remaining-batches` |
+| presentation-6 | CaveRunTests | held | `test-suite-judge-remaining-batches` |
+| presentation-9 | WitchHatRunTests, CreatureFactionCombatTests, SnapshotTableRetentionTests | cut | `test-suite-judge-remaining-batches` |
+| presentation-10 | PaintedBlastTests, SanctuaryPerkChoiceTests, SanctuaryTests | held | `test-suite-judge-remaining-batches` |
+| presentation-11 | CaveRunJumpBufferTests, WitchMotionTests, LightTileListsTests, StreamedSaveHeavyDigBenchmark | cut | `test-suite-judge-remaining-batches` |
+| hosted-run-3 | RunLoadTransitionTests | held | `test-suite-judge-remaining-batches` |
+| hosted-run-6 | StreamedRunHostTests | held | `test-suite-judge-remaining-batches` |
+| hosted-io-3 | ReplayRecorderHostTests, MetalRendererTests | held | `test-suite-judge-remaining-batches` |
+| hosted-io-4 | GameModelTitleScreenTests, AudioEngineTests | cut | `test-suite-judge-remaining-batches` |
+| hosted-io-5 | PaintStrokeWorkerTests, AudioEngineMusicLayersTests, GameModelMusicTests, AudioEngineMixerTests | cut | `test-suite-judge-remaining-batches` |
+| hosted-io-6 | SandboxWorkerTests, WorkerWandOwnershipTests | held | `test-suite-judge-remaining-batches` |
 
-Classes under 5 s were not packeted: 416 classes, 4,471 tests, 251.7 s (baseline). Of these, the 4 to 5 s ones are
+`HeadlessWatchdogTests` (4 tests, shown as context in `presentation-4`) has no verdict because it was held;
+`test-suite-judge-remaining-batches` takes it, and also the classes under 5 s.
+
+`BossArenaGenerationTests/testAWitchStandingUnderTheBossDoesNotOverlapIt` (1 test) is not judged either: neither
+judgement of `worldgen-1` names it, because it did not exist when Fable judged. It arrived from `main` with cb44484ba
+("Grow the witch to 7 x 16 cells") when the branch was rebased, so the "Test counts" lists, taken before the rebase, do
+not hold it. `test-suite-judge-remaining-batches` takes it.
+
+Classes under 5 s were not packeted in the first round, which cut at 5 s: 416 classes, 4,471 tests, 251.7 s
+(baseline). Of these, the 4 to 5 s ones are
 `LightingMetalTests` 4.9, `WitchBodyRunTests` 4.8, `TickPassHookTests` 4.8, `GameModelDisplayStateTests` 4.7,
 `RenderBossTests` 4.6, `FireLoopTests` 4.6, `StreamedWorldHeavyDigTests` 4.5, `SimulationCopyIndependenceTests` 4.4,
 `SanctuaryRerollHostTests` 4.4, `LightingFrameRingTests` 4.3 and `WorkerTimingTelemetryTests` 4.0 s.
@@ -783,8 +943,12 @@ Classes under 5 s were not packeted: 416 classes, 4,471 tests, 251.7 s (baseline
 
 - No timing on a quiet machine; no time saving is measured in wall time.
 - No iOS test run beyond the gate's iOS Simulator build.
-- No deliberate break for the hosted "app screen is `.playing` after dig-to-exit" assertion, or for the three new
-  checks of the checks build gate self-test (TSan build step, step CPU lines, benchmark gate variable).
+- Second round: `scripts/checks.sh --quick` and a macOS Release launch passed. The whole hosted suite, `--full` and a
+  build of each commit on its own were not run before delivery. The TSan gate was not repeated after the rebase; the
+  full check of `main` runs it.
+- Second round: the changed `testFullMatrixOneToFiveValidNests` passes the spawn-distance break, and the old 40 worlds
+  were not run against it, so whether the old matrix caught it is unknown.
+- No break shows that a wrong typed seed fails a route or host test; the evidence is the seed line each run logs.
 - Peak memory of the TSan gate inside a lane.
 - `stop-lanes.py` when `ps` fails.
 - The lane message "failed before its first step".

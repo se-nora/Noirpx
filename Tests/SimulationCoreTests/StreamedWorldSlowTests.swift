@@ -5,15 +5,14 @@ import XCTest
 
 /// Slow tier (NOIRPX_SLOW_TESTS=1) for the streamed world: the full
 /// `--streaming` descent and traverse against the ceilings and the tick
-/// budget, the replay script on 1 and 4 workers compared by digest on
-/// every tick, and the generator's seams over full-width strips of every
-/// band. A failure here is answered with a change, not a rerun.
+/// budget, and the generator's seams over full-width strips of every band.
+/// A failure here is answered with a change, not a rerun.
 final class StreamedWorldSlowTests: XCTestCase {
     private let seed: UInt64 = DailyWorld.seed
 
-    /// Per band, 4 full-width 512-row strips starting at the band's nominal
-    /// top `bandSpacing * band` and 1,024, 2,048 and 3,072 rows below it; the
-    /// first holds the boundary to the band above and its blend zone. No two
+    /// Per band, 2 full-width 512-row strips starting at the band's nominal
+    /// top `bandSpacing * band` and 2,048 rows below it; the first holds the
+    /// boundary to the band above and its blend zone. No two
     /// 8-adjacent cells hold different pocket materials: the material seam
     /// keeps a band's two materials apart and the owner seam keeps the pockets
     /// of the two bands sharing a blend zone apart.
@@ -24,7 +23,7 @@ final class StreamedWorldSlowTests: XCTestCase {
         let rows = 512
         for band in 0..<StreamedWorldGenerator.bandCount {
             var pocketMaterials: Set<Material> = []
-            for offset in [0, 1_024, 2_048, 3_072] {
+            for offset in [0, 2_048] {
                 let topDepth = StreamedWorldGenerator.bandSpacing * band + offset
                 let rect = CellRect(minX: 0, minY: -1 - (topDepth + rows - 1), maxX: width - 1, maxY: -1 - topDepth)
                 let cells = generator.materials(in: rect)
@@ -87,21 +86,5 @@ final class StreamedWorldSlowTests: XCTestCase {
         XCTAssertEqual(result.descentTicks, 4_096)
         XCTAssertEqual(result.traverseTicks, 2_048)
         XCTAssertEqual(result.workers, StreamingBenchmark.workerCount)
-    }
-
-    func testReplayDigestsEqualEveryTick() throws {
-        try skipUnlessSlowTier()
-        var first: [UInt64] = []
-        let single = try StreamedWorldReplayTests.runScript(workers: 1) { _, world, _ in
-            first.append(world.snapshot.digest)
-        }
-        var second: [UInt64] = []
-        let parallel = try StreamedWorldReplayTests.runScript(workers: 4) { _, world, _ in
-            second.append(world.snapshot.digest)
-        }
-        XCTAssertEqual(single.workerCount, 1)
-        XCTAssertEqual(parallel.workerCount, 4)
-        XCTAssertEqual(first.count, StreamedWorldReplayTests.lastIndex + 1)
-        XCTAssertEqual(first, second)
     }
 }

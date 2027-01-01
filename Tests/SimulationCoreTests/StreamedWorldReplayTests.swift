@@ -10,8 +10,7 @@ import XCTest
 /// default-tier test compares tick, random state, the dirty and removed sets
 /// and the step report every tick, and the full snapshot and digest every
 /// 16th tick and at the end, for two workers-1 runs and for every count of
-/// `phasedReplayWorkerCounts`; the slow tier (`StreamedWorldSlowTests`)
-/// compares the digest every tick.
+/// `phasedReplayWorkerCounts`.
 final class StreamedWorldReplayTests: XCTestCase {
     /// Kept for the stored digest below, which belongs to this world.
     static let seed: UInt64 = 0x5717_EA3D_0000_0042

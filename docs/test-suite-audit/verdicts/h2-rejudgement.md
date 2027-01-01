@@ -24,4 +24,6 @@ Proofs:
   groups hold no sanctuary route and pass.
 - Break "the `state` reply's screen is always `title`": 15 tests, 28 failures, all ten route groups fail at
   `HeadlessStateRouteTests.swift:141`. With the break removed: 15 tests, 0 failures.
-- The assertion that the app screen is `.playing` after `dig-to-exit` (line 220) has no break of its own.
+- The assertion that the app screen is `.playing` after `dig-to-exit` (line 220) has its own break: `model.pause()`
+  added where `HeadlessSession.digToExit` sees `.arrived` fails `testRouteGroup1` at `HeadlessStateRouteTests.swift:220`,
+  `("paused") is not equal to ("playing") - sanctuary-perk-taken`.

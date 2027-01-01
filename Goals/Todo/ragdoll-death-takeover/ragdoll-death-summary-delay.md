@@ -20,7 +20,7 @@ the witch (HUDLayout.swift:954). The collapse would never be seen.
 
 ## Scope
 
-- The app stays on the playing screen until the collapse reports finished (at most 120 steps, 2 seconds), then
+- The app stays on the playing screen until the collapse reports finished (at most 180 steps, 3 seconds), then
   moves to the death screen once, as now. No skip key; the panel stays where it is.
 - Worker: a dead Cave Run already advances only the body. A dead streamed run calls the body-only step, so its
   world stays frozen (the hold at SimulationWorker.swift:1246-1248), publishes until finished, then holds. Dead

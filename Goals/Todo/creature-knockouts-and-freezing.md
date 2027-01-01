@@ -27,8 +27,8 @@ Rules, numbers and the project owner's decisions are in the parent goal `creatur
   small offset, because a rod must have a length.
 - Unconscious is the existing `stunned` status with a longer duration. `StatusSlots.blocks` is shared with the witch, so the
   attack block for stunned creatures goes into `Creature`.
-- While down, `Creature.advance` skips AI and movement, `bodyCells` returns the cells under the body (worms already return
-  their segments there), and `position` follows the body wherever the standing box fits.
+- While down, `Creature.advance` skips AI and movement, `bodyCells` and `bodyShape` give the cells under the body (worms
+  already give their segments there), and `position` follows the body wherever the standing box fits.
 - Getting up drives the joints from the lying pose back to `CreatureMotion`.
 - Blast damage falls off in the outer half of the reach, down to one basic shot at the rim, for every body, the witch
   included (owner, 2026-12-30: the damage system is consistent for everything alive). Whichever of this goal and

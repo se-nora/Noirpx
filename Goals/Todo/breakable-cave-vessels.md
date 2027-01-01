@@ -34,7 +34,7 @@ Noita-like play (PLAN.md, Living material world and Hostile caves).
   removal, the boss arena and lava containment), so that no later pass breaches,
   deletes or petrifies a vessel. Reuse the seeded placement, exclusion, lava and
   route checks that `world-biome-hazards` delivers; add a "stands on the floor in
-  empty space" mount with the 5x9 body route check.
+  empty space" mount with the 7x16 body route check.
 - Keep out of carved passages, shafts, vaults, structures, hazards and the arena;
   more than 12 cells from spawn and goal; away from dangerous materials, ice,
   anything lava or fire can reach, and loose material overhead.
@@ -60,8 +60,8 @@ World tests use only the daily seeds (`DailyWorld.seeds`).
 - [ ] In the finished world every vessel is intact: closed wood shell, one liquid
       inside, rock beneath.
 - [ ] No vessel overlaps an excluded region or breaks a clearance in Scope, and
-      each borders open space a 5x9 body can reach from the spawn.
-- [ ] The 5x9 body can still get from spawn to goal, and generating without the
+      each borders open space a 7x16 body can reach from the spawn.
+- [ ] The 7x16 body can still get from spawn to goal, and generating without the
       vessel pass changes only vessel cells.
 - [ ] In a simulation without creatures, an untouched vessel keeps its shell and
       all its contents for 600 ticks.

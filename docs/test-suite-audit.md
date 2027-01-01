@@ -459,7 +459,8 @@ what the first deferred, by `test-suite-fable-verdicts`.
   `HUDRender`, `WandLightDarkCaveTests` in `SandboxScenarios`) passed on each of the five daily seeds and the TSan gate
   passed, both before the branch was rebased. The changed hosted classes passed.
 
-`merge-goal.sh`'s `--full` is the gate proof for each final tree.
+The gate proof for the second round's final tree is the merge gate of `merge-goal.sh`, which leaves out the
+ThreadSanitizer replay, and then the full check of `main`, which runs it.
 
 Every verdict is a Fable subagent's, given on evidence without the pass's opinion. The pass adds no opinion of its own
 on any test. Statuses: **kept**, **done** (carried out), **overtaken** (other work removed the test first), **not done**
@@ -942,8 +943,9 @@ Classes under 5 s were not packeted in the first round, which cut at 5 s: 416 cl
 
 - No timing on a quiet machine; no time saving is measured in wall time.
 - No iOS test run beyond the gate's iOS Simulator build.
-- Second round: `scripts/checks.sh` in any mode, the whole hosted suite, a macOS app launch and a build of each commit
-  on its own had not been run when this document was written. `merge-goal.sh`'s `--full` is the gate proof.
+- Second round: `scripts/checks.sh --quick` and a macOS Release launch passed. The whole hosted suite, `--full` and a
+  build of each commit on its own were not run before delivery. The TSan gate was not repeated after the rebase; the
+  full check of `main` runs it.
 - Second round: the changed `testFullMatrixOneToFiveValidNests` passes the spawn-distance break, and the old 40 worlds
   were not run against it, so whether the old matrix caught it is unknown.
 - No break shows that a wrong typed seed fails a route or host test; the evidence is the seed line each run logs.

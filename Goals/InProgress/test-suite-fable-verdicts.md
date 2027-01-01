@@ -119,8 +119,10 @@ No game behaviour change: `Sources/` changes only the UI catalog's shared starti
 the rebase) and a doc comment. Showcase scenario: exempt (tests-only and tooling).
 
 Checks: review APPROVE; tester PASS (93 focused tests, `scripts/checks.sh --quick` exit 0); macOS Release build and
-muted launch. `--full` runs at delivery.
+muted launch. Delivery runs the merge gate of `merge-goal.sh`, which leaves out the ThreadSanitizer replay; the full
+check of `main` runs it.
 
-Unverified: TSan gate and five-seed package runs not repeated after the rebase (delivery `--full` covers TSan only); no
-time saving measured on a quiet machine; the reduced nest matrix passes the spawn-distance break (other nest tests catch
-it) and the old matrix was not run against it; no build of each commit on its own; no screen capture.
+Unverified: TSan gate and five-seed package runs not repeated after the rebase (delivery covers neither; the full check
+of `main` runs the TSan gate); no time saving measured on a quiet machine; the reduced nest matrix passes the
+spawn-distance break (other nest tests catch it) and the old matrix was not run against it; no build of each commit on
+its own; no screen capture.

@@ -8,9 +8,11 @@ quiet machine. Summed per-test seconds are not step wall time, because the unit 
 
 ## Result in short
 
-- 392 tests and 14 script self-tests judged, 330 of the tests kept. In two rounds 28 test methods were deleted (26
-  package, 2 hosted), 4 more folded into other tests, and the cheaper versions built. Of the 23 verdicts the first round
-  deferred, 18 are done, 4 overtaken and 1 not done.
+- The first round judged 392 tests and 14 script self-tests and kept 330 of the tests. In two rounds 28 test methods
+  were deleted (26 package, 2 hosted), 4 more folded into other tests, and the cheaper versions built. Of the 23
+  verdicts the first round deferred, 18 are done, 4 overtaken and 1 not done.
+- Four more batches (130 tests) are judged and nothing from them is carried out: keep 96, cheaper 13, duplicate 9,
+  covered 8, low value 4. Follow-up `test-suite-apply-judged-batches`.
 - The last test steps of `--full` run in three lanes, and the ThreadSanitizer build is a step of its own before them.
 - `--full` took 3575 s before (baseline run, load not recorded) and 4192 s after (loaded). The two totals cannot be
   compared.
@@ -164,16 +166,17 @@ was not reached. The rest is "not sampled".
 ### The slowest unit tests
 
 The 30 slowest of call 1, in summed per-test seconds; all rows are in `unit-tests.tsv`. The verdict column of this and
-the next table gives each test's state now.
+the next table gives each test's state now; "recorded" is a verdict that is not carried out (see "Recorded and not
+carried out").
 
 | test | call 1 s | baseline s | after s | sampled cause | verdict |
 |---|---|---|---|---|---|
 | `BossArenaGenerationTests/testPlacementSucceedsOnThreeHundredSeeds` | 909.621 | 291.252 | 561.411 | world generation 100% (15 sample files) | covered, overtaken: the test no longer exists |
 | `NestPlacementTests/testFullMatrixOneToFiveValidNests` | 793.501 | 166.908 | 358.487 | world generation 100% (10 sample files) | cheaper, done |
-| `IncrementalSnapshotTests/testDirtyChunkPrecisionSlowTier` | 625.067 | 148.357 | 300.018 | save encode, decode, digest 97%; world generation 3% (7 sample files) | not judged |
-| `GeneratedRangedCreatureTests/testGeneratedCaveRunsPlaceRangedKindsFromLevelThree` | 605.085 | 141.472 | 321.218 | world generation 99%; simulation stepping 1% (8 sample files) | not judged |
+| `IncrementalSnapshotTests/testDirtyChunkPrecisionSlowTier` | 625.067 | 148.357 | 300.018 | save encode, decode, digest 97%; world generation 3% (7 sample files) | cheaper, recorded |
+| `GeneratedRangedCreatureTests/testGeneratedCaveRunsPlaceRangedKindsFromLevelThree` | 605.085 | 141.472 | 321.218 | world generation 99%; simulation stepping 1% (8 sample files) | cheaper, recorded |
 | `CreatureRosterBreadthTests/testCaveRunSamplePlacesEveryRosteredSpeciesButTheListedGaps` | 558.465 | 141.633 | 316.947 | world generation 100% (7 sample files) | cheaper, overtaken: the test no longer exists |
-| `StreamedRunSaveResumeTests/testResumeMatchesUninterruptedRun` | 516.111 | 177.751 | 340.639 | save encode, decode, digest 97%; simulation stepping 3%; world generation 1% (15 sample files) | not judged |
+| `StreamedRunSaveResumeTests/testResumeMatchesUninterruptedRun` | 516.111 | 177.751 | 340.639 | save encode, decode, digest 97%; simulation stepping 3%; world generation 1% (15 sample files) | cheaper, recorded |
 | `ScenarioCaptureTests/testRenderStreamsCeilHalfDurationFramesAndKeepsTheFingerprint` | 326.748 | 128.561 | 107.147 | render and capture 58%; save encode, decode, digest 27%; world generation 14%; other test code 0% (4 sample files) | cheaper, done |
 | `StreamedPregenerationTests/testOffOnAndDelayedRunsMatchEveryStep` | 306.892 | 79.039 | 176.381 | save encode, decode, digest 84%; world generation 10%; simulation stepping 5%; other test code 1% (3 sample files) | cheaper, done |
 | `StreamedWorldSlowTests/testFullDescentMeetsCeilingsAndTickBudget` | 203.840 | 64.660 | 123.028 | simulation stepping 91%; world generation 7%; other test code 1% (3 sample files) | keep, kept |
@@ -192,12 +195,12 @@ the next table gives each test's state now.
 | `StreamedBandBoundaryTests/testTwoFreshRunnersEndEqual` | 121.980 | 39.950 | deleted | save encode, decode, digest 96%; simulation stepping 4% (1 sample files) | covered, done |
 | `StreamedWorldSlowTests/testDifferentPocketMaterialsAreNeverAdjacent` | 109.412 | 32.704 | 27.469 | world generation 100% (1 sample files) | cheaper, done |
 | `StreamedSanctuaryCrossingTests/testTwoFreshRunnersEndEqual` | 104.851 | 41.408 | deleted | save encode, decode, digest 77%; world generation 20%; simulation stepping 2% (1 sample files) | covered, done |
-| `CaveWorldGenTests/testDeterminismMatrix` | 104.767 | 31.164 | 42.120 | not sampled | not judged |
+| `CaveWorldGenTests/testDeterminismMatrix` | 104.767 | 31.164 | 42.120 | not sampled | covered, recorded |
 | `StreamedRunBodySplashTests/testReplayMatchesAfterSaveBetweenQueueAndApply` | 103.946 | 23.832 | 43.964 | save encode, decode, digest 92%; simulation stepping 8% (1 sample files) | keep, kept |
-| `IncrementalSnapshotTests/testDigestInvarianceSlowTier` | 89.070 | 20.806 | 57.329 | save encode, decode, digest 100% (1 sample files) | not judged |
+| `IncrementalSnapshotTests/testDigestInvarianceSlowTier` | 89.070 | 20.806 | 57.329 | save encode, decode, digest 100% (1 sample files) | cheaper, recorded |
 | `StreamedCreaturesTests/testSettledSkipMatchesFullPassOverScriptedRunTicks` | 88.218 | 13.758 | 50.578 | not sampled | keep, kept |
 | `ParityTest/testRasterizeParityMultiTick` | 85.336 | 12.781 | 22.882 | render and capture 76%; other test code 24%; world generation 0% (1 sample files) | not judged |
-| `CaveWorldGenTests/testSpawnContractMatrix` | 77.974 | 24.912 | 19.717 | not sampled | not judged |
+| `CaveWorldGenTests/testSpawnContractMatrix` | 77.974 | 24.912 | 19.717 | not sampled | cheaper, recorded |
 
 ### The slowest hosted tests
 
@@ -866,18 +869,28 @@ Batch `gate-scripts` (`verdicts/gate-scripts.md`, per case there).
 
 No script verdict touches determinism, replay, save or thread safety.
 
+### Recorded and not carried out
+
+Four batches the first round left are judged, with every test named in `verdicts/`. Nothing from them is carried out:
+`test-suite-apply-judged-batches` takes the verdicts other than keep. No `duplicate` or `covered` row is proved by a
+deliberate break yet. The test counts are those of the tree when judged.
+
+| batch | tests | keep | cheaper | duplicate | covered | low value |
+|---|---|---|---|---|---|---|
+| worldgen-2 | 45 | 31 | 5 | 5 | 4 | 0 |
+| worldgen-3 | 35 | 28 | 2 | 3 | 1 | 1 |
+| saves-1 | 19 | 15 | 4 | 0 | 0 | 0 |
+| presentation-1 | 31 | 22 | 2 | 1 | 3 | 3 |
+| total | 130 | 96 | 13 | 9 | 8 | 4 |
+
 ## Classes not judged
 
-A batch is judged when a report in `verdicts/` names its tests. The first round left the batches below: "held" means
-their files were being changed by other work, "cut" that the round ended before reaching them. Judging costs about
-USD 2.5 a batch, so each has a goal that takes it.
+A batch is judged when a report in `verdicts/` names its tests. The batches below are not: "held" means their files
+were being changed by other work during the first round, "cut" that the round ended before reaching them. Judging costs
+about USD 2.5 a batch, so each has a goal that takes it.
 
 | batch | classes | why not judged in the first round | taken by |
 |---|---|---|---|
-| worldgen-2 | CaveWorldGenTests | held | `test-suite-fable-verdicts` |
-| worldgen-3 | CaveWorldGenTests, GeneratedRangedCreatureTests, CaveStructureTemplateTests | held | `test-suite-fable-verdicts` |
-| saves-1 | StreamedRunSaveResumeTests, BossSaveTests | held | `test-suite-fable-verdicts` |
-| presentation-1 | IncrementalSnapshotTests | held | `test-suite-fable-verdicts` |
 | saves-2 | SaveResumeTests, CreatureRelationsSaveTests | held | `test-suite-judge-slow-batches` |
 | saves-3 | DebrisSaveTests | held | `test-suite-judge-slow-batches` |
 | saves-5 | StreamedRunDecodeMutationTests, SaveChecksumTests | cut | `test-suite-judge-slow-batches` |

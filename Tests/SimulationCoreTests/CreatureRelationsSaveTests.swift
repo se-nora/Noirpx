@@ -175,7 +175,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
 
     func testFlagValuesAndRulesVersion() {
         XCTAssertEqual(SaveCodec.creatureRelationsBlockFlag, 0x0008)
-        XCTAssertEqual(SaveCodec.rulesVersion, 40)
+        XCTAssertEqual(SaveCodec.rulesVersion, 41)
     }
 
     func testBlockLayoutIsCountThenAscendingEntries() throws {
@@ -348,7 +348,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
             var bytes = formatSevenProjection(try codec.encodeRun(try saveState(of: pin.run)))
             XCTAssertEqual(bytes.count, pin.byteCount)
             XCTAssertEqual(flagsWord(bytes), 0)
-            XCTAssertEqual(rulesWord(bytes), 40)
+            XCTAssertEqual(rulesWord(bytes), 41)
             bytes[8] = 0
             bytes[9] = 0
             XCTAssertEqual(fnv1a64(bytes), pin.hash)

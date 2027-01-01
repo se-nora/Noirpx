@@ -54,6 +54,9 @@
 // cell set. Byte count unchanged, byte hash (10_522_202_310_688_271_097 ->
 // 17_606_820_054_842_323_850) and session digest (3_752_867_190_151_763_714 ->
 // 3_285_531_346_327_537_618) moved.
+// Re-recorded for rulesVersion 41 (magic liquid rests against what it cannot
+// transform): byte hash 17_606_820_054_842_323_850 -> 3_492_942_001_020_565_247,
+// from the version word alone.
 // Re-record protocol: only a commit that bumps rulesVersion or digestVersion,
 // changes what the fixture level spawns, or changes the fixture's generated
 // world may re-record, taking values from the failure message; no other change
@@ -73,7 +76,7 @@ final class SanctuarySaveFixtureTests: XCTestCase {
     private let fixtureTicks = 120
 
     private let expectedByteCount = 920_904
-    private let expectedByteHash: UInt64 = 17_606_820_054_842_323_850
+    private let expectedByteHash: UInt64 = 3_492_942_001_020_565_247
     private let expectedSessionDigest: UInt64 = 3_285_531_346_327_537_618
     private let expectedRestoredSessionDigest: UInt64 = 3_285_531_346_327_537_618
 
@@ -120,7 +123,7 @@ final class SanctuarySaveFixtureTests: XCTestCase {
         let bytes = try codec.encodeRun(try saveState(of: run))
         let flags = UInt16(bytes[6]) | UInt16(bytes[7]) << 8
         XCTAssertEqual(flags, 0, "no optional blocks")
-        XCTAssertEqual(SaveCodec.rulesVersion, 40)
+        XCTAssertEqual(SaveCodec.rulesVersion, 41)
         XCTAssertEqual(SaveCodec.digestVersion, 24)
 
         let restored = try CaveRun.restore(from: try codec.decodeRun(bytes))

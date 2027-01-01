@@ -16,7 +16,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     var onCycleWandSlot: ((Int) -> Void)?
     var onToggleCraftingGrid: (() -> Void)?
     var onKeyboard: ((GameplayControls) -> Void)?
-    var onInputReset: (() -> Void)?
+    var onResignActive: (() -> Void)?
     var onRestart: (() -> Void)?
     var onNewRun: (() -> Void)?
     var onCycleMaterial: ((Bool) -> Void)?
@@ -98,7 +98,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
                 self?.keys.removeAll()
                 self?.hudOwnsRightPress = false
                 self?.onKeyboard?(GameplayControls())
-                self?.onInputReset?()
+                self?.onResignActive?()
             }
         }
         resignObserver = ScopedRegistration { NotificationCenter.default.removeObserver(observer) }
@@ -464,7 +464,7 @@ extension MetalSurface: NSViewRepresentable {
         view.onCycleWandSlot = onCycleWandSlot
         view.onToggleCraftingGrid = onToggleCraftingGrid
         view.onKeyboard = onKeyboard
-        view.onInputReset = onInputReset
+        view.onResignActive = onResignActive
         view.onRestart = onRestart
         view.onNewRun = onNewRun
         view.onCycleMaterial = onCycleMaterial
@@ -504,7 +504,7 @@ extension MetalSurface: NSViewRepresentable {
         view.onCycleWandSlot = onCycleWandSlot
         view.onToggleCraftingGrid = onToggleCraftingGrid
         view.onKeyboard = onKeyboard
-        view.onInputReset = onInputReset
+        view.onResignActive = onResignActive
         view.onRestart = onRestart
         view.onNewRun = onNewRun
         view.onCycleMaterial = onCycleMaterial

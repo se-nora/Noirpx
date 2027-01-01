@@ -104,7 +104,9 @@ final class GameModel: ObservableObject {
     private(set) var corruptedSlotMarks = CorruptedSlotMarks()
     /// The load in flight: the identity of the slot file it opened and the
     /// store that opened it, kept to mark the slot if its content fails.
-    private var pendingLoad: (request: UInt64, slot: Int, identity: SlotFileIdentity, store: SaveStore)?
+    /// `endsPaused` records `resignActive()` during the load.
+    private var pendingLoad: (request: UInt64, slot: Int, identity: SlotFileIdentity, store: SaveStore,
+                              endsPaused: Bool)?
     /// Slot picker overlay (load on the title screen, save in the pause
     /// menu); nil when closed.
     @Published private(set) var slotPicker: SlotPickerMode?
@@ -1417,8 +1419,9 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     /// sidecar here, then enqueues `loadRunFromSlot(payload:request:)`; the
     /// worker reads the save bytes. Throws when the slot does not open, with
     /// the seed entry left as it was. The screen does not change here:
-    /// `handleLoadCompleted` switches to `.playing` once the worker reports
-    /// the load, and `handleLoadFailed` leaves it alone.
+    /// `handleLoadCompleted` switches to `.playing` (or `.paused`, after
+    /// `resignActive()`) once the worker reports the load, and
+    /// `handleLoadFailed` leaves it alone.
     /// Ignored while another load is pending and on the sandbox screens.
     func loadRun(slot: Int) throws {
         guard !appScreen.isSandbox, !requestGate.isLoadPending else { return }
@@ -1435,7 +1438,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         }
         closeSeedEntry()
         guard let id = requestGate.beginLoad() else { return }
-        pendingLoad = (request: id, slot: slot, identity: payload.identity, store: store)
+        pendingLoad = (request: id, slot: slot, identity: payload.identity, store: store, endsPaused: false)
         // Must go through enqueueRunStart: the worker marks a load as a run
         // start. The gate's ids and the worker's run-start counter are separate.
         loadRunStartRequest = simulationWorker.enqueueRunStart(
@@ -1451,6 +1454,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     @MainActor
     private func handleLoadCompleted(request: UInt64, loadedStreamedStart: StreamedRun.Start?) {
         guard requestGate.completeLoad(request) else { return }
+        let endsPaused = pendingLoad?.endsPaused == true
         pendingLoad = nil
         activeStreamedStart = loadedStreamedStart
         acceptedMusicInput = nil
@@ -1461,7 +1465,8 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         hasPublishedFirstFrame = true
         pendingRunRequest = loadRunStartRequest
         loadRunStartRequest = nil
-        setAppScreen(.playing)
+        isPaused = endsPaused
+        setAppScreen(endsPaused ? .paused : .playing)
         refreshSaveSlots()
         onRunRequestSettled?(.loadCompleted)
         refreshMusic()
@@ -1534,6 +1539,20 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         resetInput()
         simulationWorker.enqueueCommand(.resetClock, targetTick: 0)
         resetTelemetry()
+    }
+
+    /// The app or its window stopped being the active one. Resets like
+    /// `resetClock()`, then shows the pause menu if a run is on screen. A
+    /// pending slot load ends on the pause menu instead of the playing screen.
+    /// Coming back does not resume.
+    func resignActive() {
+        resetClock()
+        // The worker keeps held input, and a press no tick has consumed, until
+        // the next write, which comes only after it may tick again on Resume.
+        simulationWorker.clearInput()
+        pendingLoad?.endsPaused = true
+        guard appScreen == .playing else { return }
+        pause()
     }
 
     /// Drops all held and pending input, for a new run or a world change.

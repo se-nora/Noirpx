@@ -1873,6 +1873,10 @@ at the pool's right edge orange-brown.
 - Keyboard/mouse and touch map to shared gameplay commands. Design for safe
   areas, rotation, interruption, and varying display rates; do not require
   mouse precision on touch.
+- Leaving active pauses a run on the playing screen: the app or its window
+  ceasing to be the active one shows the pause menu, and coming back does not
+  resume it. Every other screen stays as it is, the event saves nothing and no
+  setting turns it off.
 - Saves are versioned representations of authoritative state, seed, and
   progression, written atomically with explicit failure handling.
 - **A Cave Run save ends in a checksum of its own bytes:** format 11 closes the
@@ -2445,8 +2449,8 @@ it is merged into `main`; delivery moves its file to
   revisit if iPhone measurements need it.
 - **Replay recording:** the worker records the input snapshot each tick
   consumes (not `GameModel.update`, which runs at display rate), numbered by a
-  worker-owned consumed-input counter instead of `totalSteps`, which resets on a
-  clock reset and skips throwing and dead steps. One file per installed level
+  worker-owned consumed-input counter instead of `totalSteps`, which restarts at
+  a run install and skips throwing and dead steps. One file per installed level
   world, each header describing its own world, because a file that spans levels
   would need level-boundary markers and a header that changes: that is format
   version 2. Lines are written unbuffered, one `write(2)` each, instead of

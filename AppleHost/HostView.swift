@@ -64,6 +64,21 @@ struct HostView: View {
                          replayRecorder: replayDirectory.map { ReplayRecorder(directory: $0) })
     }
 
+    /// Whether a scene phase change is the app ceasing to be the active one.
+    /// Coming back, and moving between two phases that are not active, are not.
+    static func leavesActive(from old: ScenePhase, to new: ScenePhase) -> Bool {
+        old == .active && new != .active
+    }
+
+    /// Every scene phase change resets the clock; leaving active also pauses.
+    static func handleScenePhaseChange(from old: ScenePhase, to new: ScenePhase, model: GameModel) {
+        if leavesActive(from: old, to: new) {
+            model.resignActive()
+        } else {
+            model.resetClock()
+        }
+    }
+
     var body: some View {
         Group {
             if let device {
@@ -91,7 +106,7 @@ struct HostView: View {
                     onPourFluid: { model.pourFluid() },
                     onThrowFlask: { model.throwFlask() },
                     onKeyboard: { model.setKeyboard($0) },
-                    onInputReset: { model.resetClock() },
+                    onResignActive: { model.resignActive() },
                     onRestart: { model.restart() },
                     onNewRun: { model.newRun() },
                     onCycleMaterial: { model.cycleWandMaterial($0 ? 1 : -1) },
@@ -119,6 +134,8 @@ struct HostView: View {
             }
         }
         .onAppear { model.resetClock() }
-        .onChange(of: scenePhase) { _, _ in model.resetClock() }
+        .onChange(of: scenePhase) { old, new in
+            Self.handleScenePhaseChange(from: old, to: new, model: model)
+        }
     }
 }

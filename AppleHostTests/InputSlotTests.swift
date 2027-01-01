@@ -85,6 +85,17 @@ final class InputSlotTests: XCTestCase {
         XCTAssertEqual(paintedBlasts(from: slot, ticks: 3), [])
     }
 
+    func testClearDropsHeldInputAndUnconsumedPressesAndTakesALaterWrite() {
+        let slot = InputSlot()
+        slot.write(allFields)
+
+        slot.clear()
+        XCTAssertEqual(slot.consumeTransient(), .empty)
+
+        slot.write(castTap)
+        XCTAssertTrue(slot.consumeTransient().castPressed)
+    }
+
     func testCastTapBetweenFramesReachesWorkerOnce() {
         let slot = InputSlot()
         slot.write(castTap)

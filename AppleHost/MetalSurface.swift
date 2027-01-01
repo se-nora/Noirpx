@@ -21,7 +21,7 @@ struct MetalSurface {
     let onPourFluid: () -> Void
     let onThrowFlask: () -> Void
     let onKeyboard: (GameplayControls) -> Void
-    let onInputReset: () -> Void
+    let onResignActive: () -> Void
     let onRestart: (() -> Void)?
     let onNewRun: (() -> Void)?
     let onCycleMaterial: ((Bool) -> Void)?
@@ -103,7 +103,7 @@ struct MetalSurface {
             inputView.onCycleWandSlot = onCycleWandSlot
             inputView.onToggleCraftingGrid = onToggleCraftingGrid
             inputView.onKeyboard = onKeyboard
-            inputView.onInputReset = onInputReset
+            inputView.onResignActive = onResignActive
             inputView.onActionTag = onActionTag
             inputView.onPauseToggle = onPauseToggle
             inputView.onEscape = { [weak gameModel] in gameModel?.handleEscape() }

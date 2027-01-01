@@ -112,9 +112,10 @@ final class SimulationWorker {
     /// open. A worker that did not open the file never records or stops it.
     private var ownsReplayRecording = false
     /// Tick of the line last recorded into the current file; the next line is
-    /// `replayTick + 1`. Separate from `totalSteps`, which resets on a clock
-    /// reset and skips steps that throw or find the run dead. Touched on the
-    /// worker thread only (the test thread for a worker never started).
+    /// `replayTick + 1`. Separate from `totalSteps`, which restarts at a run
+    /// install, not on a clock reset, and skips steps that throw or find the
+    /// run dead. Touched on the worker thread only (the test thread for a
+    /// worker never started).
     private var replayTick: UInt64 = 0
 
     /// Microsecond clock every tick sample reads, and through `publisher` every
@@ -296,6 +297,11 @@ final class SimulationWorker {
     /// those actions go only through `enqueueCommand` and `enqueueRunStart`.
     func writeInput(_ snapshot: InputSnapshot) {
         inputSlot.write(snapshot)
+    }
+
+    /// Empties the input slot (`InputSlot.clear()`).
+    func clearInput() {
+        inputSlot.clear()
     }
 
     /// Writes the latest viewport. Called from MainActor each render frame.
@@ -498,20 +504,29 @@ final class SimulationWorker {
     func pump(steps: Int) {
         defer { clearOcclusionWorld() }
         refreshOcclusionWorld()
-        condition.lock()
-        let paused = isPaused
-        condition.unlock()
 
         drainAndProcessCommands(upToTick: totalSteps + 1)
 
-        guard !paused, steps > 0 else { return }
+        // The paused flag is read after the drain and before each run step: a
+        // run start can take seconds, and a pause that arrives meanwhile
+        // holds the new run at its first tick.
+        guard steps > 0 else { return }
         if sandboxRunner != nil {
-            advanceSandbox(steps: steps)
+            if !isPauseRequested() {
+                advanceSandbox(steps: steps)
+            }
         } else if caveRun != nil || streamedRun != nil {
             for _ in 0..<steps {
+                guard !isPauseRequested() else { break }
                 advanceRun()
             }
         }
+    }
+
+    private func isPauseRequested() -> Bool {
+        condition.lock()
+        defer { condition.unlock() }
+        return isPaused
     }
 
     /// Drains and processes commands due at or before `upToTick`.
@@ -1109,6 +1124,10 @@ final class SimulationWorker {
 
         // Drain commands due at or before the next worker tick.
         let runStarted = drainTickCommands()
+        // A pause that arrived while the drain started a run holds that run at
+        // its first tick. The abandoned tick is not recorded: the new run
+        // never played it, and a replay holds only the ticks that ran.
+        if runStarted && isPauseRequested() { return }
         recordReplayTick(input)
 
         // The drain may have removed the run (run-control commands).
@@ -1252,6 +1271,8 @@ final class SimulationWorker {
         }
 
         let runStarted = drainTickCommands()
+        // As in `advanceRun`: a held new run neither plays nor records this tick.
+        if runStarted && isPauseRequested() { return }
         recordReplayTick(input)
 
         // Run control may have replaced or ended the streamed run.
@@ -1466,7 +1487,6 @@ final class SimulationWorker {
 
         case .resetClock:
             scheduler.reset()
-            totalSteps = 0
 
         case .restart, .newRun, .newStreamedRun, .nextLevel, .exitSanctuary, .purchaseSanctuaryOffer, .grantGold,
              .takeSanctuaryPerk, .rerollSanctuaryShop, .assembleWand, .grantWandParts, .saveRun, .loadRun, .loadRunFromSlot,
@@ -1518,7 +1538,6 @@ final class SimulationWorker {
 
         case .resetClock:
             scheduler.reset()
-            totalSteps = 0
 
         default:
             break

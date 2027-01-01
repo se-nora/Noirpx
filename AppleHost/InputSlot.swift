@@ -66,6 +66,14 @@ final class InputSlot: @unchecked Sendable {
         lock.unlock()
     }
 
+    /// Empties the slot without merging, so neither held input nor an
+    /// unconsumed press survives. For leaving active.
+    func clear() {
+        lock.lock()
+        snapshot = .empty
+        lock.unlock()
+    }
+
     /// `pending` is the stored, unconsumed snapshot; `new` is the frame just
     /// written. Held fields come from `new`. Edges OR together, except that a
     /// newer paint press keeps its own cell. One-shot arrays keep the older

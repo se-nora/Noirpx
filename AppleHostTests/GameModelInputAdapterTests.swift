@@ -708,6 +708,73 @@ final class GameModelInputAdapterTests: XCTestCase {
         XCTAssertFalse(model.lastInputSnapshot.castHeld)
     }
 
+    func testResignActiveReleasesHeldMovementJumpAndCast() throws {
+        let model = makeModel()
+        startPlaying(model)
+        model.setTouch(.left, pressed: true)
+        model.setTouch(.jump, pressed: true)
+        model.setCastHeld(true)
+        frame(model)
+        let held = try consumedInput(model)
+        XCTAssertEqual(held.horizontal, -1)
+        XCTAssertTrue(held.heldJump)
+        XCTAssertTrue(held.castHeld)
+        frame(model)
+
+        model.resignActive()
+        model.resume()
+        // The worker may tick before the next frame writes its input.
+        let released = try consumedInput(model)
+
+        XCTAssertEqual(released.horizontal, 0)
+        XCTAssertFalse(released.heldJump)
+        XCTAssertFalse(released.castHeld)
+    }
+
+    func testResignActiveDropsAPressNoTickConsumed() throws {
+        let model = makeModel()
+        startPlaying(model)
+        pressLeftJumpAndCast(model)
+
+        model.resignActive()
+        model.resume()
+
+        try assertNothingPressedOrHeld(consumedInput(model))
+    }
+
+    func testResignActiveDropsAPressMadeWhileANewRunIsPending() throws {
+        let model = makeModel()
+        startPlaying(model)
+        model.newRun(seed: DailyWorld.seed)
+        pressLeftJumpAndCast(model)
+
+        model.resignActive()
+        // The run installs, and its recording starts, under the pause menu.
+        model.simulationWorker.pump(steps: 0)
+        model.resume()
+
+        try assertNothingPressedOrHeld(consumedInput(model))
+    }
+
+    /// One frame writes the press edges; no tick consumes them.
+    private func pressLeftJumpAndCast(_ model: GameModel) {
+        model.setTouch(.left, pressed: true)
+        model.setTouch(.jump, pressed: true)
+        model.setCastHeld(true)
+        frame(model)
+        XCTAssertTrue(model.lastInputSnapshot.jump)
+        XCTAssertTrue(model.lastInputSnapshot.castPressed)
+    }
+
+    private func assertNothingPressedOrHeld(_ input: InputSnapshot,
+                                            file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertFalse(input.jump, "jump", file: file, line: line)
+        XCTAssertFalse(input.castPressed, "cast press", file: file, line: line)
+        XCTAssertFalse(input.heldJump, "held jump", file: file, line: line)
+        XCTAssertFalse(input.castHeld, "held cast", file: file, line: line)
+        XCTAssertEqual(input.horizontal, 0, "movement", file: file, line: line)
+    }
+
     func testResetClockResetsAnotherAdapterOnce() {
         let stub = RecordingInputAdapter(bindings: .defaults)
         let model = makeModel(adapter: stub)

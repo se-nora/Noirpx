@@ -156,6 +156,13 @@ final class BossArenaGenerationTests: XCTestCase {
         for (base, world) in worlds {
             let arena = try XCTUnwrap(world.arena, "seed \(base)")
             assertMatchesTemplate(arena, "seed \(base)") { world.material(at: $0) }
+            for row in BossArena.mainFloorRow..<(BossArena.mainFloorRow + BossArena.doorHeight) {
+                let cell = CellPosition(x: arena.mirrored ? arena.originX + 104 : arena.originX - 1,
+                                        y: arena.originY + row)
+                let material = world.material(at: cell)
+                XCTAssertTrue([.empty, .static].contains(material.properties.phase),
+                              "seed \(base): \(material) beside the door at \(cell)")
+            }
             let placed = world.vaults.map { $0.wallCells.union($0.interiorCells) }
                 + world.structures.map { $0.wallCells.union($0.interiorMaterials.keys) }
             for key in placed.reduce(into: Set<Int>(), { $0.formUnion($1) }) {
@@ -283,19 +290,6 @@ final class BossArenaGenerationTests: XCTestCase {
             try character.advance(snapshot: simulation.snapshot, horizontal: 0, jump: tick == 1, heldJump: true)
         }
         XCTAssertGreaterThanOrEqual(character.position.y - -1, 180)
-    }
-
-    func testNoLooseMaterialBesideTheDoor() throws {
-        for (base, world) in worlds {
-            let arena = try XCTUnwrap(world.arena, "seed \(base)")
-            for row in BossArena.mainFloorRow..<(BossArena.mainFloorRow + BossArena.doorHeight) {
-                let cell = CellPosition(x: arena.mirrored ? arena.originX + 104 : arena.originX - 1,
-                                        y: arena.originY + row)
-                let material = world.material(at: cell)
-                XCTAssertTrue([.empty, .static].contains(material.properties.phase),
-                              "seed \(base): \(material) beside the door at \(cell)")
-            }
-        }
     }
 
     // MARK: - Spawn shaft

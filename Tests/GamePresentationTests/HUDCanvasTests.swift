@@ -55,6 +55,15 @@ final class HUDCanvasTests: XCTestCase {
         }
     }
 
+    func testDegreeSignHasItsOwnGlyph() {
+        XCTAssertEqual(BitmapFont.normalize("20°C"), "20°C")
+        let glyph = BitmapFont.glyph("°")
+        XCTAssertEqual(glyph.count, 7)
+        XCTAssertNotEqual(glyph, BitmapFont.glyph("✓"), "not the fallback box")
+        XCTAssertTrue(glyph.contains { $0 != 0 })
+        XCTAssertTrue(glyph.allSatisfy { $0 & 0x07 == 0 }, "pixels outside bits 7..3")
+    }
+
     func testCheckmarkNormalizesToX() {
         XCTAssertEqual(BitmapFont.normalize("✓"), "x")
     }

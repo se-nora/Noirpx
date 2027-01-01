@@ -1,17 +1,18 @@
 import Foundation
 
 /// Original 5×7 bitmap font in a 6×8 cell (1 pixel padding right/bottom).
-/// Covers ASCII 32..126 inclusive. Pure Swift, no platform dependencies.
+/// Covers ASCII 32..126 inclusive and the degree sign. Pure Swift, no platform dependencies.
 public enum BitmapFont {
     /// Glyph cell width including 1px right padding.
     public static let glyphWidth: Int = 6
     /// Glyph cell height including 1px bottom padding.
     public static let glyphHeight: Int = 8
 
-    /// Returns the 7 rows of bits for the given character (ASCII 32..126).
+    /// Returns the 7 rows of bits for the given character (ASCII 32..126 or "°").
     /// Each row is a UInt8 where bit 7 = leftmost pixel, bit 3 = 5th pixel, bits 2..0 = padding (always 0).
     /// Returns the fallback box glyph (all pixels on) for unknown characters.
     public static func glyph(_ c: Character) -> [UInt8] {
+        if c == "°" { return degreeGlyph }
         let idx = c.unicodeScalars.first?.value ?? 0
         guard idx >= 32 && idx <= 126 else { return fallbackGlyph }
         return glyphTable[Int(idx) - 32]
@@ -37,8 +38,8 @@ public enum BitmapFont {
         return max(0, (height - rows) / 2) + rows
     }
 
-    /// Normalizes a string to ASCII 32..126 with documented fallbacks.
-    /// Non-ASCII characters map to: ❤️/♡→"*", ⚡️/⚡→"!", ⚪️→"o", █→"#", ░→".",
+    /// Normalizes a string to ASCII 32..126 and "°" with documented fallbacks.
+    /// Other characters map to: ❤️/♡→"*", ⚡️/⚡→"!", ⚪️→"o", █→"#", ░→".",
     /// —/–→"-", ‘/’→"'", “/”→'"', ×→"x", ↓→"v", ←→"<", →→">", •→".", ↑→"^", …→"...", ✓/✔→"x", any other→"?".
     public static func normalize(_ s: String) -> String {
         var out = String()
@@ -61,6 +62,7 @@ public enum BitmapFont {
             case "↑": out.append("^")
             case "…": out.append("...")
             case "✓", "✔": out.append("x")
+            case "°": out.append(ch)
             default:
                 if let scalar = ch.unicodeScalars.first,
                    ch.unicodeScalars.count == 1,
@@ -78,6 +80,10 @@ public enum BitmapFont {
 
     private static let fallbackGlyph: [UInt8] = [
         0xF8, 0xF8, 0xF8, 0xF8, 0xF8, 0xF8, 0xF8
+    ]
+
+    private static let degreeGlyph: [UInt8] = [
+        0x60, 0x90, 0x90, 0x60, 0x00, 0x00, 0x00
     ]
 
     // Glyph data: 7 rows per glyph, each row is bits 7..3 (5 pixels), bits 2..0 are padding zeros.

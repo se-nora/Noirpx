@@ -11,6 +11,11 @@ were skipped. The renderer must retain or copy any storage used by asynchronous
 GPU work until completion; concrete GPU upload buffering and synchronization are
 not implemented.
 
+**Ambient temperature.** A snapshot also carries the world's ambient field, which
+empty cells are at (`temperatureCelsius(at:)`). It follows from the level or the
+world seed, so the digest leaves it out while equality compares it: two
+snapshots with equal digests can still differ in it.
+
 **Buffer ownership.** A snapshot shares a chunk's array buffers with the live
 world until the simulation writes them. The write then goes to another buffer,
 and the live array keeps the replaced one as a spare: at most two spares per

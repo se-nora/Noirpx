@@ -400,11 +400,12 @@ final class GameModel: ObservableObject {
     private var flaskAimCell: CellPosition? {
         hoverCell ?? lastHoverCell
     }
-    /// Material name under the cursor, derived from the current snapshot so it
-    /// tracks changes (falling sand, burning out) without re-aiming.
-    var hoveredMaterialName: String? {
+    /// Name and temperature of the material under the cursor, derived from the
+    /// current snapshot so it tracks changes (falling sand, cooling lava)
+    /// without re-aiming.
+    var hoveredMaterialLabel: String? {
         guard let cell = hoverCell, let snapshot else { return nil }
-        return MaterialProbe.name(at: cell, in: snapshot)
+        return MaterialProbe.label(at: cell, in: snapshot)
     }
 
     private static var systemReduceMotionEnabled: Bool {
@@ -575,7 +576,7 @@ final class GameModel: ObservableObject {
                 inventoryOpen: inventoryOpen,
                 materialPickerOpen: materialPickerOpen,
                 debugPanelOpen: debugPanelOpen,
-                hoverLabel: hoveredMaterialName,
+                hoverLabel: hoveredMaterialLabel,
                 // Touch controls only while a run is being played (not paused,
                 // in settings, or on the death summary).
                 touchControls: usesTouchControls && appScreen == .playing,

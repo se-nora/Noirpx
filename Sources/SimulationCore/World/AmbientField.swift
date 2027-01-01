@@ -6,7 +6,7 @@
 /// (`TileAmbients`), and everything that runs per cell reads those. The field is
 /// derived from the level or the world seed: it is neither saved nor part of the
 /// digest.
-enum AmbientField: Sendable {
+enum AmbientField: Equatable, Sendable {
     /// The same temperature everywhere (a Cave Run level, a sandbox world).
     case uniform(Int16)
     /// The temperature of the streamed world's depth bands.
@@ -36,5 +36,14 @@ enum AmbientField: Sendable {
             }
         }
         return ambients
+    }
+
+    /// Two streamed fields are equal when their seeds are: the seed sets the bands.
+    static func == (lhs: AmbientField, rhs: AmbientField) -> Bool {
+        switch (lhs, rhs) {
+        case (.uniform(let left), .uniform(let right)): return left == right
+        case (.streamedBands(let left), .streamedBands(let right)): return left.seed == right.seed
+        case (.uniform, .streamedBands), (.streamedBands, .uniform): return false
+        }
     }
 }

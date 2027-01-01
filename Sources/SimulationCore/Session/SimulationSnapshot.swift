@@ -15,6 +15,9 @@ public struct SimulationSnapshot: Equatable, Sendable {
     /// Mean liquid displacement per chunk over the completed tick, one entry per
     /// chunk with a liquid move, sorted by (chunkY, chunkX). Included in digest.
     public let chunkFlows: [ChunkFlowVelocity]
+    /// The world's ambient temperature, which empty cells are at. Excluded from
+    /// digest: it follows from the level or the world seed.
+    let ambientField: AmbientField
 
     public struct IncrementalChunks: Sendable {
         /// Chunks that changed this tick, fresh copies from live data.
@@ -73,6 +76,32 @@ public struct SimulationSnapshot: Equatable, Sendable {
         rigidBodies: [RigidBodySnapshot],
         chunkFlows: [ChunkFlowVelocity] = []
     ) {
+        self.init(
+            tick: tick,
+            seed: seed,
+            randomState: randomState,
+            chunks: chunks,
+            blastFlash: blastFlash,
+            projectiles: projectiles,
+            debris: debris,
+            rigidBodies: rigidBodies,
+            chunkFlows: chunkFlows,
+            ambientField: .uniform(0)
+        )
+    }
+
+    init(
+        tick: UInt64,
+        seed: UInt64,
+        randomState: UInt64,
+        chunks: IncrementalChunks,
+        blastFlash: BlastFlash,
+        projectiles: [ProjectileSnapshot],
+        debris: [DebrisParticleSnapshot],
+        rigidBodies: [RigidBodySnapshot],
+        chunkFlows: [ChunkFlowVelocity],
+        ambientField: AmbientField
+    ) {
         self.tick = tick
         self.seed = seed
         self.randomState = randomState
@@ -82,6 +111,7 @@ public struct SimulationSnapshot: Equatable, Sendable {
         self.debris = debris
         self.rigidBodies = rigidBodies
         self.chunkFlows = chunkFlows
+        self.ambientField = ambientField
     }
 
     // Legacy initializer for tests that still pass [ChunkSnapshot]
@@ -128,6 +158,16 @@ public struct SimulationSnapshot: Equatable, Sendable {
         try SimulationGrid.validate(position)
         let (chunk, index) = SimulationGrid.locate(position)
         return chunks.chunk(at: chunk)?.thermalStates[index] ?? .zero
+    }
+
+    /// The temperature at `position` in °C: the cell's own, or the ambient
+    /// temperature of its tile for an empty cell, which stores none.
+    public func temperatureCelsius(at position: CellPosition) throws -> Double {
+        guard try material(at: position) == .empty else {
+            return try thermalState(at: position).temperatureCelsius
+        }
+        let (chunk, index) = SimulationGrid.locate(position)
+        return ThermalCellState(temperature: ambientField.tileAmbients(of: chunk)[cellIndex: index]).temperatureCelsius
     }
 
     public func motionState(at position: CellPosition) throws -> MaterialMotionState {

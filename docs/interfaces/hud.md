@@ -170,10 +170,13 @@ catch clicks through it.
   left safe edge) and the `HudBar` cluster (`HudBar.clusterWidth`), shrinking
   to the gap; a gap under 140 px centres it 8 px below the `WandSlotStrip`
   (`bottomEdge`) instead. Display-only; panels draw over it.
-- **`HoverLabel`**: the name of the material under the cursor or touch, in a
-  pill at the bottom left inside the safe area. It sits above the touch
-  controls when they are shown. Display-only, and no other component
-  reserves room for it, so it never pushes the rest of the HUD up.
+- **`HoverLabel`**: the name of the material under the cursor or touch and that
+  cell's temperature in whole degrees, "Lava (1100°C)", in a pill at the bottom
+  left inside the safe area. An empty cell reads the ambient temperature of
+  its biome, "Empty (-5°C)" (`SimulationSnapshot.temperatureCelsius(at:)`).
+  The pill sits above the touch controls when they are shown.
+  Display-only, and no other component reserves room for it, so it never
+  pushes the rest of the HUD up.
 - **`InventoryPanel`** (`Tab`, `INV`): top-left inside the safe area, below
   the top-left touch buttons when they are shown. The active wand's stats
   (capacity, cast delay, effective recharge, mana cap), its slots in order with each spell's name,

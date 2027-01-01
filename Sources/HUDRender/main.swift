@@ -435,7 +435,7 @@ struct HUDRender {
             inventoryOpen: scene.openInventory,
             materialPickerOpen: scene.openPicker,
             debugPanelOpen: scene.openDebug,
-            hoverLabel: scene.material.wandName,
+            hoverLabel: MaterialProbe.label(for: scene.material, temperatureCelsius: 20),
             touchControls: scene.touchControls,
             minimumTouchTarget: scene.minimumTouchTarget,
             sanctuaryState: sanctuary,

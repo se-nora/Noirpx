@@ -1544,8 +1544,9 @@ digests are the same without the floor.
   sources, so that fire can spread.
 - **Ambient temperature by level.** A biome states its temperature and each
   32 x 32 tile takes the value at its centre, so a cold level freezes pools
-  that touch ice and a hot one melts ice. It follows from the level or seed, so
-  it is neither saved nor hashed.
+  that touch ice and a hot one melts ice. Empty cells are at this temperature,
+  so snapshots carry it for the hover label. It follows from the level or seed,
+  so it is neither saved nor hashed.
 - **What is saved.** Temperature, latent heat and the cell's turn count are
   cell state: they are in snapshots, digests and saves, and a save stores a
   cell only when it differs from its start state in its tile. Saves from other

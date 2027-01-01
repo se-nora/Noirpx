@@ -136,9 +136,10 @@ public struct WandEditPanelComponent: UIComponent {
 
 // MARK: - Hover label
 
-/// Name of the material under the cursor / touch in a pill at the bottom
-/// left, inside the safe area and above the touch controls. Display-only,
-/// and no other component reserves room for it.
+/// Name and temperature of the material under the cursor / touch
+/// (`MaterialProbe.label`) in a pill at the bottom left, inside the safe area
+/// and above the touch controls. Display-only, and no other component reserves
+/// room for it.
 public struct HoverLabelComponent: UIComponent {
     public let id: String = "hoverLabel"
     public var frame: ComponentFrame = ComponentFrame()

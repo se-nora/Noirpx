@@ -112,9 +112,10 @@ final class SimulationWorker {
     /// open. A worker that did not open the file never records or stops it.
     private var ownsReplayRecording = false
     /// Tick of the line last recorded into the current file; the next line is
-    /// `replayTick + 1`. Separate from `totalSteps`, which resets on a clock
-    /// reset and skips steps that throw or find the run dead. Touched on the
-    /// worker thread only (the test thread for a worker never started).
+    /// `replayTick + 1`. Separate from `totalSteps`, which restarts at a run
+    /// install, not on a clock reset, and skips steps that throw or find the
+    /// run dead. Touched on the worker thread only (the test thread for a
+    /// worker never started).
     private var replayTick: UInt64 = 0
 
     /// Microsecond clock every tick sample reads, and through `publisher` every
@@ -1486,7 +1487,6 @@ final class SimulationWorker {
 
         case .resetClock:
             scheduler.reset()
-            totalSteps = 0
 
         case .restart, .newRun, .newStreamedRun, .nextLevel, .exitSanctuary, .purchaseSanctuaryOffer, .grantGold,
              .takeSanctuaryPerk, .rerollSanctuaryShop, .assembleWand, .grantWandParts, .saveRun, .loadRun, .loadRunFromSlot,
@@ -1538,7 +1538,6 @@ final class SimulationWorker {
 
         case .resetClock:
             scheduler.reset()
-            totalSteps = 0
 
         default:
             break

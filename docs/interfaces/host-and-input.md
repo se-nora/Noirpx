@@ -1223,9 +1223,10 @@ A header without modifiers (a streamed run) is:
 
 `N` is the worker's consumed-input index within the file, not the simulation
 tick: `startTick` is 0, the first tick line is 1, and each consumed input adds
-one. `SimulationWorker.totalSteps` is not used, because it resets on a clock
-reset and skips a step that throws or finds the run dead, while a throwing or
-dead step still consumes and records its input. The recorder rejects a line
+one. `SimulationWorker.totalSteps` is not used, because it restarts at a run
+install (a clock reset leaves it as it is) and skips a step that throws or finds
+the run dead, while a throwing or dead step still consumes and records its
+input. The recorder rejects a line
 whose `N` is not the previous one plus one and then stops writing. A run
 started by a command drained inside a tick is recorded from that tick: the
 input of the tick that installed the run is line 1 of the new file. A tick

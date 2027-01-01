@@ -94,10 +94,30 @@ being built holds at its first tick. That last case needed a worker fix: it read
 its paused flag before starting the run, so a pause during a long start let the
 new run tick once under the pause menu.
 
+The same holds when the pause arrives while a batch of catch-up ticks is
+building a run (restart, new run, next level, sanctuary exit): the new run does
+not tick before Resume.
+
+Nothing sent or pressed around the event acts late. Leaving active empties the
+worker's input slot, so a jump or cast press no tick had consumed does not act
+on Resume. A clock reset no longer returns the worker's tick count to zero, so a
+paint or other command sent just after leaving (the click that reactivates the
+window, a key under the pause menu, or between Resume and the first tick)
+applies at the first tick after Resume.
+
+The music playing at the event continues until Resume: the title track after a
+paused slot load and the loading track after a paused new run.
+
+Left as before: a command sent while a run is still being built is aimed at the
+old run's tick count and survives the install, so it can act late in the new
+run. It needs no focus loss.
+
 Showcase scenario: exempt, scenarios have no window focus.
 
 Short chain: left, the change reaches the simulation worker.
 
-Not verified: switching apps by hand on the built Mac app, and whether entering
-or leaving full screen pauses (both need the focus taken from the user); an
-interruption on an iOS device; the iOS build (left to the full check of `main`).
+Not verified: switching apps by hand on the built Mac app, switching away during
+New Run loading (the tests check only the screen and the ticks, not what is
+drawn), and whether entering or leaving full screen pauses (all need the focus
+taken from the user); an interruption on an iOS device; the iOS build (left to
+the full check of `main`).

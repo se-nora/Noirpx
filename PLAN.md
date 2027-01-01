@@ -2449,8 +2449,8 @@ it is merged into `main`; delivery moves its file to
   revisit if iPhone measurements need it.
 - **Replay recording:** the worker records the input snapshot each tick
   consumes (not `GameModel.update`, which runs at display rate), numbered by a
-  worker-owned consumed-input counter instead of `totalSteps`, which resets on a
-  clock reset and skips throwing and dead steps. One file per installed level
+  worker-owned consumed-input counter instead of `totalSteps`, which restarts at
+  a run install and skips throwing and dead steps. One file per installed level
   world, each header describing its own world, because a file that spans levels
   would need level-boundary markers and a header that changes: that is format
   version 2. Lines are written unbuffered, one `write(2)` each, instead of

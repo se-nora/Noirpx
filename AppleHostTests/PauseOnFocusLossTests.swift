@@ -295,6 +295,37 @@ final class PauseOnFocusLossTests: XCTestCase {
         }
     }
 
+    // MARK: - Commands sent around the event
+
+    func testACommandSentAfterLeavingActiveAppliesAtTheFirstTickAfterResume() throws {
+        for kind in RunKind.allCases {
+            for sentAfterResume in [false, true] {
+                let context = "\(kind), sent after Resume: \(sentAfterResume)"
+                let model = makeModel()
+                try startPlaying(model, kind)
+                let worker = model.simulationWorker
+                for _ in 0..<10 {
+                    worker.pump(steps: 1)
+                    model.update(at: ProcessInfo.processInfo.systemUptime)
+                }
+
+                model.resignActive()
+                worker.pump(steps: 0)  // the clock reset drains
+                let position = worker.readFront().character.position
+                let cell = CellPosition(x: position.x, y: position.y + FixtureCharacter.height + 4)
+                XCTAssertEqual(try worker.readFront().snapshot.material(at: cell), .empty, context)
+
+                if sentAfterResume { model.resume() }
+                model.selectedMaterial = .solid
+                model.paint(cell)
+                if !sentAfterResume { model.resume() }
+                worker.pump(steps: 1)
+
+                XCTAssertEqual(try worker.readFront().snapshot.material(at: cell), .solid, context)
+            }
+        }
+    }
+
     // MARK: - Helpers
 
     private func makeModel() -> GameModel {

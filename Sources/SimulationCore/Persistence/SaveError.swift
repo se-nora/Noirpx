@@ -1,6 +1,6 @@
 /// Count fields whose declared values can exceed the codec's allocation caps.
 public enum SaveCountField: Equatable, Sendable {
-    case chunks, cellEntries, commands, pulseFlashCells
+    case chunks, cellEntries, commands
     /// Creature count exceeds maximumCreatureCount.
     case creatures
     /// Wand count exceeds maximumWandCount.
@@ -25,10 +25,7 @@ public enum SaveCountField: Equatable, Sendable {
 
 /// Gameplay block fields whose decoded values can violate the run's invariants.
 public enum SaveField: Equatable, Sendable {
-    case runSeed, courseRange, coursePosition, characterPosition, characterGrounded, characterMotion
-    case wardenPosition, wardenDirection, wardenPhase, outcome, collected
-    case health, facing, pulseCooldown, damageCooldown, damageSource
-    case ventCooling, pulseFlash
+    case characterPosition, characterGrounded, characterMotion, outcome, health, damageSource
     // Biome validation fields
     /// The saved biome name is not valid UTF-8.
     case biomeName

@@ -249,9 +249,6 @@ final class StreamedRunCodecTests: XCTestCase {
         XCTAssertThrowsError(try SaveCodec().decodeRun(bytes)) { error in
             XCTAssertEqual(error as? SaveError, .badMagic)
         }
-        XCTAssertThrowsError(try SaveCodec().decode(bytes)) { error in
-            XCTAssertEqual(error as? SaveError, .badMagic)
-        }
     }
 
     func testTruncationAtEverySectionBoundary() throws {

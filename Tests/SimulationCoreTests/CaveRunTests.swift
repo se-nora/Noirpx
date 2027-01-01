@@ -903,6 +903,39 @@ final class CaveRunTests: XCTestCase {
         XCTAssertEqual(run.healthThousandths, 100_000 - 33 - 83, "Fire at one body cell should damage")
     }
 
+    /// The hazard scan counts every cell of the body rectangle once and nothing
+    /// beside it, diagonals included.
+    func testHazardScanEndsAtTheBodyEdges() {
+        let origin = CellPosition(x: 20, y: 10)
+        for y in (origin.y - 1)...(origin.y + FixtureCharacter.height) {
+            for x in (origin.x - 1)...(origin.x + FixtureCharacter.width) {
+                let hazard = CellPosition(x: x, y: y)
+                let isInBody = (origin.x..<(origin.x + FixtureCharacter.width)).contains(x)
+                    && (origin.y..<(origin.y + FixtureCharacter.height)).contains(y)
+                let expected = isInBody ? 1 : 0
+                let lava = CaveRun.hazardCellCounts(origin: origin) { $0 == hazard ? .lava : .empty }
+                let acid = CaveRun.hazardCellCounts(origin: origin) { $0 == hazard ? .acid : .empty }
+                let fire = CaveRun.hazardCellCounts(origin: origin) { $0 == hazard ? .fire : .empty }
+                XCTAssertTrue(lava == (expected, 0, 0), "lava at \(hazard): \(lava)")
+                XCTAssertTrue(acid == (0, expected, 0), "acid at \(hazard): \(acid)")
+                XCTAssertTrue(fire == (0, 0, expected), "fire at \(hazard): \(fire)")
+            }
+        }
+    }
+
+    /// A body partly past the coordinate range scans only its cells inside it.
+    func testHazardScanStaysInsideTheCoordinateRange() {
+        let bounds = Simulation.coordinateBounds
+        let corner = CellPosition(x: bounds.upperBound, y: bounds.upperBound)
+        var scanned: [CellPosition] = []
+        let counts = CaveRun.hazardCellCounts(origin: corner) {
+            scanned.append($0)
+            return .fire
+        }
+        XCTAssertEqual(scanned, [corner])
+        XCTAssertEqual(counts.fire, 1)
+    }
+
     // MARK: - Determinism with health path
 
     /// Same seed, size, and inputs produce identical health trajectories and terminal

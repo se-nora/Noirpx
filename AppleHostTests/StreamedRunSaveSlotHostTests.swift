@@ -2,7 +2,7 @@ import XCTest
 import GamePersistence
 import GamePresentation
 import InputAdapters
-import SimulationCore
+@testable import SimulationCore
 @testable import Noirpx
 
 /// Streamed runs in the three save slots, on never-started workers (every
@@ -265,6 +265,80 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
         XCTAssertEqual(loaded.character, saved.character)
     }
 
+    /// Walks the daily worlds until one plans a second creature near the
+    /// start, which shows that the load rebuilds creatures there at all.
+    @MainActor
+    func testKilledCreatureStaysDeadAfterSaveQuitAndContinue() throws {
+        for seed in DailyWorld.seeds {
+            if try checkKilledCreatureStaysDead(seed: seed) { return }
+        }
+        XCTFail("no world of \(DailyWorld.seeds) plans two creatures near the spawn pad")
+    }
+
+    /// Kills one of the planned creatures `seed` lists after its first step,
+    /// saves, quits and continues. Returns whether another one came back.
+    @MainActor
+    private func checkKilledCreatureStaysDead(seed: UInt64) throws -> Bool {
+        let model = makePumpedModel()
+        _ = try startStreamedRun(model)
+        // The title action draws a random seed.
+        model.newRun(seed: seed)
+        pumpRunStart(model)
+        let worker = model.simulationWorker
+        worker.pump(steps: 1)
+        var run = try XCTUnwrap(worker.streamedRunForTesting)
+        XCTAssertEqual(run.seed, seed)
+        let listed = listedIdentities(run)
+        // A creature can die in its first step, so the victim is one still
+        // alive.
+        guard let killed = listed.first(where: { !run.creaturePopulation.isKilled($0) }),
+              let victim = run.creatures.first(where: { run.creaturePopulation.identity(of: $0.id) == killed })
+        else { return false }
+        run.testKillCreature(id: victim.id)
+        worker.streamedRunForTesting = run
+        worker.pump(steps: 1)
+        // A save waits for queued blasts.
+        for _ in 0..<10 where worker.streamedRunForTesting?.creaturePopulation.queuedBlastCount != 0 {
+            worker.pump(steps: 1)
+        }
+        let saved = try XCTUnwrap(worker.streamedRunForTesting)
+        XCTAssertTrue(saved.creaturePopulation.isKilled(killed), "seed \(seed): the death is recorded")
+        for identity in listed {
+            let spawn = saved.world.generator.creatureSpawns(in: identity.chunk)[identity.index]
+            let species = species(for: spawn.kind)
+            let body = SimulationCore.CellRect(minX: spawn.cell.x, minY: spawn.cell.y,
+                                               maxX: spawn.cell.x + species.width - 1,
+                                               maxY: spawn.cell.y + species.height - 1)
+            XCTAssertGreaterThan(StartExclusion.gap(body, saved.character.bodyRect),
+                                 StreamedWorldGenerator.creatureSafeDistance,
+                                 "seed \(seed): the load does not skip \(identity)")
+        }
+
+        model.handleActionTag(.pauseGame)
+        model.handleActionTag(.pauseSaveQuit)
+        model.handleActionTag(.slotPickerSelect(1))
+        XCTAssertEqual(pumpUntilSettled(model), .saveCompleted)
+        XCTAssertEqual(model.appScreen, .title)
+        model.handleActionTag(.titleContinue)
+        model.handleActionTag(.slotPickerSelect(1))
+        XCTAssertEqual(pumpUntilSettled(model), .loadCompleted)
+        XCTAssertEqual(model.appScreen, .playing)
+        worker.pump(steps: 1)
+
+        let loaded = try XCTUnwrap(worker.streamedRunForTesting)
+        XCTAssertEqual(loaded.currentTick, saved.currentTick + 1, "seed \(seed)")
+        XCTAssertTrue(loaded.creaturePopulation.isKilled(killed), "seed \(seed)")
+        XCTAssertLessThanOrEqual(loaded.runGold, saved.runGold, "seed \(seed)")
+        let survivors = listed.filter { !saved.creaturePopulation.isKilled($0) }
+        XCTAssertEqual(listedIdentities(loaded), survivors, "seed \(seed)")
+        return !survivors.isEmpty
+    }
+
+    /// The planned identities of the run's listed creatures, in ascending order.
+    private func listedIdentities(_ run: StreamedRun) -> [StreamedCreatures.SpawnIdentity] {
+        run.creatures.compactMap { run.creaturePopulation.identity(of: $0.id) }.sorted()
+    }
+
     // MARK: - The wand: what a save holds, and what a new start resets
 
     /// The run's wand as the player left it: slot 0 holds Lava Lob partway
@@ -478,6 +552,17 @@ final class StreamedRunSaveSlotHostTests: XCTestCase {
         try assertRefusedLoad(message: "Slot 1: save is from another game version", marksDamaged: false,
                               sidecarPatch: { $0["formatVersion"] = 8 }) { bytes in
             bytes[4] = 8
+            bytes[5] = 0
+        }
+    }
+
+    /// A file of format version 11, the last from before the killed record was
+    /// saved, with a sidecar naming that version.
+    @MainActor
+    func testStreamedSaveOfFormatElevenIsRefusedWithoutDamageMark() throws {
+        try assertRefusedLoad(message: "Slot 1: save is from another game version", marksDamaged: false,
+                              sidecarPatch: { $0["formatVersion"] = 11 }) { bytes in
+            bytes[4] = 11
             bytes[5] = 0
         }
     }

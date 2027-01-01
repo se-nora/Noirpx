@@ -33,17 +33,23 @@ extension SandboxScenario {
     /// `world` as horizontal runs of one material, bottom row first.
     static func scenarioShapes(of world: CaveWorld) -> [SandboxShape] {
         let size = world.size
+        return scenarioShapes(width: size.width, height: size.height) { column, row in
+            world.material(at: CellPosition(x: column - size.width / 2, y: row - size.height / 2))
+        }
+    }
+
+    /// Cells as horizontal runs of one material, bottom row first; `material`
+    /// takes the column and the row.
+    static func scenarioShapes(width: Int, height: Int, material: (Int, Int) -> Material) -> [SandboxShape] {
         var shapes: [SandboxShape] = []
-        for row in 0..<size.height {
-            func material(_ column: Int) -> Material {
-                world.material(at: CellPosition(x: column - size.width / 2, y: row - size.height / 2))
-            }
+        for row in 0..<height {
             var start = 0
-            while start < size.width {
+            while start < width {
+                let run = material(start, row)
                 var end = start + 1
-                while end < size.width, material(end) == material(start) { end += 1 }
-                if material(start) != .empty {
-                    shapes.append(SandboxShape(material(start), SandboxRect(x: start, y: row, width: end - start, height: 1)))
+                while end < width, material(end, row) == run { end += 1 }
+                if run != .empty {
+                    shapes.append(SandboxShape(run, SandboxRect(x: start, y: row, width: end - start, height: 1)))
                 }
                 start = end
             }

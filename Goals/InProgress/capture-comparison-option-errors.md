@@ -1,7 +1,7 @@
 ---
 id: capture-comparison-option-errors
 title: Reject bad CaptureComparison --ref option values
-status: todo
+status: inprogress
 priority: 60
 complexity: 2
 epic: tooling

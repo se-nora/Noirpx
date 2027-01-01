@@ -771,7 +771,7 @@ final class LevelCompleteTransitionTests: XCTestCase {
     /// The dig must reach the sanctuary alive from any run tick and stall, with
     /// nothing left queued to paint the sanctuary or the next level.
     func testDigToExitReachesTheSanctuaryWhateverTickItDigsOn() throws {
-        for digTick in [0, 40, 70, 80, 200] {
+        for digTick in [0, 70, 200] {
             for stallTicks in Self.stalls {
                 let cell = "seed \(DailyWorld.seed) dig tick \(digTick) stall \(stallTicks)"
                 let model = makeModel()

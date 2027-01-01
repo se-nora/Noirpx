@@ -6,7 +6,8 @@ import GamePresentation
 /// Creatures of a streamed run: the population follows the generator's plan
 /// over the simulated resident chunks, keeps a wandered creature's identity,
 /// remembers kills, and steps with the run, which takes bite, blast and shot
-/// damage, drops every queued write on death and saves without creatures.
+/// damage and drops every queued write on death. A save holds no living
+/// creature, and a load skips the spawns near the player.
 final class StreamedCreaturesTests: XCTestCase {
     private typealias Identity = StreamedCreatures.SpawnIdentity
 
@@ -583,6 +584,213 @@ final class StreamedCreaturesTests: XCTestCase {
             let identity = try XCTUnwrap(decoded.creaturePopulation.identity(of: creature.id))
             XCTAssertEqual(creature.kind, plan[identity]?.kind, "\(identity)")
         }
+    }
+
+    // MARK: - Spawns near a loaded player
+
+    /// Kinds that stand on a floor and hurt by touch.
+    private let groundMeleeKinds: Set<Creature.Kind> = [.crawler, .scuttler, .basher, .broodmaw]
+
+    private struct PlannedSpawn {
+        let identity: Identity
+        let spawn: StreamedCreatureSpawn
+
+        /// The body the plan gives the creature, wherever it is now.
+        var body: SimulationCore.CellRect {
+            let species = species(for: spawn.kind)
+            return SimulationCore.CellRect(minX: spawn.cell.x, minY: spawn.cell.y,
+                                           maxX: spawn.cell.x + species.width - 1,
+                                           maxY: spawn.cell.y + species.height - 1)
+        }
+
+        func gap(to character: FixtureCharacter) -> Int { StartExclusion.gap(body, character.bodyRect) }
+
+        /// The player's cell on the spawn's row, `gap` cells to its right.
+        func cellOnRight(gap: Int) -> CellPosition { CellPosition(x: body.maxX + 1 + gap, y: body.minY) }
+    }
+
+    /// Planned spawns near the home focuses of `homeShifts` that a player can
+    /// be put beside: none has a sanctuary within reach of the cells
+    /// `loadedRun` paints.
+    private func plannedSpawns() throws -> [PlannedSpawn] {
+        let generator = try StreamedWorld(seed: seed).generator
+        let reach = 80
+        var found: [PlannedSpawn] = []
+        for shift in homeShifts {
+            let window = StreamedWorld.chunkWindow(around: focus(shiftedBy: shift), radius: StreamedWorld.simulatedRadius)
+            for chunk in window.positions {
+                for (index, spawn) in generator.creatureSpawns(in: chunk).enumerated() {
+                    let planned = PlannedSpawn(identity: Identity(chunk: chunk, index: index), spawn: spawn)
+                    if generator.sanctuaries.allSatisfy({ StartExclusion.gap(planned.body, $0.outer) > reach }) {
+                        found.append(planned)
+                    }
+                }
+            }
+        }
+        return found
+    }
+
+    private func firstPlannedSpawn() throws -> PlannedSpawn {
+        try XCTUnwrap(plannedSpawns().first, "seed \(seed) has no home focus with a planned creature")
+    }
+
+    /// A run saved with the player standing at `player` and loaded again. She
+    /// stands on a solid floor with free cells above it, over `columns`, her
+    /// own columns and a margin around both.
+    private func loadedRun(playerAt player: CellPosition, clearing columns: ClosedRange<Int>? = nil) throws -> StreamedRun {
+        let margin = 4
+        let character = FixtureCharacter(position: player, grounded: true, verticalVelocity: 0, verticalRemainder: 0)
+        let body = character.bodyRect
+        let focus = StreamedRun.focus(forCameraCenter: character.cameraCenter)
+        var world = try StreamedWorld(seed: seed)
+        _ = try world.recenter(on: focus)
+        let left = min(columns?.lowerBound ?? body.minX, body.minX) - margin
+        let right = max(columns?.upperBound ?? body.maxX, body.maxX) + margin
+        for y in (body.minY - 1)...(body.maxY + margin) {
+            for x in left...right {
+                try world.enqueue(SimulationCommand(tick: world.currentTick + 1, position: CellPosition(x: x, y: y),
+                                                    material: y < body.minY ? .solid : .empty))
+            }
+        }
+        _ = try world.advance(focus: focus)
+        let run = try StreamedRun(restoring: .spawnPad, world: world, character: character, vitals: PlayerVitals(),
+                                  usedSanctuaries: 0, gold: StreamedGold())
+        return try codec.decode(try codec.encode(run, wands: .streamedRunStart(seed: run.seed))).run
+    }
+
+    /// Steps `run` for `ticks` without input; the causes of the damage taken.
+    private func idle(_ run: inout StreamedRun, ticks: Int) throws -> Set<PlayerVitals.DamageCause> {
+        var camera = StreamedRunCamera()
+        var causes: Set<PlayerVitals.DamageCause> = []
+        for _ in 0..<ticks {
+            try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
+            if let cause = run.vitals.lastDamageCause { causes.insert(cause) }
+        }
+        return causes
+    }
+
+    /// A player saved one cell beside a planned spawn loads without it and
+    /// without every other planned spawn near her; the rest return.
+    func testLoadSkipsPlannedSpawnsNearThePlayer() throws {
+        let planned = try firstPlannedSpawn()
+        var run = try loadedRun(playerAt: planned.cellOnRight(gap: 1))
+        XCTAssertTrue(run.creatures.isEmpty, "a loaded run lists no creature before its first step")
+        _ = try idle(&run, ticks: 1)
+
+        let all = plan(of: run.world).map { PlannedSpawn(identity: $0.key, spawn: $0.value) }
+        XCTAssertTrue(all.contains { $0.identity == planned.identity }, "\(planned) is planned in a simulated chunk")
+        XCTAssertTrue((0...1).contains(planned.gap(to: run.character)), "the player stays beside \(planned)")
+        let far = all.filter { $0.gap(to: run.character) > StreamedWorldGenerator.creatureSafeDistance }
+        XCTAssertEqual(listedIdentities(run.creaturePopulation), far.map(\.identity).sorted(), "seed \(seed)")
+    }
+
+    /// The gap counts the empty cells between the player's body and the
+    /// planned one: a load skips 50 and rebuilds 51, to her right, to her left and below her.
+    func testRestoredFirstPassSkipsGapFiftyAndRebuildsFiftyOne() throws {
+        let planned = try firstPlannedSpawn()
+        let body = planned.body
+        for (gap, isListed) in [(50, false), (51, true)] {
+            let players = [
+                "right": CellPosition(x: body.minX - gap - FixtureCharacter.width, y: body.minY),
+                "left": planned.cellOnRight(gap: gap),
+                "below": CellPosition(x: body.minX, y: body.maxY + 1 + gap),
+            ]
+            for (side, player) in players.sorted(by: { $0.key < $1.key }) {
+                var run = try loadedRun(playerAt: player)
+                _ = try idle(&run, ticks: 1)
+                let name = "seed \(seed): \(planned) at gap \(gap), side \(side)"
+                XCTAssertEqual(planned.gap(to: run.character), gap, name)
+                XCTAssertEqual(holders(of: planned.identity, in: run.creaturePopulation).count, isListed ? 1 : 0, name)
+            }
+        }
+    }
+
+    /// A player who stands still beside a planned melee creature takes no
+    /// creature damage after a load. The same run without creatures leaves her
+    /// unhurt, and with that creature rebuilt beside her it bites.
+    func testStandingPlayerTakesNoCreatureDamageAfterLoad() throws {
+        let ticks = 60
+        for planned in try plannedSpawns() where groundMeleeKinds.contains(planned.spawn.kind) {
+            let loaded = try loadedRun(playerAt: planned.cellOnRight(gap: 1), clearing: planned.body.minX...planned.body.maxX)
+            let fullHealth = loaded.vitals.healthThousandths
+
+            var empty = loaded
+            empty.testDisableCreatures()
+            let terrainCauses = try idle(&empty, ticks: ticks)
+            guard terrainCauses.isEmpty, empty.vitals.healthThousandths == fullHealth,
+                  empty.character.position == loaded.character.position else { continue }
+
+            var bitten = loaded
+            guard bitten.testAddCreature(kind: planned.spawn.kind, position: planned.spawn.cell) != 0 else { continue }
+            guard try idle(&bitten, ticks: ticks).contains(.contact),
+                  bitten.vitals.healthThousandths < fullHealth else { continue }
+
+            var run = loaded
+            _ = try idle(&run, ticks: 1)
+            XCTAssertTrue(holders(of: planned.identity, in: run.creaturePopulation).isEmpty, "\(planned) is skipped")
+            run = loaded
+            let causes = try idle(&run, ticks: ticks)
+            XCTAssertEqual(causes, [], "seed \(seed): damage beside \(planned)")
+            XCTAssertEqual(run.vitals.healthThousandths, fullHealth, "seed \(seed): health beside \(planned)")
+            return
+        }
+        XCTFail("seed \(seed) has no planned melee creature that bites a player standing beside it")
+    }
+
+    /// A skipped spawn is not killed: it returns when its chunk leaves the
+    /// simulated chunks and comes back, also beside the player.
+    func testSkippedSpawnReturnsAfterItsChunkReenters() throws {
+        let planned = try firstPlannedSpawn()
+        let run = try loadedRun(playerAt: planned.cellOnRight(gap: 1))
+        var world = run.world
+        var population = run.creaturePopulation
+
+        _ = population.advance(world: &world, character: run.character, stepCreatures: false)
+        XCTAssertTrue(population.populatedChunks.contains(planned.identity.chunk))
+        XCTAssertTrue(holders(of: planned.identity, in: population).isEmpty, "\(planned) is skipped")
+        XCTAssertFalse(population.isKilled(planned.identity))
+
+        let chunksAway = ChunkPosition(cell: run.focus).x < StreamedWorld.worldChunks.x.count / 2 ? 40 : -40
+        _ = try world.recenter(on: CellPosition(x: run.focus.x + chunksAway * SimulationGrid.chunkSize, y: run.focus.y))
+        _ = population.advance(world: &world, character: run.character, stepCreatures: false)
+        XCTAssertFalse(StreamedCreatures.eligibleChunks(of: world).contains(planned.identity.chunk))
+
+        _ = try world.recenter(on: run.focus)
+        _ = population.advance(world: &world, character: run.character, stepCreatures: false)
+        XCTAssertEqual(holders(of: planned.identity, in: population).count, 1, "\(planned) returns")
+        XCTAssertLessThanOrEqual(planned.gap(to: run.character), StreamedWorldGenerator.creatureSafeDistance)
+    }
+
+    /// A step that throws runs no population pass, so the next one is still
+    /// the first after the load.
+    func testClearanceSurvivesAnAdvanceThatThrows() throws {
+        let planned = try firstPlannedSpawn()
+        var run = try loadedRun(playerAt: planned.cellOnRight(gap: 1))
+        let elsewhere = ChunkRegion(x: 0...0, y: -1 ... -1)
+        XCTAssertFalse(elsewhere.contains(ChunkPosition(cell: run.focus)))
+        let tick = run.currentTick
+        XCTAssertThrowsError(try run.advance(horizontal: 0, jump: false) { _ in (elsewhere, [:]) }) { error in
+            XCTAssertEqual(error as? StreamedWorldError, .invalidVisibleRegion(elsewhere))
+        }
+        XCTAssertEqual(run.currentTick, tick)
+
+        _ = try idle(&run, ticks: 1)
+        XCTAssertEqual(run.currentTick, tick + 1)
+        XCTAssertTrue(run.creaturePopulation.populatedChunks.contains(planned.identity.chunk))
+        XCTAssertTrue(holders(of: planned.identity, in: run.creaturePopulation).isEmpty, "\(planned) is skipped")
+    }
+
+    /// Only a load keeps spawns away from the player: a fresh population
+    /// lists the creature planned one cell beside her.
+    func testFreshPopulationIgnoresTheClearance() throws {
+        let planned = try firstPlannedSpawn()
+        var world = try StreamedWorld(seed: seed)
+        _ = try world.recenter(on: planned.spawn.cell)
+        var population = StreamedCreatures()
+        let player = FixtureCharacter(position: planned.cellOnRight(gap: 1))
+        _ = population.advance(world: &world, character: player, stepCreatures: false)
+        XCTAssertEqual(planned.gap(to: player), 1)
+        XCTAssertEqual(holders(of: planned.identity, in: population).count, 1, "\(planned)")
     }
 
     // MARK: - Splits

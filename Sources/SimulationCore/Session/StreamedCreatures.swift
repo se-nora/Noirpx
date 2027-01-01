@@ -73,9 +73,25 @@ public struct StreamedCreatures {
     /// Creature shots and blasts also hurt creatures that are not hostile to
     /// their shooter. Off in every shipped run; tests turn it on. Not saved.
     internal var creatureFriendlyFire = false
+    /// Whether `populate` skips the spawns near the player: true only between
+    /// a load and the run's first population pass. Not digested, because a
+    /// word would move every pinned digest. Not saved, because a save made
+    /// before that pass sets it again when it loads.
+    private var skipsSpawnsNearPlayer = false
 
     public init() {
         self.init(maxLive: Self.maxLiveCreatures, maxKilled: Self.maxKilledSpawns)
+    }
+
+    /// The population of a run restored from a save: empty, and its first
+    /// population pass skips every planned spawn whose body has
+    /// `StreamedWorldGenerator.creatureSafeDistance` or fewer empty cells to
+    /// the player's, so that a load never puts a creature beside her. A
+    /// skipped spawn returns when its chunk is populated again.
+    static func restored() -> StreamedCreatures {
+        var population = StreamedCreatures()
+        population.skipsSpawnsNearPlayer = true
+        return population
     }
 
     init(maxLive: Int, maxKilled: Int) {
@@ -155,6 +171,7 @@ public struct StreamedCreatures {
                 populate(chunk, plan: plan, territory: territory, held: heldIdentities, character: character)
             }
         }
+        if region != nil { skipsSpawnsNearPlayer = false }
 
         guard stepCreatures else { return Damage() }
 
@@ -205,7 +222,8 @@ public struct StreamedCreatures {
     }
 
     /// Spawns `chunk`'s `plan` in plan index order, skipping killed and `held`
-    /// identities, and marks the chunk populated. Each new creature joins
+    /// identities and, in the first pass after a load, the spawns near the
+    /// player, and marks the chunk populated. Each new creature joins
     /// `territory`, the one holding `chunk`, while it has a place.
     mutating func populate(_ chunk: ChunkPosition, plan: [StreamedCreatureSpawn], territory: TerritoryComponent?,
                            held: Set<SpawnIdentity>, character: FixtureCharacter) {
@@ -214,6 +232,14 @@ public struct StreamedCreatures {
         for (index, spawn) in plan.enumerated() {
             let identity = SpawnIdentity(chunk: chunk, index: index)
             guard !killedSet.contains(identity), !held.contains(identity) else { continue }
+            if skipsSpawnsNearPlayer {
+                let species = species(for: spawn.kind)
+                let body = CellRect(minX: spawn.cell.x, minY: spawn.cell.y,
+                                    maxX: spawn.cell.x + species.width - 1, maxY: spawn.cell.y + species.height - 1)
+                guard StartExclusion.gap(body, character.bodyRect) > StreamedWorldGenerator.creatureSafeDistance else {
+                    continue
+                }
+            }
             if let id = CreatureTick.requestSpawn(kind: spawn.kind, at: spawn.cell, creatures: &creatures,
                                                   nextCreatureId: &tickState.nextCreatureId,
                                                   character: character, bounds: StreamedWorld.worldCells,

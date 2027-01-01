@@ -103,6 +103,18 @@ final class CaptureComparisonRefModeTests: XCTestCase {
                            message: "invalid value for --world-type: \(removedWorldType)")
     }
 
+    func testBadOptionValueExitsOneNamingTheOptionAndValue() throws {
+        let cases = [("--seed", "abc"), ("--ticks", "abc"), ("--ticks", "0"), ("--width", "abc"), ("--width", "0"),
+                     ("--height", "abc"), ("--height", "0"), ("--world-type", "abc")]
+        // A tool that wrongly accepts the bad value stops at --info instead of streaming frames, and
+        // the later --seed keeps the world it builds for that on the daily seed.
+        let cheap = ["--seed", String(DailyWorld.seed), "--info"]
+        for (option, value) in cases {
+            try assertRejected(["--ref", firstCommit, option, value] + cheap,
+                               message: "invalid value for \(option): \(value)")
+        }
+    }
+
     // MARK: - Helpers
 
     private func assertRejected(_ arguments: [String], message: String,

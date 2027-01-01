@@ -68,15 +68,29 @@ func parseArgs() throws -> ParsedArgs {
         return args[i]
     }
 
+    /// The argument after `option`, which must be an integer above 0.
+    func positiveInteger(for option: String) throws -> Int {
+        let text = try value(for: option)
+        guard let number = Int(text), number > 0 else {
+            throw LegacyArgumentError.invalidValue(option: option, value: text)
+        }
+        return number
+    }
+
     while i < args.endIndex {
         let arg = args[i]
         switch arg {
         case "--ref": _ = try value(for: arg); sawRef = true
-        case "--seed": seed = try UInt64(value(for: arg)) ?? 42
-        case "--ticks": ticks = try Int(value(for: arg)) ?? 300
+        case "--seed":
+            let text = try value(for: arg)
+            guard let parsed = UInt64(text) else {
+                throw LegacyArgumentError.invalidValue(option: arg, value: text)
+            }
+            seed = parsed
+        case "--ticks": ticks = try positiveInteger(for: arg)
         case "--fps": _ = try value(for: arg)
-        case "--width": width = try Int(value(for: arg)) ?? 800
-        case "--height": height = try Int(value(for: arg)) ?? 450
+        case "--width": width = try positiveInteger(for: arg)
+        case "--height": height = try positiveInteger(for: arg)
         case "--worktree": worktreePath = try value(for: arg)
         case "--world-type":
             let name = try value(for: arg)

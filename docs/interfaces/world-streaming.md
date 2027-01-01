@@ -645,7 +645,8 @@ mutating func advance(input: CharacterInput,
 // builds the CharacterInput and calls advance(input:residency:)
 mutating func advance(horizontal: Int, jump: Bool, heldJump: Bool = false,
                       residency: (CellPosition) -> StreamedRun.Residency) throws -> StreamedWorld.StepReport
-// the step of a dead run's witchBody that advance also does: one of the two per tick
+// the collapse step of a dead run's witchBody without blasts and currents, which advance
+// applies too: one of the two per tick
 mutating func advanceCollapse()
 mutating func paint(_ material: Material, at position: CellPosition) throws -> Bool
 mutating func enqueuePaintStroke(from: CellPosition, to: CellPosition, radius: Int, material: Material) throws

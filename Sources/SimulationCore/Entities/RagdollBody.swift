@@ -185,6 +185,26 @@ public struct RagdollBody: Equatable, Sendable {
         restartRaises()
     }
 
+    /// Q8 per tick; zero for a driven or buried joint.
+    func velocity(of joint: Int) -> RagdollVector {
+        guard !joints[joint].isFixed else { return RagdollVector(x: 0, y: 0) }
+        let perSubstep = RagdollVector(from: joints[joint].previous, to: positions[joint])
+        let substeps = Int64(rig.tuning.substeps)
+        return RagdollVector(x: perSubstep.x * substeps, y: perSubstep.y * substeps)
+    }
+
+    /// Adds to a free joint's velocity, up to the speed cap. No-op for a driven or
+    /// buried joint and for a zero vector. Writes no position.
+    mutating func addVelocity(_ velocity: RagdollVector, to joint: Int, restartsRest: Bool) {
+        guard !joints[joint].isFixed, velocity.x != 0 || velocity.y != 0 else { return }
+        let current = self.velocity(of: joint)
+        setVelocity(RagdollVector(x: current.x + velocity.x, y: current.y + velocity.y), of: joint)
+        if restartsRest {
+            restartRest(of: joint)
+            isResting = false
+        }
+    }
+
     /// Advances the body by one tick. `isBlocked` tells whether a cell stops
     /// joints; it is asked only about cells inside `Simulation.coordinateBounds`
     /// and must not change its answers during the call.
@@ -239,13 +259,19 @@ public struct RagdollBody: Equatable, Sendable {
 
     private mutating func setReleasedVelocity(_ index: Int, impulse: RagdollVector) {
         let driven = RagdollVector(from: joints[index].drivenFrom, to: joints[index].drivenTo)
-        // Keeps the squares of `clampedLength` within Int64 for any impulse.
+        setVelocity(RagdollVector(x: driven.x + impulse.x, y: driven.y + impulse.y), of: index)
+    }
+
+    /// Moves a joint's Verlet point so that it moves at `velocity` (Q8 per tick),
+    /// up to the speed cap, from where it stands.
+    private mutating func setVelocity(_ velocity: RagdollVector, of index: Int) {
+        // Keeps the squares of `clampedLength` within Int64 for any velocity.
         let limit: Int64 = 1 << 30
-        let velocity = RagdollVector(
-            x: min(max(driven.x + impulse.x, -limit), limit),
-            y: min(max(driven.y + impulse.y, -limit), limit)
+        let capped = RagdollVector(
+            x: min(max(velocity.x, -limit), limit),
+            y: min(max(velocity.y, -limit), limit)
         ).clampedLength(to: Int64(rig.tuning.speedCap))
-        let perSubstep = velocity.scaled(by: 1, over: Int64(rig.tuning.substeps))
+        let perSubstep = capped.scaled(by: 1, over: Int64(rig.tuning.substeps))
         joints[index].previous = FixedPoint(
             x: positions[index].x - Int32(perSubstep.x), y: positions[index].y - Int32(perSubstep.y))
     }

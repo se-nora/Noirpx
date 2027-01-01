@@ -1062,6 +1062,12 @@ public struct Simulation {
         material(at: position)
     }
 
+    /// The chunk's flow if the cell holds a liquid, else zero.
+    func liquidVelocity(at position: CellPosition) -> FlowVelocity {
+        guard material(at: position).isLiquid else { return .zero }
+        return chunkFlows[ChunkPosition(cell: position)] ?? .zero
+    }
+
     /// Advances one tick, restricting physics to the optional chunk region.
     /// `characterPosition` only ranks material-contact audio; it is not stored,
     /// digested, saved or replayed.

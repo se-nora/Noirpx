@@ -1135,7 +1135,8 @@ public struct CaveRun {
     }
 
     /// Steps the witch rig after the character's move, against the cells of the completed material tick,
-    /// and then her hat, which that tick's blasts can blow off.
+    /// and then her hat, which that tick's blasts can blow off. Those blasts and the liquid flow then
+    /// push her loose parts.
     mutating func stepWitchBody(before: FixtureCharacter, after: FixtureCharacter, horizontal: Int) {
         let simulation = simulation   // one copy a tick; a closure over self copies it for every cell
         witchBody.advance(before: before, after: after, horizontal: horizontal,
@@ -1145,6 +1146,8 @@ public struct CaveRun {
             guard cells.contains(cell) else { return .unavailable }
             return simulation.materialForGameplay(at: cell).blocksCharacter ? .blocked : .open
         })
+        witchBody.respond(toBlasts: simulation.explosionDamageEvents,
+                          flow: { simulation.liquidVelocity(at: $0) })
     }
 
     /// Steps the collapse of a dead character's witch rig by one tick, against cells that no longer

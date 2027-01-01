@@ -298,6 +298,11 @@ final class SimulationWorker {
         inputSlot.write(snapshot)
     }
 
+    /// Empties the input slot (`InputSlot.clear()`).
+    func clearInput() {
+        inputSlot.clear()
+    }
+
     /// Writes the latest viewport. Called from MainActor each render frame.
     /// Used by the worker to compute `activeChunks` for `advance`.
     func writeViewport(_ viewport: FixtureViewport?) {

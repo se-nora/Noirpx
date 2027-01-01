@@ -349,23 +349,24 @@ midnight still belongs to the day whose seed it plays.
   other adapter. The `.playing` screen with the paused flag set is a defensive
   guard in `update(at:)` that writes nothing and releases the shim's held paint
   and cast; a real pause does not rely on it. Nothing is written to the worker
-  while paused, apart from the one empty snapshot of `resignActive()`.
+  while paused; leaving active empties its input slot, unconsumed presses
+  included.
 - **Leaving active:** the app or its window ceasing to be the active one calls
   `GameModel.resignActive()`. A scene phase change from `.active` to any other
   phase does (`HostView.leavesActive(from:to:)`; every other phase change only
   calls `resetClock()`), and so does, on macOS, the game window resigning key
   (`InputMetalView.onResignActive`). `resignActive()` resets as `resetClock()`
-  does, then, on the `.playing` screen only, calls `pause()` and writes an empty
-  input snapshot to the worker, so held movement, jump and cast are released
-  before the first tick after Resume. A slot load pending at the event finishes
-  on `.paused` without passing through `.playing`; a failed load behaves as it
-  does without the event, and no later run inherits it. Every other screen stays
-  as it is, open panels stay open under the pause menu, and becoming active again
-  does not resume. The worker reads its paused flag after draining commands and
-  again before each run step, and abandons a tick whose drain started a run when
-  it is paused, so a new run whose start is pending or under way when the pause
-  arrives holds at its first tick. `resetClock()` itself never pauses (the
-  headless host calls it).
+  does and empties the worker's input slot, on every screen, so held movement,
+  jump and cast are released and no press that a tick had not consumed acts
+  later. On the `.playing` screen only, it then calls `pause()`. A slot load
+  pending at the event finishes on `.paused` without passing through
+  `.playing`; a failed load behaves as it does without the event, and no later
+  run inherits it. Every other screen stays as it is, open panels stay open
+  under the pause menu, and becoming active again does not resume. The worker
+  reads its paused flag after draining commands and again before each run step,
+  and abandons a tick whose drain started a run when it is paused, so a new run
+  whose start is pending or under way when the pause arrives holds at its first
+  tick. `resetClock()` itself never pauses (the headless host calls it).
 - **Paint press latch:** `ShimInputAdapter.tick` reports `paintPressed` once and
   clears it, so `GameModel.update(at:)` writes it to the worker a single time.
   `InputSlot` keeps an unconsumed press and its cell

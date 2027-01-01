@@ -1547,12 +1547,12 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     /// Coming back does not resume.
     func resignActive() {
         resetClock()
+        // The worker keeps held input, and a press no tick has consumed, until
+        // the next write, which comes only after it may tick again on Resume.
+        simulationWorker.clearInput()
         pendingLoad?.endsPaused = true
         guard appScreen == .playing else { return }
         pause()
-        // The worker keeps the last held movement, jump and cast until the
-        // next write, which comes only after it may tick again on Resume.
-        simulationWorker.writeInput(.empty)
     }
 
     /// Drops all held and pending input, for a new run or a world change.

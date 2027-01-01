@@ -1,9 +1,9 @@
 /// The witch's body in a run: her ragdoll, posed by `WitchMotion` and stepped
 /// once per character tick, and released from the pose to collapse when she dies.
 ///
-/// Cosmetic: it only reads the character, and nothing here changes a tick
-/// result, a digest or a save. It never throws; an error places the body anew
-/// and is kept in `lastError`.
+/// Cosmetic: it reads the character, the tick's blasts and the liquid flow, and
+/// nothing here changes a tick result, a digest or a save. It never throws; an
+/// error places the body anew and is kept in `lastError`.
 public struct WitchBody: Equatable, Sendable {
     /// The farthest one tick moves a character: a walk and a liquid push across,
     /// a step up, a jump and a liquid push along y.
@@ -14,6 +14,13 @@ public struct WitchBody: Equatable, Sendable {
     /// Q8 per tick and cell of height, backwards: topples a body that dies
     /// standing still.
     static let collapseTipPerCell: Int32 = 24
+    /// A blast pushes a free joint out to this many times its radius.
+    static let blastReachPerRadius: Int64 = 2
+    /// The most one blast adds to a free joint's velocity, Q8 per tick.
+    static let blastPush: Int64 = 512
+    /// A current adds this fraction of its flow to a free joint's velocity each
+    /// tick, as it does for the character.
+    static let currentDragDivisor: Int64 = 4
 
     private var body: RagdollBody
     private var motion = WitchMotion()
@@ -38,6 +45,8 @@ public struct WitchBody: Equatable, Sendable {
     public private(set) var isCollapseFinished = false
     /// Test-only: thrown and cleared by the next `advance`.
     var errorForTesting: RagdollBodyError?
+    /// Test-only: false leaves blasts and currents out.
+    var respondsToWorld = true
 
     /// World positions in Q8, in `WitchRig.Joint` order.
     public var positions: [FixedPoint] { body.positions }
@@ -137,20 +146,91 @@ public struct WitchBody: Equatable, Sendable {
         }
     }
 
+    /// Pushes her loose joints with the tick's `blasts` and the liquid `flow` at
+    /// each, after the tick's `advance` and `advanceHat`, so they move from the
+    /// next step on. Changes velocities only, and nothing of a body that was only
+    /// placed, whose joints are all free.
+    mutating func respond(toBlasts blasts: [ExplosionDamageEvent], flow: (CellPosition) -> FlowVelocity) {
+        guard hasPoseToRelease else { return }
+        push(blasts: blasts, flow: flow)
+    }
+
+    /// The push of one blast on a joint, Q8 per tick: away from the middle of the
+    /// blast's centre cell, `blastPush` within its radius and fading to nothing at
+    /// `blastReachPerRadius` radii, straight up from that middle itself. Zero out
+    /// of reach and for a radius of 0 or less.
+    static func blastPushVelocity(at joint: FixedPoint, from blast: ExplosionDamageEvent) -> RagdollVector {
+        let none = RagdollVector(x: 0, y: 0)
+        guard blast.radius > 0 else { return none }
+        let offset = RagdollVector(x: Int64(joint.x) - (Int64(blast.center.x) * 256 + 128),
+                                   y: Int64(joint.y) - (Int64(blast.center.y) * 256 + 128))
+        let reach = blastReachPerRadius * Int64(blast.radius) * 256
+        // Before any square, which keeps it within Int64.
+        guard abs(offset.x) < reach, abs(offset.y) < reach else { return none }
+        let distance = offset.length
+        guard distance < reach else { return none }
+        let push = min(blastPush, 2 * blastPush * (reach - distance) / reach)
+        guard distance > 0 else { return RagdollVector(x: 0, y: push) }
+        return offset.scaled(by: push, over: distance)
+    }
+
+    /// What a current of `flow` adds to a joint moving at `velocity`, on one axis:
+    /// never past the flow's own speed, and nothing that brakes a faster joint.
+    private static func currentPush(flow: Int64, velocity: Int64) -> Int64 {
+        let drag = flow / currentDragDivisor
+        if flow > 0 { return max(0, min(drag, flow - velocity)) }
+        if flow < 0 { return min(0, max(drag, flow - velocity)) }
+        return 0
+    }
+
+    /// Blasts restart the body's rest watch; a current does not, so a body it
+    /// cannot move still comes to rest. Driven and buried joints take neither.
+    private mutating func push(blasts: [ExplosionDamageEvent], flow: (CellPosition) -> FlowVelocity) {
+        guard respondsToWorld else { return }
+        var joint = 0
+        while joint < body.positions.count {
+            let position = body.positions[joint]
+            var blasted = RagdollVector(x: 0, y: 0)
+            var index = 0
+            while index < blasts.count {
+                let pushed = Self.blastPushVelocity(at: position, from: blasts[index])
+                blasted.x += pushed.x
+                blasted.y += pushed.y
+                index += 1
+            }
+            body.addVelocity(blasted, to: joint, restartsRest: true)
+
+            let current = flow(CellPosition(x: RagdollCollision.cell(position.x),
+                                            y: RagdollCollision.cell(position.y)))
+            if current != .zero {
+                let velocity = body.velocity(of: joint)
+                body.addVelocity(
+                    RagdollVector(x: Self.currentPush(flow: Int64(current.dx), velocity: velocity.x),
+                                  y: Self.currentPush(flow: Int64(current.dy), velocity: velocity.y)),
+                    to: joint, restartsRest: false)
+            }
+            joint += 1
+        }
+    }
+
     /// One tick of the collapse of a dead witch. The first step releases the body
     /// from the pose of her last tick, with the motion it had and a small tip
     /// backwards; a hat that is off is stepped along and no longer returns.
+    /// `blasts` and `flow` push the body before the step, as in `respond`.
     ///
     /// The collapse finishes when the body rests, is buried, has no pose to
     /// release, falls below the row `floorY` or has taken `maximumCollapseSteps`.
     /// `isBlocked` is `RagdollBody.step`'s.
-    mutating func collapse(floorY: Int, isBlocked: (CellPosition) -> Bool) {
+    mutating func collapse(floorY: Int, blasts: [ExplosionDamageEvent] = [],
+                           flow: (CellPosition) -> FlowVelocity = { _ in .zero },
+                           isBlocked: (CellPosition) -> Bool) {
         guard !isCollapseFinished else { return }
         collapseSteps += 1
         if collapseSteps == 1, !release(isBlocked: isBlocked) {
             isCollapseFinished = true
             return
         }
+        push(blasts: blasts, flow: flow)
         body.step(isBlocked: isBlocked)
         hat.stepWithoutReturning(isBlocked: isBlocked)
         isCollapseFinished = body.isResting || body.isBuried

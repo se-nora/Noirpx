@@ -53,7 +53,9 @@ beside the body as [material throws](debris-particles.md#material-throws).
 of one character move: the character before and after it, the cells of the
 snapshot the move read, and `previous`, the throws that were queued when the tick
 began. Each splash is two throws, one on each side, with outward speed 64 (Q8 per
-tick). Columns are relative to the 7 x 16 body box after the move.
+tick). Columns are relative to the 7 x 16 body box after the move. For what else
+of her body moves material, see
+[What of her moves material](ragdoll.md#what-of-her-moves-material).
 
 | | Liquid (water, oil) | Sand |
 | --- | --- | --- |

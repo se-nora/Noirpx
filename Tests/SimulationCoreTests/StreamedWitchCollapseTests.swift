@@ -253,7 +253,7 @@ final class StreamedWitchCollapseTests: XCTestCase {
     // MARK: - Hat
 
     /// A blast beside her in the tick after her death leaves the hat on.
-    func testABlastEventChangesNothing() throws {
+    func testABlastEventLeavesTheHatOn() throws {
         var run = try makeFlatRun()
         let position = run.character.position
         XCTAssertTrue(try run.enqueuePaintedBlast(center: CellPosition(x: position.x - 3, y: position.y + 5), radius: 3))

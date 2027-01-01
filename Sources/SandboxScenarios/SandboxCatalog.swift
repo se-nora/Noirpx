@@ -58,6 +58,7 @@ public enum SandboxCatalog {
         .playerBodySplash,
         .witchWalkStepJump,
         .witchHatBlownOff,
+        .witchLooseParts,
         .materialTerrainTiers,
         .witchDeathCollapse,
         .wandLightDarkCave,

@@ -96,7 +96,8 @@ public struct StreamedRun {
     /// Bit i is set once sanctuary room i has restored health this run.
     public internal(set) var usedSanctuaries: UInt8 = 0
     /// The cosmetic witch rig that follows the character and collapses once it
-    /// is dead (`advanceCollapse()`). No tick result reads it, and it is not in
+    /// is dead (`advance`, or `advanceCollapse()` without blasts and currents).
+    /// No tick result reads it, and it is not in
     /// `stateDigest` or a save: a restored run starts with a new one at the
     /// character.
     public internal(set) var witchBody: WitchBody
@@ -339,7 +340,9 @@ public struct StreamedRun {
         if wasPlaying {
             stepWitchBody(before: characterBefore, after: character, horizontal: input.horizontal)
         } else {
-            advanceCollapse()
+            let world = world   // as in `stepWitchBody`
+            stepCollapse(blasts: world.simulation.explosionDamageEvents,
+                         flow: { Self.witchBodyFlow(at: $0, in: world) })
         }
         let damage = creaturePopulation.advance(world: &world, character: character,
                                                 stepCreatures: vitals.outcome == .playing)
@@ -393,7 +396,8 @@ public struct StreamedRun {
 
     /// Steps the witch rig after the world's tick, against the cells it left, and
     /// then her hat, which that tick's blasts can blow off. A hat that is off
-    /// returns when she enters a sanctuary.
+    /// returns when she enters a sanctuary. Those blasts and the liquid flow then
+    /// push her loose parts.
     mutating func stepWitchBody(before: FixtureCharacter, after: FixtureCharacter, horizontal: Int) {
         let world = world   // one copy a tick; a closure over self copies it for every cell
         witchBody.advance(before: before, after: after, horizontal: horizontal,
@@ -408,16 +412,23 @@ public struct StreamedRun {
             guard let region, region.contains(chunk), world.isResident(chunk) else { return .unavailable }
             return world.simulation.materialForGameplay(at: cell).blocksCharacter ? .blocked : .open
         })
+        witchBody.respond(toBlasts: world.simulation.explosionDamageEvents,
+                          flow: { Self.witchBodyFlow(at: $0, in: world) })
     }
 
     /// Steps the collapse of a dead character's witch rig by one tick, against
     /// the cells of the last world tick, and nothing else of the run; does
-    /// nothing before death or once it is finished. `advance` does the same after
-    /// death, so a host calls one of the two per tick, not both.
+    /// nothing before death or once it is finished. Blasts and currents do not
+    /// push it; `advance` takes the same step after death with both, so a host
+    /// calls one of the two per tick, not both.
     public mutating func advanceCollapse() {
+        stepCollapse(blasts: [], flow: { _ in .zero })
+    }
+
+    private mutating func stepCollapse(blasts: [ExplosionDamageEvent], flow: (CellPosition) -> FlowVelocity) {
         guard vitals.outcome == .died else { return }
         let world = world   // as in `stepWitchBody`
-        witchBody.collapse(floorY: StreamedWorld.worldCells.minY,
+        witchBody.collapse(floorY: StreamedWorld.worldCells.minY, blasts: blasts, flow: flow,
                            isBlocked: { Self.blocksWitchBody($0, in: world) })
     }
 
@@ -429,6 +440,12 @@ public struct StreamedRun {
     static func blocksWitchBody(_ cell: CellPosition, in world: StreamedWorld) -> Bool {
         !world.isResident(ChunkPosition(cell: cell))
             || world.simulation.materialForGameplay(at: cell).blocksCharacter
+    }
+
+    /// The liquid flow that pushes the witch rig at `cell`: none where the
+    /// chunk is not resident.
+    static func witchBodyFlow(at cell: CellPosition, in world: StreamedWorld) -> FlowVelocity {
+        world.isResident(ChunkPosition(cell: cell)) ? world.simulation.liquidVelocity(at: cell) : .zero
     }
 
     /// The gold cells within collect reach of the character's body, row-major

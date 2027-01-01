@@ -237,8 +237,10 @@ not liquids. The character push ([4.8](#48-character-coupling)) reads the field 
 
 ### 4.8 Character coupling
 
-`FixtureCharacter.advance` pushes the character with the chunk flow. The push is
-the field's only consumer; no material rule reads it.
+`FixtureCharacter.advance` pushes the character with the chunk flow. The witch's
+ragdoll also reads the field and moves nothing in the world
+([Blasts and currents](ragdoll.md#blasts-and-currents)). No material rule reads
+it.
 
 - **Rule.** While the character is airborne (the tick a jump fires counts) and
   the cell at its body centre, `(position.x + width / 2, position.y + height / 2)`,

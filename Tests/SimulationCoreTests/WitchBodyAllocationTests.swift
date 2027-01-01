@@ -57,6 +57,32 @@ final class WitchBodyAllocationTests: XCTestCase {
         XCTAssertEqual(body, warmUp)
     }
 
+    func testAResponseToBlastsAndACurrentAllocatesNothing() throws {
+        let meter = try AllocationMeter()
+        defer { meter.remove() }
+        let states = Self.script()
+        let blasts = [ExplosionDamageEvent(center: CellPosition(x: 20, y: 44), power: 1, radius: 8, tick: 0),
+                      ExplosionDamageEvent(center: CellPosition(x: 40, y: 44), power: 1, radius: 8, tick: 0)]
+        func respond(_ body: inout WitchBody) {
+            var index = 1
+            while index < states.count {
+                body.advance(before: states[index - 1], after: states[index],
+                             horizontal: states[index].position.x - states[index - 1].position.x,
+                             isBlocked: { $0.y < 40 })
+                body.respond(toBlasts: blasts, flow: { _ in FlowVelocity(dx: 512, dy: -256) })
+                index += 1
+            }
+        }
+
+        var warmUp = WitchBody(at: states[0].position)
+        respond(&warmUp)
+        var body = WitchBody(at: states[0].position)
+        let count = try meter.count { respond(&body) }
+
+        XCTAssertEqual(count.callingThread, 0)
+        XCTAssertEqual(body, warmUp)
+    }
+
     /// The renderer holds the last frames while the run steps on.
     func testHoldingAPublishedFrameDoesNotMakeTheNextStepAllocate() throws {
         let meter = try AllocationMeter()

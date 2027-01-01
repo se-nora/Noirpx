@@ -93,6 +93,7 @@ A joint is either driven or free. A driven joint follows its targets and ignores
   - Each is swept from the centre of `anchorCell` straight to its place and stops at the first wall. It also stays back when its rod would lie across a blocked cell; the rods pull it into place in later steps. In open space every joint stays exactly where it was.
   - Joints that were already free are neither moved nor given the impulse. If `place` left one in a wall, the next step pushes it out, possibly through a thin wall.
 - **`step`** advances one tick. It cannot fail.
+- **`velocity(of:)` and `addVelocity(_:to:restartsRest:)`** (internal) read and add to the motion of a free joint in Q8 per tick. A driven or buried joint reads zero and takes nothing. `addVelocity` holds the sum to the speed cap and moves nothing: the next step moves the joint, under the same collision, rods and cap as ever. With `restartsRest` it restarts the joint's [rest watch](#accuracy-and-rest) and clears `isResting`; a zero vector changes nothing at all.
 
 ### Refused calls
 
@@ -297,7 +298,11 @@ public struct WitchBody: Equatable, Sendable {
 }
 ```
 
-**Cosmetic.** The body only reads the character. It is session state, in no snapshot, digest, save or replay, and nothing it does changes a tick result, draws a random number or throws. A run made by a save load or a restore starts with a new body.
+### What of her moves material
+
+Of her body, only the character box moves or removes material: through the [body splash](character.md#body-splash), through gold pickup, which removes the gold cells within reach of the box ([`CaveRun`](cave-world-and-cave-run.md#tick-order-and-outcome-checks), step 2; [`StreamedRun`](world-streaming.md#streamed-run-in-the-app)), and, in `CaveRun`, through the [contact impulse](rigid-bodies.md#character-contact-impulse-enqueued-by-caverun-for-next-tick) on rigid bodies. Her ragdoll, hat and wand are cosmetic: they read the world and move nothing in it. Blasts push her loose parts and take off her hat; currents push only her loose parts. Kicks, digging, the flask, spells, blasts, creatures and rigid bodies move material by their own rules.
+
+The body is session state, in no snapshot, digest, save or replay, and nothing it does changes a tick result, draws a random number or throws. A run made by a save load or a restore starts with a new body.
 
 ### Tick position
 
@@ -306,7 +311,18 @@ Each run advances its body in one place, right after the character has moved, wi
 - `CaveRun`: directly after `FixtureCharacter.advance`. A status that blocks movement passes 0. A cell blocks a joint when its `materialForGameplay` has `blocksCharacter`.
 - `StreamedRun`: after the step is committed, so a tick that throws leaves the body as it was. A cell in a chunk that is not resident blocks as well.
 
+The hat steps right after the body ([Coming off](#coming-off)), and the [response to blasts and currents](#blasts-and-currents) comes after the hat.
+
 A tick of a completed level does not advance the character and does not step the body. A tick of a dead run steps the [collapse](#death) instead: `CaveRun` does nothing else in it, `StreamedRun` does it at the same place in the tick.
+
+### Blasts and currents
+
+The blasts of a tick and the flow of liquid push her loose joints: the tip of her hat and of her hair and both corners of her hem while she lives, every joint once she collapses. The response adds to joint velocities ([`addVelocity`](#calls)) and writes no position, so the joints move from the next step on and a push cannot by itself put one into terrain or stretch a rod. A body that was only placed holds no pose and is not pushed.
+
+- **Blast:** each of the tick's `explosionDamageEvents` with a radius above 0 pushes a joint away from the middle of its centre cell: `blastPush` = 512 Q8 per tick within the radius, fading linearly to nothing at `blastReachPerRadius` = 2 radii, and straight up from the middle itself. Every blast counts, her own too, with no line of sight. The pushes of a tick add up and the speed cap clamps the sum. A push restarts the joint's rest watch. After a blast the corners of her hem can come to rest up to about a cell from where they would otherwise hang, and stay there while she stands.
+- **Current:** a joint in a liquid takes the flow of its cell's chunk. On each axis it gains 1/`currentDragDivisor` = 1/4 of the flow per tick, never past the speed of the flow, and a faster joint is not slowed. A current does not restart the rest watch, so a body it cannot move still comes to rest, and one that has held still long enough for the rest test is tested without the current. A current of ordinary strength, a chunk mean near 256 Q8 per tick, drags her hem by more than a cell, but not the tips of her hair and hat: their soft rods hold them within about a fifth of a cell. Still liquid and air push nothing, nor does a chunk of a `StreamedRun` that is not resident.
+
+A turn on the tick after a blast places the joints anew ([`place`](#calls)), which clears the velocity of the free ones and with it the push. A current pushes again on every tick.
 
 ### Discontinuity
 
@@ -398,11 +414,12 @@ public mutating func advanceCollapse()       // nothing before death, or once fi
 public var isCollapseFinished: Bool { get }  // witchBody.isCollapseFinished
 ```
 
-`advance` of a dead run steps the collapse, and `advanceCollapse()` is that step alone, for a host that does not advance a dead run. Call one of the two per tick, not both. `advanceCollapse()` changes nothing of a run but `witchBody`.
+`advance` of a dead run steps the collapse. `advanceCollapse()` is the collapse step without blasts and currents, for a host that does not advance a dead run: it is the whole step of a dead `CaveRun`, while `advance` of a dead `StreamedRun` also applies the tick's blasts and currents. Call one of the two per tick, not both. `advanceCollapse()` changes nothing of a run but `witchBody`.
 
 - **Release:** the first step frees the driven joints, once. They keep the motion of her last tick, whatever killed her, plus a tip backwards of `WitchBody.collapseTipPerCell` = 24 Q8 per tick for each cell of height ([`release`](#calls)), so that she falls over when she dies standing still. The anchor is the root's cell, or the highest open cell in the middle column of her box when the root is in a blocked one.
 - **Collision:** as for the living body, against the cells as they are on that step. A cell in a chunk that is not resident blocks. In a dead `CaveRun` the cells no longer change; the streamed world goes on, and she reacts to it until the collapse is finished.
-- **Hat and wand:** a worn hat and the wand stay with her. A hat that is off is stepped along with her, and nothing returns it: not her touch, not time, not a cell outside the simulated region. While she lives, a hat in a `StreamedRun` returns to her head on such a cell; after death it collides with every resident chunk, and a chunk that is not resident blocks it. Blasts are not read: they push neither her nor the hat, and take no hat off.
+- **Hat and wand:** a worn hat and the wand stay with her. A hat that is off is stepped along with her, and nothing returns it: not her touch, not time, not a cell outside the simulated region. While she lives, a hat in a `StreamedRun` returns to her head on such a cell; after death it collides with every resident chunk, and a chunk that is not resident blocks it. No blast pushes the hat or takes it off.
+- **Blasts and currents:** in a streamed world tick, they [push her collapsing body](#blasts-and-currents), after the release and before the step. A dead `CaveRun` applies neither. A push of the tick that killed her carries into the release.
 - **Finish:** the first step after which one of these holds is the last one. Body and hat then stay as they are, a hat in the air too, until the body is placed anew.
 
 | Condition | Meaning |

@@ -150,7 +150,9 @@ final class PauseOnFocusLossTests: XCTestCase {
         let panels: [(name: String, toggle: () -> Void, isOpen: () -> Bool)] = [
             ("inventory", { model.toggleInventory() }, { model.inventoryOpen }),
             ("map", { model.toggleWorldMap() }, { model.showWorldMap }),
-            ("crafting grid", { _ = model.toggleCraftingGrid() }, { model.showCraftingGrid })
+            ("crafting grid", { _ = model.toggleCraftingGrid() }, { model.showCraftingGrid }),
+            ("material picker", { model.toggleMaterialPicker() }, { model.materialPickerOpen }),
+            ("debug panel", { model.toggleDebugPanel() }, { model.debugPanelOpen })
         ]
         for panel in panels {
             panel.toggle()
@@ -163,6 +165,33 @@ final class PauseOnFocusLossTests: XCTestCase {
             XCTAssertTrue(panel.isOpen(), "\(panel.name) after Resume")
             panel.toggle()
         }
+    }
+
+    func testAWandEditInTheSanctuarySurvivesThePause() throws {
+        let model = makeModel()
+        try startPlaying(model, .cave)
+        let worker = model.simulationWorker
+        var run = try XCTUnwrap(worker.caveRunForTesting)
+        XCTAssertTrue(run.requestLevelComplete())
+        worker.caveRunForTesting = run
+        worker.enqueueCommand(.nextLevel, targetTick: 0)
+        worker.pump(steps: 0)
+        model.update(at: ProcessInfo.processInfo.systemUptime)
+        guard case .inSanctuary = model.sanctuaryState else {
+            return XCTFail("not in the sanctuary: \(model.sanctuaryState)")
+        }
+
+        model.enterWandEdit()
+        XCTAssertTrue(model.wandEditMode)
+        model.moveWandSpell(from: 0, to: model.wandEditBuffer.count - 1)
+        let edited = model.wandEditBuffer
+
+        model.resignActive()
+        try assertPausedAndStill(model, "sanctuary")
+        try assertResumeContinues(model, "sanctuary")
+
+        XCTAssertTrue(model.wandEditMode)
+        XCTAssertEqual(model.wandEditBuffer, edited)
     }
 
     // MARK: - A run that is not on screen yet

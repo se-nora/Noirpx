@@ -112,6 +112,8 @@ Left as before: a command sent while a run is still being built is aimed at the
 old run's tick count and survives the install, so it can act late in the new
 run. It needs no focus loss.
 
+All 30 headless state routes still reach their states.
+
 Showcase scenario: exempt, scenarios have no window focus.
 
 Short chain: left, the change reaches the simulation worker.

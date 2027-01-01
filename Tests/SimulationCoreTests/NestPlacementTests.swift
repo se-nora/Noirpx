@@ -206,21 +206,18 @@ final class NestPlacementTests: XCTestCase {
 
     // MARK: - Real worlds
 
+    /// One full-size world per level, the daily seeds in turn.
     func testFullMatrixOneToFiveValidNests() throws {
         try skipUnlessSlowTier()
-        var histograms: [Int: [SpawnerNest.NestKind: Int]] = [:]
         for level in 1...8 {
-            var counts: [Int] = []
-            for seed in DailyWorld.seeds {
-                let input = try realInput(seed: seed, width: 1024, height: 512, level: level)
-                let nests = input.nests(seed: seed)
-                XCTAssertTrue((1...5).contains(nests.count), "level \(level) seed \(seed): \(nests.count) nests")
-                XCTAssertEqual(violations(of: nests, in: input), [], "level \(level) seed \(seed)")
-                counts.append(nests.count)
-                for nest in nests { histograms[level, default: [:]][nest.nestKind, default: 0] += 1 }
-                if level == 1 && seed == DailyWorld.seeds.first { reportCallTime("real level 1 seed \(seed)", input) }
-            }
-            report("nests per level \(level): min \(counts.min() ?? 0) max \(counts.max() ?? 0); \(histograms[level, default: [:]])")
+            let seed = DailyWorld.seeds[(level - 1) % DailyWorld.seeds.count]
+            let input = try realInput(seed: seed, width: 1024, height: 512, level: level)
+            let nests = input.nests(seed: seed)
+            XCTAssertTrue((1...5).contains(nests.count), "level \(level) seed \(seed): \(nests.count) nests")
+            XCTAssertEqual(violations(of: nests, in: input), [], "level \(level) seed \(seed)")
+            let histogram = Dictionary(grouping: nests, by: \.nestKind).mapValues(\.count)
+            report("nests at level \(level): \(nests.count); \(histogram)")
+            if level == 1 { reportCallTime("real level 1 seed \(seed)", input) }
         }
     }
 

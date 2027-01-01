@@ -52,6 +52,8 @@ final class PlayerStatusSaveTests: XCTestCase {
 
     func testDecodeRejectsTamperedStatusBlock() throws {
         var run = try makeRun()
+        // A creature-relations block would follow the pickup tail.
+        run.clearCreatureRelations()
         XCTAssertTrue(run.applyPlayerStatus(
             StatusEffect(status: .burning, remainingTicks: 300, source: .spell, potency: 5)))
         let bytes = try codec.encodeRun(run)

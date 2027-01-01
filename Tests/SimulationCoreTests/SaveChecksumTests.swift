@@ -74,8 +74,11 @@ final class SaveChecksumTests: XCTestCase {
     /// A flags change to another accepted combination passes every header check,
     /// so only the checksum covering the header can reject it.
     func testChangingFlagsToAnotherAcceptedValueFailsTheChecksum() throws {
-        var bytes = try smallSave()
-        XCTAssertEqual(Array(bytes[6..<8]), [0x00, 0x00], "a level save carries no optional block")
+        var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
+        // The flag set below must be one the save does not carry yet.
+        run.clearCreatureRelations()
+        var bytes = try codec.encodeRun(run)
+        XCTAssertEqual(Array(bytes[6..<8]), [0x00, 0x00], "a level save without relations carries no optional block")
         XCTAssertNoThrow(try codec.decodeRun(bytes))
 
         bytes[6] = UInt8(SaveCodec.creatureRelationsBlockFlag)

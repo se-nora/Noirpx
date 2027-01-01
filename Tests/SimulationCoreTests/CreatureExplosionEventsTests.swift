@@ -189,21 +189,31 @@ final class CreatureExplosionEventsTests: XCTestCase {
     func testStreamedCreaturesApplyEventsOnceAndClearTheList() throws {
         let focus = CellPosition(x: 143 * 64 + 32, y: -80 * 64 + 32)
         let character = FixtureCharacter(position: CellPosition(x: 64, y: -200))
-        func populated() throws -> (world: StreamedWorld, population: StreamedCreatures) {
+        // A creature that survives one point of damage, whatever the cave
+        // around the focus spawns. A power-1 blast takes exactly one point from
+        // every species that is not immune: 0.5 rounds away from zero.
+        func populated() throws -> (world: StreamedWorld, population: StreamedCreatures, targetId: UInt64) {
             var population = StreamedCreatures()
             var world = try StreamedWorld(seed: StreamedRunTests.seed)
             _ = try world.recenter(on: focus)
+            // A closed room, so that the target stands in the open.
+            for y in (focus.y - 2)...(focus.y + 9) {
+                for x in (focus.x - 12)...(focus.x + 12) {
+                    let isRoom = (focus.y..<(focus.y + 8)).contains(y) && abs(x - focus.x) < 11
+                    try world.enqueue(SimulationCommand(tick: world.currentTick + 1, position: CellPosition(x: x, y: y),
+                                                        material: isRoom ? .empty : .solid))
+                }
+            }
+            _ = try world.advance(focus: focus)
             _ = population.advance(world: &world, character: character, stepCreatures: false)
-            return (world, population)
+            let targetId = population.testAdd(kind: .crawler, position: focus, character: character)
+            return (world, population, targetId)
         }
-        var (controlWorld, controlPopulation) = try populated()
-        var (world, population) = try populated()
+        var (controlWorld, controlPopulation, _) = try populated()
+        var (world, population, targetId) = try populated()
 
-        // A creature that survives one point of damage. A power-1 blast takes
-        // exactly one point from every species that is not immune: 0.5 rounds
-        // away from zero.
-        let target = try XCTUnwrap(population.creatures.first { $0.alive && $0.health >= 2 },
-                                   "population: \(population.creatures.map { "\($0.kind) \($0.health) \($0.alive)" })")
+        let target = try XCTUnwrap(population.creatures.first { $0.id == targetId })
+        XCTAssertGreaterThanOrEqual(target.health, 2)
         XCTAssertGreaterThan(species(for: target.kind).resistanceProfile.multiplier(for: .explosive), 0)
         XCTAssertEqual(controlPopulation.creatures.map(\.id), population.creatures.map(\.id))
         let event = blast(at: target.center, power: 1, radius: 10)

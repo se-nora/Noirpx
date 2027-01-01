@@ -12,10 +12,9 @@ import XCTest
 /// The exception is an appended creature kind (`docs/interfaces/save-format.md`):
 /// update its row only.
 ///
-/// Limits: rows 8, 11, 12 and 14 (`CaveRun.Outcome`, `BeaconRun.Outcome`,
-/// `BeaconRun.DamageSource`, `WandController.CastState`) pin case names only,
-/// not the private code mappings inside `SaveCodec`: a swapped code is not
-/// detected, and a harmless declaration reorder fails. `Creature.Kind` and
+/// Limits: rows 8 and 12 (`CaveRun.Outcome`, `WandController.CastState`) pin
+/// case names only, not the private code mappings inside `SaveCodec`: a swapped
+/// code is not detected, and a harmless declaration reorder fails. `Creature.Kind` and
 /// `Creature.State` order also feeds the session digest (`CaveRun.swift`
 /// ~654-655). Persisted string IDs (spell `blueprintId`, modifier-queue ids,
 /// `biomeName`) are a known gap: they are not pinned here.
@@ -232,20 +231,6 @@ final class SaveRulesVersionGuardTests: XCTestCase {
                         "\(source)=\(code { $0.writeDamageSourceCode(source) })"
                     }
             ),
-            // Private codes in SaveCodec: playing=0, won=1, fell=2, exhausted=3.
-            PersistedTable(
-                name: "BeaconRun.Outcome",
-                persistedAs: "case set in declaration order only; codes are private to SaveCodec",
-                pinned: ["playing", "won", "fell", "exhausted"],
-                live: BeaconRun.Outcome.allCases.map { "\($0)" }
-            ),
-            // Private codes in SaveCodec: none=0, fire=1, vent=2, warden=3.
-            PersistedTable(
-                name: "BeaconRun.DamageSource",
-                persistedAs: "case set in declaration order only; codes are private to SaveCodec",
-                pinned: ["fire", "vent", "warden"],
-                live: BeaconRun.DamageSource.allCases.map { "\($0)" }
-            ),
             PersistedTable(
                 name: "RunModifiers",
                 persistedAs: "u16 option-set bits, named bits only",
@@ -283,7 +268,7 @@ final class SaveRulesVersionGuardTests: XCTestCase {
 
     func testPersistedEnumTablesMatchRecordedRulesVersion() {
         let tables = Self.persistedTables()
-        XCTAssertEqual(tables.count, 17)
+        XCTAssertEqual(tables.count, 15)
         XCTAssertEqual(Set(tables.map { $0.name }).count, tables.count, "table names must be unique")
         for table in tables {
             if let message = Self.violation(of: table) { XCTFail(message) }

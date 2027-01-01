@@ -465,7 +465,6 @@ final class DebrisSaveTests: DebrisSaveTestCase {
             $0.removeSubrange(cave.block)
             $0.replaceSubrange(4..<6, with: littleEndian(UInt16(8)))
         }
-        let beacon = try caveCodec.encode(try BeaconRun(seed: DailyWorld.seed))
         func relabelled(_ bytes: [UInt8], _ version: UInt16, at offset: Int) -> [UInt8] {
             var copy = bytes
             copy.replaceSubrange(offset..<(offset + 2), with: littleEndian(version))
@@ -477,12 +476,6 @@ final class DebrisSaveTests: DebrisSaveTestCase {
         assertCaveDecodeThrows(relabelled(cave.bytes, 9, at: 4), .unknownFormatVersion(9), "labelled 9")
         assertCaveDecodeThrows(relabelled(cave.bytes, 33, at: 8), .unsupportedRulesVersion(33), "rules 33")
         assertCaveDecodeThrows(relabelled(cave.bytes, 22, at: 10), .unsupportedDigestVersion(22), "digest 22")
-        XCTAssertThrowsError(try caveCodec.decode(relabelled(beacon, 33, at: 8))) {
-            XCTAssertEqual($0 as? SaveError, .unsupportedRulesVersion(33))
-        }
-        XCTAssertThrowsError(try caveCodec.decode(relabelled(beacon, 22, at: 10))) {
-            XCTAssertEqual($0 as? SaveError, .unsupportedDigestVersion(22))
-        }
 
         let streamed = try streamedEncoding()
         let versionFive = relabelled(Array(streamed.bytes[..<streamed.block.lowerBound]), 5, at: 4)

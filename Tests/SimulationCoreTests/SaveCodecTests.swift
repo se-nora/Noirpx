@@ -2,8 +2,8 @@ import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
-/// Tests the versioned Beacon Run save codec: round trips, wire-format validation,
-/// and resume equivalence against an unsaved control run.
+/// Tests the versioned save codec: round trips, wire-format validation, and
+/// resume equivalence against an unsaved control run.
 final class SaveCodecTests: XCTestCase {
     private let codec = SaveCodec()
 
@@ -31,103 +31,7 @@ final class SaveCodecTests: XCTestCase {
         try CaveRun.restore(from: codec.decodeRun(codec.encodeRun(original)))
     }
 
-    private func compare(_ decoded: BeaconRun, _ original: BeaconRun) throws {
-        XCTAssertEqual(decoded.seed, original.seed)
-        XCTAssertEqual(decoded.course, original.course)
-        // Beacon saves do not persist fallStartY; compare the other fields.
-        XCTAssertEqual(decoded.character.position, original.character.position)
-        XCTAssertEqual(decoded.character.grounded, original.character.grounded)
-        XCTAssertEqual(decoded.character.verticalVelocity, original.character.verticalVelocity)
-        XCTAssertEqual(decoded.character.verticalRemainder, original.character.verticalRemainder)
-        XCTAssertEqual(decoded.character.lastLandingImpactVelocity, original.character.lastLandingImpactVelocity)
-        XCTAssertEqual(decoded.character.levitationEnergy, original.character.levitationEnergy)
-        XCTAssertEqual(decoded.warden, original.warden)
-        XCTAssertEqual(decoded.collected, original.collected)
-        XCTAssertEqual(decoded.outcome, original.outcome)
-        XCTAssertEqual(decoded.facing, original.facing)
-        XCTAssertEqual(decoded.pulseCooldown, original.pulseCooldown)
-        XCTAssertEqual(decoded.pulseFlash, original.pulseFlash)
-        XCTAssertEqual(decoded.pulseFlashRemaining, original.pulseFlashRemaining)
-        XCTAssertEqual(decoded.health, original.health)
-        XCTAssertEqual(decoded.damageCooldown, original.damageCooldown)
-        XCTAssertEqual(decoded.lastDamageSource, original.lastDamageSource)
-        XCTAssertEqual(decoded.ventCooling, original.ventCooling)
-        XCTAssertEqual(persistedState(decoded.simulation.snapshot),
-                       persistedState(original.simulation.snapshot))
-        XCTAssertEqual(decoded.simulation.snapshot.digest, original.simulation.snapshot.digest)
-        XCTAssertEqual(decoded.simulation.pendingCommands, original.simulation.pendingCommands)
-        XCTAssertEqual(try codec.encode(decoded), try codec.encode(original))
-    }
-
-    private func runWithWaterFireAndFlash() throws -> BeaconRun {
-        var run = try BeaconRun(seed: DailyWorld.seed)
-        try run.paint(.water, at: .init(x: 20, y: 2))
-        try run.paint(.fire, at: .init(x: 21, y: 2))
-        for _ in 0..<5 { try run.advance(horizontal: 1, jump: false) }
-        try run.paint(.water, at: .init(x: 40, y: 20))
-        try run.paint(.fire, at: .init(x: 41, y: 20))
-        try run.advance(horizontal: 0, jump: false)
-        try run.advance(horizontal: 1, jump: false, pulse: true)
-        return run
-    }
-
-    func testTickZeroRoundTripKeepsCommandsAndAdvancesIdentically() throws {
-        let original = try BeaconRun(seed: DailyWorld.seed)
-        let bytes = try codec.encode(original)
-        var decoded = try codec.decode(bytes)
-        try compare(decoded, original)
-        XCTAssertEqual(try codec.encode(decoded), bytes)
-        var control = original
-        try decoded.advance(horizontal: 0, jump: false)
-        try control.advance(horizontal: 0, jump: false)
-        // Debug: print snapshot info
-        print("Control snapshot chunks: \(control.simulation.snapshot.fullChunks.count)")
-        print("Decoded snapshot chunks: \(decoded.simulation.snapshot.fullChunks.count)")
-        print("Control pending commands: \(control.simulation.pendingCommands.count)")
-        print("Decoded pending commands: \(decoded.simulation.pendingCommands.count)")
-        for chunk in control.simulation.snapshot.fullChunks {
-            print("  Control chunk \(chunk.position): \(chunk.cells.filter { $0 != .empty }.count) non-empty cells")
-        }
-        for chunk in decoded.simulation.snapshot.fullChunks {
-            print("  Decoded chunk \(chunk.position): \(chunk.cells.filter { $0 != .empty }.count) non-empty cells")
-        }
-        // Check specific cell in chunk (0, -1)
-        let pos = CellPosition(x: 0, y: -2)
-        let (chunkPos, localIdx) = SimulationGrid.locate(pos)
-        print("Looking up \(pos) -> chunk \(chunkPos), localIdx \(localIdx)")
-        if let controlChunk = control.simulation.snapshot.fullChunks.first(where: { $0.position == chunkPos }) {
-            print("  Control chunk cell[\(localIdx)] = \(controlChunk.cells[localIdx])")
-        }
-        if let decodedChunk = decoded.simulation.snapshot.fullChunks.first(where: { $0.position == chunkPos }) {
-            print("  Decoded chunk cell[\(localIdx)] = \(decodedChunk.cells[localIdx])")
-        }
-        // Check simulation internal chunks directly
-        // We can't access private chunks, but we can check via snapshot again
-        let snap1 = decoded.simulation.snapshot
-        let snap2 = decoded.simulation.snapshot
-        print("Two snapshots equal? \(snap1 == snap2)")
-        if let chunk1 = snap1.fullChunks.first(where: { $0.position == chunkPos }),
-           let chunk2 = snap2.fullChunks.first(where: { $0.position == chunkPos }) {
-            print("  snap1 cell[\(localIdx)] = \(chunk1.cells[localIdx])")
-            print("  snap2 cell[\(localIdx)] = \(chunk2.cells[localIdx])")
-            print("  Arrays equal? \(chunk1.cells == chunk2.cells)")
-        }
-        XCTAssertEqual(persistedState(decoded.simulation.snapshot),
-                       persistedState(control.simulation.snapshot))
-        XCTAssertEqual(decoded.character, control.character)
-        XCTAssertEqual(decoded.warden, control.warden)
-        XCTAssertEqual(decoded.simulation.snapshot.tick, 1)
-        let gap = decoded.course.gap
-        XCTAssertEqual(try material(decoded.simulation.snapshot, 0, -2), .solid)
-        XCTAssertEqual(try material(decoded.simulation.snapshot, gap.lowerBound - 1, -2), .solid)
-        XCTAssertEqual(try material(decoded.simulation.snapshot, gap.lowerBound, -2), .empty)
-        XCTAssertEqual(try material(decoded.simulation.snapshot, (gap.lowerBound + gap.upperBound) / 2, -2), .empty)
-        XCTAssertEqual(try material(decoded.simulation.snapshot, gap.upperBound, -2), .empty)
-        XCTAssertEqual(try material(decoded.simulation.snapshot, gap.upperBound + 1, -2), .solid)
-        XCTAssertTrue(decoded.simulation.pendingCommands.isEmpty)
-    }
-
-    func testMidRunRoundTripCoversWaterFireInteractionAndFlash() throws {
+    func testMidRunRoundTripCoversWaterFireInteraction() throws {
         var run = try CaveRun(seed: DailyWorld.seed, width: 128, height: 64)
         try run.paint(.water, at: .init(x: 20, y: 30))
         try run.paint(.fire, at: .init(x: 21, y: 30))
@@ -140,27 +44,6 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(persistedState(decoded.simulation.snapshot), persistedState(run.simulation.snapshot))
         XCTAssertEqual(decoded.simulation.snapshot.digest, run.simulation.snapshot.digest)
         XCTAssertEqual(decoded.character, run.character)
-    }
-
-    func testMidRunRoundTripAfterTenTicksCoversDamageAndCollectedBeacon() throws {
-        var run = try BeaconRun(seed: DailyWorld.seed)
-        var jumpedGap = false
-        for _ in 0..<60 where run.outcome == .playing {
-            let x = run.character.position.x
-            let jump = !jumpedGap && x >= run.course.gap.lowerBound - 5 && run.character.grounded
-            if jump { jumpedGap = true }
-            try run.advance(horizontal: 1, jump: jump)
-        }
-        XCTAssertTrue(run.collected[0])
-        let decoded = try codec.decode(try codec.encode(run))
-        try compare(decoded, run)
-        let snapshot = decoded.simulation.snapshot
-        // Water and fire from runWithWaterFireAndFlash have settled/evaporated
-        XCTAssertEqual(try material(snapshot, 40, 20), .empty)
-        XCTAssertEqual(try material(snapshot, 41, 20), .empty)
-        XCTAssertEqual(try material(snapshot, 20, 2), .empty)
-        // Pulse not used in this run; warden phase advanced by tick count
-        // compare() verifies all state equality including these fields
     }
 
     func testBoundaryCellsAndNegativeChunkCoordinatesRoundTrip() throws {
@@ -268,40 +151,10 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(try codec.encodeRun(decoded), first)
     }
 
-    func testDefeatedWardenAndMidCooldownDamageRoundTrip() throws {
-        var run = try BeaconRun(seed: DailyWorld.seed)
-        var jumped = false
-        for _ in 0..<300 where run.outcome == .playing && run.character.position.x < 90 {
-            let x = run.character.position.x
-            let jump = !jumped && x >= run.course.gap.lowerBound - 5 && run.character.grounded
-            if jump { jumped = true }
-            try run.advance(horizontal: 1, jump: jump, pulse: x > 48 && x < 80)
-        }
-        for _ in 0..<12 { try run.advance(horizontal: 1, jump: false) }
-        // Advance until damaged or outcome changes
-        for _ in 0..<200 where run.outcome == .playing && run.health == BeaconRun.maximumHealth {
-            try run.advance(horizontal: 0, jump: false)
-        }
-        // Whatever state we end up in, test that it round-trips correctly
-        let encoded = try codec.encode(run)
-        var decoded = try codec.decode(encoded)
-        try compare(decoded, run)
-        // Continue both in lockstep for remaining damage cooldown
-        for _ in 0..<run.damageCooldown {
-            try decoded.advance(horizontal: 0, jump: false)
-            try run.advance(horizontal: 0, jump: false)
-        }
-        XCTAssertEqual(persistedState(decoded.simulation.snapshot),
-                       persistedState(run.simulation.snapshot))
-        XCTAssertEqual(decoded.damageCooldown, run.damageCooldown)
-        XCTAssertEqual(decoded.lastDamageSource, run.lastDamageSource)
-        XCTAssertEqual(decoded.warden.alive, run.warden.alive)
-    }
-
-    // MARK: - Cave Run v2
+    // MARK: - Cave Run v3
 
     /// Builds a minimal Simulation at tick M with one water cell and one queued command
-    /// for testing the v2 Cave Run encode/decode path in isolation.
+    /// for testing the v3 Cave Run encode/decode path in isolation.
     /// Returns (simulation, seed).
     private func simAtTick(_ tick: UInt64, seed: UInt64 = DailyWorld.seed, randomState: UInt64 = 4242) -> (Simulation, UInt64) {
         let s = seed
@@ -472,7 +325,7 @@ final class SaveCodecTests: XCTestCase {
     }
 
     func testCaveRunV2DecodeAboveSupportedFormatVersionThrows() throws {
-        // Build a v2 save, then corrupt the header formatVersion to a value above v2.
+        // Build a v3 save, then corrupt the header formatVersion to a value above v3.
         let (sim, seed) = simAtTick(5)
         var bytes = try SaveCodec().encodeCaveRun(
             seed: seed,
@@ -487,7 +340,7 @@ final class SaveCodecTests: XCTestCase {
             characterVerticalVelocity: 0,
             characterVerticalRemainder: 0
         )
-        // Overwrite formatVersion @4-5 with 999 (above supported v2).
+        // Overwrite formatVersion @4-5 with 999 (above supported v3).
         bytes[4] = 0xE7 // 999 low byte
         bytes[5] = 0x03 // 999 high byte
 
@@ -496,21 +349,6 @@ final class SaveCodecTests: XCTestCase {
             XCTFail("Expected SaveError.unknownFormatVersion for formatVersion 999")
         } catch SaveError.unknownFormatVersion(let version) {
             XCTAssertEqual(version, 999)
-        } catch {
-            XCTFail("Expected SaveError.unknownFormatVersion, got \(error)")
-        }
-    }
-
-    func testCaveRunV2DecodeV1FormatVersionRejected() throws {
-        // A v1 Beacon Run save (formatVersion=1) must be rejected by decodeCaveRun.
-        let run = try BeaconRun(seed: DailyWorld.seed)
-        let v1Bytes = try SaveCodec().encode(run)
-
-        do {
-            _ = try SaveCodec().decodeCaveRun(v1Bytes)
-            XCTFail("Expected SaveError.unknownFormatVersion for v1 save")
-        } catch SaveError.unknownFormatVersion(let version) {
-            XCTAssertEqual(version, 1)
         } catch {
             XCTFail("Expected SaveError.unknownFormatVersion, got \(error)")
         }
@@ -1338,18 +1176,25 @@ final class SaveCodecTests: XCTestCase {
         }
     }
 
-    /// v1 Beacon Run saves are rejected by decodeRun.
-    func testV1Rejected() throws {
-        let run = try BeaconRun(seed: DailyWorld.seed)
-        let v1Bytes = try codec.encode(run)
+    /// Format 1 has no decoder: a complete header naming it is refused for its version.
+    func testVersionOneHeaderIsRejectedByBothDecoders() {
+        let payload = [UInt8](repeating: 0, count: 8)
+        let header = SaveCodec.Encoder()
+        header.writeU32(0x5653524E) // magic "NRSV"
+        header.writeU16(1)
+        header.writeU16(0) // flags
+        header.writeU16(SaveCodec.rulesVersion)
+        header.writeU16(SaveCodec.digestVersion)
+        header.writeU32(UInt32(payload.count))
+        header.writeU64(0) // digest
+        XCTAssertEqual(header.bytes.count, SaveCodec.headerByteCount)
+        let bytes = header.bytes + payload
 
-        do {
-            _ = try codec.decodeRun(v1Bytes)
-            XCTFail("Expected SaveError.unknownFormatVersion(1) for v1 save")
-        } catch SaveError.unknownFormatVersion(let version) {
-            XCTAssertEqual(version, 1)
-        } catch {
-            XCTFail("Expected SaveError.unknownFormatVersion(1), got \(error)")
+        XCTAssertThrowsError(try codec.decodeRun(bytes)) {
+            XCTAssertEqual($0 as? SaveError, .unknownFormatVersion(1))
+        }
+        XCTAssertThrowsError(try codec.decodeCaveRun(bytes)) {
+            XCTAssertEqual($0 as? SaveError, .unknownFormatVersion(1))
         }
     }
 

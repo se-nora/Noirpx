@@ -2,9 +2,8 @@ import WorldTestSupport
 import XCTest
 @testable import SimulationCore
 
-/// The liquid flow field in the persisted digests and in the Beacon v1,
-/// Cave Run v3 and run save blocks: round trips, resume equivalence and
-/// fail-closed decoding.
+/// The liquid flow field in the persisted digests and in the Cave Run v3 and
+/// run save blocks: round trips, resume equivalence and fail-closed decoding.
 final class ChunkFlowSaveTests: XCTestCase {
     private let codec = SaveCodec()
     private let worldRect = ChunkRegion(x: -8...7, y: -8...7)
@@ -41,35 +40,6 @@ final class ChunkFlowSaveTests: XCTestCase {
         XCTAssertNotEqual(persistedDigest(still), persistedDigest(flowing))
         XCTAssertEqual(flowing.digest, flowingAgain.digest)
         XCTAssertEqual(persistedDigest(flowing), persistedDigest(flowingAgain))
-    }
-
-    // MARK: - Beacon v1
-
-    func testBeaconRoundTripKeepsTheFlowField() throws {
-        let run = try flowingBeaconRun()
-        let flows = run.simulation.snapshot.chunkFlows
-        XCTAssertFalse(flows.isEmpty, "precondition: the painted oil must flow")
-        let bytes = try codec.encode(run)
-        let decoded = try codec.decode(bytes)
-        XCTAssertEqual(decoded.simulation.snapshot.chunkFlows, flows)
-        XCTAssertEqual(decoded.simulation.chunkFlows, run.simulation.chunkFlows)
-        XCTAssertEqual(decoded.simulation.snapshot.digest, run.simulation.snapshot.digest)
-        XCTAssertEqual(try codec.encode(decoded), bytes)
-    }
-
-    func testBeaconDecodeRejectsBadFlowBlocks() throws {
-        let run = try flowingBeaconRun()
-        let flows = run.simulation.snapshot.chunkFlows
-        let bytes = try codec.encode(run)
-        let block = try uniqueOffset(of: flowBlock(flows), in: bytes)
-
-        assertThrows(replacingU16(2049, at: dyOffset(block, entry: 0), in: bytes),
-                     .invalidChunkFlow(flows[0].position)) { _ = try self.codec.decode($0) }
-        assertTruncated(replacingU32(.max, at: block, in: bytes)) { _ = try self.codec.decode($0) }
-        XCTAssertThrowsError(try codec.decode(tamperedDX(bytes, block: block, flows: flows))) { error in
-            guard case SaveError.digestMismatch = error else { return XCTFail("expected digestMismatch, got \(error)") }
-        }
-        assertThrows(replacingU16(20, at: 10, in: bytes), .unsupportedDigestVersion(20)) { _ = try self.codec.decode($0) }
     }
 
     // MARK: - Run format
@@ -241,17 +211,6 @@ final class ChunkFlowSaveTests: XCTestCase {
         snapshot.fullChunks.allSatisfy { chunk in
             chunk.velocityYQ8.allSatisfy { $0 == 0 } && chunk.travelRemainderQ8.allSatisfy { $0 == 0 }
         }
-    }
-
-    private func flowingBeaconRun() throws -> BeaconRun {
-        var run = try BeaconRun(seed: DailyWorld.seed)
-        for x in 200..<216 {
-            for y in 150..<154 {
-                try run.paint(.oil, at: CellPosition(x: x, y: y))
-            }
-        }
-        for _ in 0..<4 { try run.advance(horizontal: 0, jump: false) }
-        return run
     }
 
     /// A cave run with oil painted into its topmost empty cells, a few ticks on.

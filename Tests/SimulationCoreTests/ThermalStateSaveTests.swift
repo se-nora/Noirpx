@@ -1,7 +1,7 @@
 import XCTest
 @testable import SimulationCore
 
-/// The Beacon Run, cave world and Cave Run save formats keep `temperature`,
+/// The cave world and Cave Run save formats keep `temperature`,
 /// `latentHeat` and `turnCount` and refuse a turn count its material never
 /// reaches. The streamed format is covered in `StreamedRunCodecTests`.
 final class ThermalStateSaveTests: XCTestCase {
@@ -35,10 +35,9 @@ final class ThermalStateSaveTests: XCTestCase {
     }
 
     /// `bytes` with the marked slime cell's turn count replaced.
-    private func settingSlimeTurnCount(_ turnCount: UInt8, in bytes: [UInt8],
-                                       hasSteamDragPhase: Bool) throws -> [UInt8] {
+    private func settingSlimeTurnCount(_ turnCount: UInt8, in bytes: [UInt8]) throws -> [UInt8] {
         // Burning, two ages and the drag phase, all 0, lie between material and temperature.
-        let pattern = [Material.slime.rawValue] + [UInt8](repeating: 0, count: hasSteamDragPhase ? 7 : 5)
+        let pattern = [Material.slime.rawValue] + [UInt8](repeating: 0, count: 7)
             + [UInt8(Self.markedTemperature & 0xFF), UInt8(Self.markedTemperature >> 8)]
         let matches = bytes.indices.dropLast(20).filter { Array(bytes[$0..<$0 + pattern.count]) == pattern }
         XCTAssertEqual(matches.count, 1)
@@ -93,32 +92,6 @@ final class ThermalStateSaveTests: XCTestCase {
         }
     }
 
-    // MARK: Beacon Run
-
-    private func beaconRun(slimeTurnCount: UInt8 = 2) throws -> BeaconRun {
-        let run = try BeaconRun(seed: 42)
-        var simulation = run.simulation
-        fill(&simulation, slimeTurnCount: slimeTurnCount)
-        return BeaconRun(seed: run.seed, course: run.course, simulation: simulation, character: run.character,
-                         collected: run.collected, outcome: run.outcome, facing: run.facing,
-                         pulseCooldown: run.pulseCooldown, pulseFlash: run.pulseFlash,
-                         pulseFlashRemaining: run.pulseFlashRemaining, health: run.health,
-                         damageCooldown: run.damageCooldown, lastDamageSource: run.lastDamageSource,
-                         ventCooling: run.ventCooling, warden: run.warden)
-    }
-
-    func testBeaconRunRoundTripAndRejection() throws {
-        let run = try beaconRun()
-        let bytes = try codec.encode(run)
-        let decoded = try codec.decode(bytes)
-        try assertEntries(in: decoded.simulation)
-        XCTAssertEqual(decoded.simulation.snapshot.digest, run.simulation.snapshot.digest)
-
-        assertThrows(try codec.decode(settingSlimeTurnCount(3, in: bytes, hasSteamDragPhase: false)))
-        assertThrows(try codec.decode(settingSlimeTurnCount(255, in: bytes, hasSteamDragPhase: false)))
-        assertThrows(try codec.encode(beaconRun(slimeTurnCount: 3)))
-    }
-
     // MARK: Cave world
 
     private func caveBytes(_ simulation: Simulation) throws -> [UInt8] {
@@ -136,7 +109,7 @@ final class ThermalStateSaveTests: XCTestCase {
         try assertEntries(in: loaded)
         XCTAssertEqual(loaded.snapshot.digest, simulation.snapshot.digest)
 
-        assertThrows(try codec.decodeCaveRun(settingSlimeTurnCount(3, in: bytes, hasSteamDragPhase: true)))
+        assertThrows(try codec.decodeCaveRun(settingSlimeTurnCount(3, in: bytes)))
         var invalid = Simulation(seed: 3)
         fill(&invalid, slimeTurnCount: 3)
         assertThrows(try caveBytes(invalid))
@@ -152,10 +125,10 @@ final class ThermalStateSaveTests: XCTestCase {
         try assertEntries(in: restored.simulation)
         XCTAssertEqual(restored.simulation.snapshot.digest, run.simulation.snapshot.digest)
 
-        let invalid = try editingRunContent(bytes) {
-            $0 = try settingSlimeTurnCount(3, in: $0, hasSteamDragPhase: true)
+        for turnCount: UInt8 in [3, 255] {
+            let invalid = try editingRunContent(bytes) { $0 = try settingSlimeTurnCount(turnCount, in: $0) }
+            assertThrows(try codec.decodeRun(invalid))
         }
-        assertThrows(try codec.decodeRun(invalid))
         fill(&run.simulation, slimeTurnCount: 3)
         assertThrows(try codec.encodeRun(run))
     }

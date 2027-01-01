@@ -58,7 +58,8 @@ at most 18 Q8 in the current and 82 Q8 (a third of a cell) in the blast, and the
 only the hem. A steady current of 256 Q8 per tick moves the hair tip 1 Q8 to the right or 32 Q8 to the left. Softer
 rods do not fix this: at stiffness 4, 3, 2 and 1 the hair tip still moves at most 2 Q8 in the current to the right (75,
 96, 121 and 217 Q8 to the left). Without the rod it moves about two cells both ways, but hangs 1.6 cells from today's
-rest pose.
+rest pose. The follow-up goal `ragdoll-hair-in-currents` asks the project owner how her hair and hat tip should look
+in a current.
 
 The blasts need no copy, against the scope above. `StreamedRun.advance` steps her body before the creature step
 clears `explosionDamageEvents`, and `Simulation.advance` clears the list at the start of each tick. On a dead
@@ -67,4 +68,5 @@ bare `advanceCollapse()` passes no blasts. Known limit: a turn on the tick after
 drops that push.
 
 Not verified: iPhone behaviour and performance, touch play, play in the live window, any Release launch, and how
-natural the motion feels in play.
+natural the motion feels in play. Also not verified: the muted macOS app launch and close (denied by the permission
+system in this pass; the macOS Debug build succeeded).

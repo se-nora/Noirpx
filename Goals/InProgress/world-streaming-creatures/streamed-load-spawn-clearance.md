@@ -1,7 +1,7 @@
 ---
 id: streamed-load-spawn-clearance
 title: Keep creatures clear of the player when a streamed run is loaded
-status: todo
+status: inprogress
 priority: 38
 complexity: 3
 epic: creatures

@@ -15,7 +15,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol, UIGestureRecognizer
     var onCycleWandSlot: ((Int) -> Void)?
     var onToggleCraftingGrid: (() -> Void)?
     var onKeyboard: ((GameplayControls) -> Void)?
-    var onInputReset: (() -> Void)?
+    var onResignActive: (() -> Void)?
     var onRestart: (() -> Void)?
     var onNewRun: (() -> Void)?
     var onToggleInventory: (() -> Void)?

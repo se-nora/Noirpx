@@ -24,7 +24,8 @@ protocol InputMetalViewProtocol: AnyObject {
     var onCycleWandSlot: ((Int) -> Void)? { get set }
     var onToggleCraftingGrid: (() -> Void)? { get set }
     var onKeyboard: ((GameplayControls) -> Void)? { get set }
-    var onInputReset: (() -> Void)? { get set }
+    /// Called when the view's window stops being the key window (macOS).
+    var onResignActive: (() -> Void)? { get set }
     var onRestart: (() -> Void)? { get set }
     var onNewRun: (() -> Void)? { get set }
     var onCycleMaterial: ((Bool) -> Void)? { get set }

@@ -86,4 +86,18 @@ permanent. Serves PLAN.md pillar 4 (Descent and run structure).
 
 ## Result
 
-Written at delivery.
+A run on the playing screen now pauses when the app stops being the active one:
+the scene phase leaves `.active` or, on macOS, the game window resigns key.
+Held movement, jump and cast are released, and coming back does not resume. A
+slot load pending at that moment ends on the pause menu, and a new run still
+being built holds at its first tick. That last case needed a worker fix: it read
+its paused flag before starting the run, so a pause during a long start let the
+new run tick once under the pause menu.
+
+Showcase scenario: exempt, scenarios have no window focus.
+
+Short chain: left, the change reaches the simulation worker.
+
+Not verified: switching apps by hand on the built Mac app, and whether entering
+or leaving full screen pauses (both need the focus taken from the user); an
+interruption on an iOS device; the iOS build (left to the full check of `main`).

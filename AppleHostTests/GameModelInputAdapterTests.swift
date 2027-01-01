@@ -708,6 +708,29 @@ final class GameModelInputAdapterTests: XCTestCase {
         XCTAssertFalse(model.lastInputSnapshot.castHeld)
     }
 
+    func testResignActiveReleasesHeldMovementJumpAndCast() throws {
+        let model = makeModel()
+        startPlaying(model)
+        model.setTouch(.left, pressed: true)
+        model.setTouch(.jump, pressed: true)
+        model.setCastHeld(true)
+        frame(model)
+        let held = try consumedInput(model)
+        XCTAssertEqual(held.horizontal, -1)
+        XCTAssertTrue(held.heldJump)
+        XCTAssertTrue(held.castHeld)
+        frame(model)
+
+        model.resignActive()
+        model.resume()
+        // The worker may tick before the next frame writes its input.
+        let released = try consumedInput(model)
+
+        XCTAssertEqual(released.horizontal, 0)
+        XCTAssertFalse(released.heldJump)
+        XCTAssertFalse(released.castHeld)
+    }
+
     func testResetClockResetsAnotherAdapterOnce() {
         let stub = RecordingInputAdapter(bindings: .defaults)
         let model = makeModel(adapter: stub)

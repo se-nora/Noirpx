@@ -4,6 +4,8 @@ The Apple app runs a `CaveRun`, a `StreamedRun` or a sandbox scenario with a
 host-owned monotonic 60 Hz accumulator, independently of display callbacks. It
 performs at most four ticks per timer callback and discards excess elapsed time rather than
 skipping ticks. Lifecycle changes reset the time baseline and accumulated time.
+Leaving active also pauses a run on the playing screen, and coming back does not
+resume it (see "Leaving active" under hold-to-draw input).
 The Metal renderer reads complete immutable snapshots; each frame uses a fresh
 RGBA texture held by its command buffer through GPU completion. The camera
 tracks the character's center and covers 427 cells along the drawable's long edge (`FixtureViewport.longEdgeCells`), with the short edge
@@ -347,7 +349,21 @@ midnight still belongs to the day whose seed it plays.
   other adapter. The `.playing` screen with the paused flag set is a defensive
   guard in `update(at:)` that writes nothing and releases the shim's held paint
   and cast; a real pause does not rely on it. Nothing is written to the worker
-  while paused.
+  while paused, apart from the one empty snapshot of `resignActive()`.
+- **Leaving active:** the app or its window ceasing to be the active one calls
+  `GameModel.resignActive()`. A scene phase change from `.active` to any other
+  phase does (`HostView.leavesActive(from:to:)`; every other phase change only
+  calls `resetClock()`), and so does, on macOS, the game window resigning key
+  (`InputMetalView.onResignActive`). `resignActive()` resets as `resetClock()`
+  does, then, on the `.playing` screen only, calls `pause()` and writes an empty
+  input snapshot to the worker, so held movement, jump and cast are released
+  before the first tick after Resume. A slot load pending at the event finishes
+  on `.paused` without passing through `.playing`; a failed load behaves as it
+  does without the event, and no later run inherits it. Every other screen stays
+  as it is, open panels stay open under the pause menu, and becoming active again
+  does not resume. The worker reads its paused flag after draining commands, so a
+  new run whose start is pending or under way when the pause arrives holds at its
+  first tick. `resetClock()` itself never pauses (the headless host calls it).
 - **Paint press latch:** `ShimInputAdapter.tick` reports `paintPressed` once and
   clears it, so `GameModel.update(at:)` writes it to the worker a single time.
   `InputSlot` keeps an unconsumed press and its cell
@@ -570,9 +586,9 @@ decides whether the worker is unpaused.
   A sandbox bundle's `worldBounds` is the scenario's whole world
   (`0...worldWidth - 1`, `0...worldHeight - 1`), as in the headless render.
 - **Leave window.** `GameModel` enqueues `.endSandbox` when it leaves for the
-  title (button, `Esc`) and pauses the worker. A pump already running reads
-  its paused flag before it drains commands, so it may take one more sandbox
-  tick after `.endSandbox` is enqueued; the next pump drains `.endSandbox`
+  title (button, `Esc`) and pauses the worker. A pump that drained its commands
+  before `.endSandbox` arrived and reads its paused flag before the pause does
+  may take one more sandbox tick; the next pump drains `.endSandbox`
   and writes `.empty`. The `.playing` branch of `update(at:)` ignores any
   bundle whose `sandbox` is non-nil (no publish, discovery, session best,
   world map, or death screen), so that tick is not treated as a run.

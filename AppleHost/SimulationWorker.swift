@@ -498,12 +498,14 @@ final class SimulationWorker {
     func pump(steps: Int) {
         defer { clearOcclusionWorld() }
         refreshOcclusionWorld()
-        condition.lock()
-        let paused = isPaused
-        condition.unlock()
 
         drainAndProcessCommands(upToTick: totalSteps + 1)
 
+        // Read after the drain: a run start there can take seconds, and a
+        // pause that arrives meanwhile holds the new run at its first tick.
+        condition.lock()
+        let paused = isPaused
+        condition.unlock()
         guard !paused, steps > 0 else { return }
         if sandboxRunner != nil {
             advanceSandbox(steps: steps)

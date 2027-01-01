@@ -1873,6 +1873,10 @@ at the pool's right edge orange-brown.
 - Keyboard/mouse and touch map to shared gameplay commands. Design for safe
   areas, rotation, interruption, and varying display rates; do not require
   mouse precision on touch.
+- Leaving active pauses a run on the playing screen: the app or its window
+  ceasing to be the active one shows the pause menu, and coming back does not
+  resume it. Every other screen stays as it is, the event saves nothing and no
+  setting turns it off.
 - Saves are versioned representations of authoritative state, seed, and
   progression, written atomically with explicit failure handling.
 - **A Cave Run save ends in a checksum of its own bytes:** format 11 closes the

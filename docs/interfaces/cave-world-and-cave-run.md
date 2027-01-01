@@ -57,7 +57,9 @@ The 32-cell shaft descent claim is for 256×128 only. No promise for other sizes
 
 **Stated limits.**
 - The contract is static, with no promise after painting or material motion.
-- No exit-reachability claim, no dig requirement, no shaft-to-exit link.
+- No exit-reachability claim, no shaft-to-exit link. In rare worlds the way to the
+  exit band is blocked and the player has to dig, blast or otherwise make one; that
+  is accepted (PLAN.md, "A cave exit may rarely be blocked").
 - Cave worlds are not saved.
 - Old seeds produce different worlds at templated sizes.
 

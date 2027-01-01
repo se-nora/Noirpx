@@ -2395,6 +2395,12 @@ it is merged into `main`; delivery moves its file to
   background. A part that glows shows in the dark: a flame, a spark, a glowing eye,
   the wind-up outline. So a kind that should be seen there gets a glowing part. How
   the witch herself stands out is a separate choice (`witch-silhouette-spike`).
+- **A cave exit may rarely be blocked (project owner):** in rare cases a Cave Run
+  level has no open way from the spawn to the exit band, and the witch has to be
+  creative: dig, blast or otherwise make her own way. So `openShaftExit` makes an
+  open way likely and needs no proof that it holds for every seed, no fallback
+  carver forces one, and a single world without a route is not a bug to file. Many
+  worlds without one are: `CaveExitRouteTests` watches the daily worlds for that.
 - **Streamed sanctuaries are terrain:** a streamed run's sanctuary at each band
   boundary is a generator layer, a pure function of the seed, with an
   indestructible shell that the guide corridor enters from above and leaves from

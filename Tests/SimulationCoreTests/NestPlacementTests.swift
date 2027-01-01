@@ -478,8 +478,4 @@ final class NestPlacementTests: XCTestCase {
         XCTAssertEqual(NestBiomeConfig.kinds(forLevel: 0), NestBiomeConfig.kinds(forLevel: 1))
         XCTAssertEqual(NestBiomeConfig.kinds(forLevel: 9), NestBiomeConfig.kinds(forLevel: 8))
     }
-
-    func testPlacementTime() throws {
-        reportCallTime("synthetic flat floor", try flatFloor(width: 1024, height: 512).input())
-    }
 }

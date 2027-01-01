@@ -77,8 +77,9 @@
 # rm -rf of the configuration directory and runs without a limit. The tree is also killed
 # when build-limit.py gets SIGINT, SIGTERM or SIGHUP or this shell (its pid)
 # is gone, but not when build-limit.py
-# itself gets SIGKILL, sent to it alone or to checks.sh's whole process group:
-# the command runs in a session of its own and keeps running.
+# itself gets SIGKILL, sent to it alone or to its whole process group (that of
+# checks.sh, or of its lane): the command runs in a session of its own and keeps
+# running.
 #
 # Except with --scripts, the run re-executes itself once, after its arguments
 # are checked, as `<slot wrapper> heavy 2 <this script> <args>`, whoever started
@@ -97,10 +98,14 @@
 # in the order the lanes are listed, once all have passed; until then a line
 # tells of each step that starts or ends. When a lane fails, the others are
 # stopped at once, and the failing lane is printed last and gives the exit code.
-# scripts/stop-lanes.py stops them, also when checks.sh itself gets SIGINT,
-# SIGTERM or SIGHUP: SIGTERM, then SIGKILL for what is left after 35 s
-# (NOIRPX_CHECKS_LANE_GRACE overrides it). SIGKILL of checks.sh itself leaves
-# the lanes running.
+# Each lane has a process group of its own; scripts/stop-lanes.py stops them,
+# also when checks.sh itself gets SIGINT, SIGTERM or SIGHUP, alone or with its
+# process group: SIGTERM, then SIGKILL for what is left after 35 s
+# (NOIRPX_CHECKS_LANE_GRACE overrides it). stop-lanes.py leaves the process group
+# of checks.sh as it starts, so SIGKILL of that group after such a signal does not
+# end it: it finishes alone, up to that grace and a few seconds after checks.sh is
+# gone. SIGKILL of checks.sh or of its group with no signal before it, or of the
+# group before stop-lanes.py has left it, leaves the lanes running.
 #
 # --full and --rerun set NOIRPX_BENCHMARK_GATE=1: lighting benchmarks take minimal samples.
 # --full runs every automated test; main gets it periodically. --merge is the
@@ -341,8 +346,6 @@ tsan_step() {
 lane_entries=""    # " <name>:<pid>" for each lane, in order
 lane() {
     if [ -z "$lane_entries" ]; then
-        lane_group="$(ps -o pgid= -p $$ | tr -d ' ')"
-        [ "${lane_group:-0}" -gt 0 ] || { echo "error: cannot read the process group of checks.sh" >&2; return 1; }
         rm -f "$LOGS/lanes.seen"
         trap 'lanes_exit $?' EXIT
         trap 'lanes_exit 143' TERM
@@ -353,8 +356,12 @@ lane() {
     : > "$LOGS/lane-$1.log"
     : > "$LOGS/lane-$1.shown"
     # The function is called plainly, so set -e ends the lane at a failing step.
+    # Job control, for this one start, gives the lane a process group of its own,
+    # led by $!, which still names what the lane started once its parent is gone.
+    set -m
     ( lane_done=""; trap 'lane_end '"$1"' $?' EXIT; "$2"; lane_done=1 ) \
         > "$LOGS/lane-$1.log" 2>&1 < /dev/null &
+    set +m
     lane_entries="$lane_entries $1:$!"
 }
 
@@ -372,7 +379,7 @@ lane_pids() { for lp_entry in $lane_entries; do echo "${lp_entry#*:}"; done; }
 # out of lane_entries; stop-lanes.py ignores a pid that is no child of this shell.
 stop_lanes() {
     [ -n "$lane_entries$!" ] || return 0
-    python3 scripts/stop-lanes.py stop --grace "$lane_grace" --group "$lane_group" \
+    python3 scripts/stop-lanes.py stop --grace "$lane_grace" \
         --seen "$LOGS/lanes.seen" $(lane_pids) $!
 }
 
@@ -385,7 +392,8 @@ lanes_exit() {
     trap '' TERM INT HUP
     trap - EXIT
     [ "$(exec sh -c 'echo $PPID')" = "$$" ] || exit "$1"
-    set +eu
+    # +m: the signal may have arrived while lane() had job control on.
+    set +eu +m
     stop_lanes
     echo "checks.sh: stopped before its lanes ended; their output is in $LOGS/lane-*.log" >&2
     [ "$1" -ne 0 ] || exit 1

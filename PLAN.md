@@ -212,9 +212,11 @@ Decisions for the streamed run in the app:
 - **A streamed run saves to the Cave Run's slots.** One slot file holds either
   kind, told apart by magic (NRSV, NRSW) and the sidecar's `runKind`, so the
   picker, Continue and the store need no second slot set. The save keeps the
-  character's vitals and its wand (loadout, cooldowns and mana) and leaves out
-  the creatures (a loaded run rebuilds them from the spawn plan), the explored
-  map and entities in flight. A save meeting queued work the codec cannot hold is
+  character's vitals, its wand (loadout, cooldowns and mana) and the killed
+  record, and leaves out the living creatures, the explored map and entities in
+  flight. A loaded run rebuilds creatures from the spawn plan, but not the
+  killed spawns, and its first population pass also leaves out the spawns within
+  50 cells of the player. A save meeting queued work the codec cannot hold is
   refused and retried by the player. A dead run's save is refused for both
   run kinds, so a dead run never resumes and the slot keeps its earlier save.
 - **Replay claim is narrow.** Same seed, start and inputs on the same build,
@@ -2583,7 +2585,7 @@ it is merged into `main`; delivery moves its file to
   never feeds back into material rules (its one consumer is the character's
   liquid current push, see "Character liquid coupling"), so recording it does
   not move `rulesVersion`, but it is hashed (since digest version 21) and saved in
-  Cave Run v3, run v11 and NRSW v11, so a restored session reports the
+  Cave Run v3, run v11 and NRSW v12, so a restored session reports the
   same field until its first advance and the digests of a resumed run match an
   uninterrupted one unless the character was saved mid-push (see "Character
   liquid coupling"). The
@@ -2619,7 +2621,7 @@ it is merged into `main`; delivery moves its file to
   with `SaveStore.openPayload(slot:)` on the main thread and hands the open
   `SlotPayload` to the worker (`.loadRunFromSlot(payload:request:)`), which
   reads the bytes with `readBytes()` and decodes them. A streamed slot can be
-  316,478,429 bytes, so reading it on the main thread stalls the frame and
+  316,483,041 bytes, so reading it on the main thread stalls the frame and
   copying it there costs a payload-sized allocation; opening on the main thread
   keeps every synchronous error mapping (invalid slot, empty, corrupted) as it
   was, and the open descriptor pins the inode, so a save replacing the slot

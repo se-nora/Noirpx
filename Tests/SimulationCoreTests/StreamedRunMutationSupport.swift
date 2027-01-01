@@ -23,6 +23,7 @@ struct StreamedSaveField {
 struct StreamedSaveFieldWalker {
     static let sections: [StreamedRunSaveSection] = [
         .header, .run, .character, .vitals, .wand, .commands, .brush, .resident, .store, .flows, .debris, .gold,
+        .killed,
     ]
 
     static let cellX = StreamedWorld.worldCells.minX...StreamedWorld.worldCells.maxX
@@ -158,6 +159,12 @@ struct StreamedSaveFieldWalker {
                 add("pickup.amount", 4, .value)
                 cell("pickup")
                 add("pickup.ticks", 2, .value)
+            }
+        case .killed:
+            let count = add("count", 4, .count, limit: UInt64(StreamedCreatures.maxKilledSpawns))
+            for _ in 0..<count {
+                chunk("killed")
+                add("planIndex", 1, .index, limit: UInt64(StreamedWorldGenerator.maxCreatureSpawnsPerChunk - 1))
             }
         }
     }
@@ -299,7 +306,8 @@ enum StreamedSaveReferences {
     }
 
     /// A corridor run with water flowing and debris in flight, rebuilt with
-    /// queued commands, throws and gold drops, then two strokes and a blast.
+    /// queued commands, throws, gold drops and killed spawns, then two strokes
+    /// and a blast.
     static func live() throws -> StreamedSaveReference {
         var camera = StreamedRunCamera()
         var run = try StreamedRun(seed: seed, start: start) { camera.residency(focus: $0) }
@@ -344,7 +352,9 @@ enum StreamedSaveReferences {
                          remainingTicks: PickupEntity.lifetimeTicks)
         }
         let gold = StreamedGold(total: 37, pickups: drops, nextPickupId: 3)
-        var rebuilt = try restored(run, commands: commands, debris: debris, gold: gold)
+        let killed = [StreamedCreatures.SpawnIdentity(chunk: storedPositions[0], index: 1),
+                      StreamedCreatures.SpawnIdentity(chunk: focusChunk, index: 0)]
+        var rebuilt = try restored(run, commands: commands, debris: debris, gold: gold, killed: killed)
         try rebuilt.enqueuePaintStroke(from: CellPosition(x: body.x - 40, y: body.y + 30),
                                        to: CellPosition(x: body.x + 40, y: body.y + 36), radius: 3, material: .sand)
         try rebuilt.enqueuePaintStroke(from: CellPosition(x: body.x + 10, y: body.y - 20),
@@ -354,10 +364,11 @@ enum StreamedSaveReferences {
         return try StreamedSaveReference(name: "live", run: rebuilt, wand: WandController.streamedRunStart(seed: seed))
     }
 
-    /// `run` rebuilt through the restore hooks with the queued writes and gold
-    /// given.
+    /// `run` rebuilt through the restore hooks with the queued writes, gold and
+    /// killed record given.
     private static func restored(_ run: StreamedRun, commands: [SimulationCommand], debris: DebrisState,
-                                 gold: StreamedGold) throws -> StreamedRun {
+                                 gold: StreamedGold,
+                                 killed: [StreamedCreatures.SpawnIdentity]) throws -> StreamedRun {
         let simulation = run.world.simulation
         let resident = simulation.residentChunks.sorted { ($0.y, $0.x) < ($1.y, $1.x) }.map { position in
             let content = simulation.residentChunkContent(at: position) ?? empty(at: position)
@@ -369,7 +380,7 @@ enum StreamedSaveReferences {
                                       commands: commands, store: run.world.store, focus: run.focus,
                                       chunkFlows: simulation.chunkFlows, debris: debris)
         return try StreamedRun(restoring: run.start, world: world, character: run.character, vitals: run.vitals,
-                               usedSanctuaries: run.usedSanctuaries, gold: gold)
+                               usedSanctuaries: run.usedSanctuaries, gold: gold, killed: killed)
     }
 
     static func empty(at position: ChunkPosition) -> ChunkSnapshot {
@@ -427,7 +438,7 @@ enum StreamedSaveReferences {
         let world = try StreamedWorld(restoringSeed: seed, workers: 1, tick: 100, randomState: seed,
                                       resident: resident, commands: [], store: store, focus: focus)
         let run = try StreamedRun(restoring: start, world: world, character: character, vitals: PlayerVitals(),
-                                  usedSanctuaries: 0, gold: StreamedGold())
+                                  usedSanctuaries: 0, gold: StreamedGold(), killed: [])
         return try StreamedSaveReference(name: "stored", run: run, wand: WandController.streamedRunStart(seed: seed))
     }
 
@@ -644,8 +655,8 @@ struct StreamedRunMutationPlan {
         return cases
     }
 
-    /// Flows, debris, throws, gold drops and wand slots resized to 0, 1 and
-    /// their limit, count and entries together.
+    /// Flows, debris, throws, gold drops, killed spawns and wand slots resized
+    /// to 0, 1 and their limit, count and entries together.
     private static func resizedCases(_ references: [StreamedSaveReference]) -> [StreamedSaveMutation] {
         var cases: [StreamedSaveMutation] = []
         func resize(_ section: StreamedRunSaveSection, _ countName: String, sizes: [Int],
@@ -724,6 +735,19 @@ struct StreamedRunMutationPlan {
                         .init(offset: count.offset + 4, removed: references[gold].range(of: .gold).upperBound
                             - count.offset - 4, inserted: entries)]))
         }
+
+        let (killed, _) = first(.killed, "killed.x")
+        let chunks = StreamedWorld.worldChunks
+        resize(.killed, "count", sizes: [0, 1, StreamedCreatures.maxKilledSpawns],
+               entries: references[killed].field(.killed, "count")!.offset + 4
+                   ..< references[killed].range(of: .killed).upperBound,
+               reference: killed, entry: { number in
+                   let chunk = [chunks.x.lowerBound + number % chunks.x.count,
+                                chunks.y.lowerBound + number / chunks.x.count]
+                   return chunk.flatMap {
+                       StreamedSaveFieldWalker.littleEndian(UInt64(UInt32(bitPattern: Int32($0))), width: 4)
+                   } + [0]
+               })
 
         let manaCurrent = references[0].field(.wand, "manaCurrent")!
         let slotCount = references[0].field(.wand, "slotCount")!
@@ -833,7 +857,8 @@ enum StreamedSaveCase {
         let input = camera.residency(focus: run.focus)
         _ = try world.recenter(on: run.focus, visible: input.visible, priorities: input.priorities)
         return try StreamedRun(restoring: run.start, world: world, character: run.character, vitals: run.vitals,
-                               usedSanctuaries: run.usedSanctuaries, gold: run.gold)
+                               usedSanctuaries: run.usedSanctuaries, gold: run.gold,
+                               killed: run.creaturePopulation.killed)
     }
 
     /// Steps `ticks` ticks of neutral input, casting and ticking the wand each

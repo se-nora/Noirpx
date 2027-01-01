@@ -217,6 +217,20 @@ struct StreamedRunSaveReader {
         return state
     }
 
+    mutating func killedSpawns() throws -> [StreamedCreatures.SpawnIdentity] {
+        let count = Int(try u32())
+        try StreamedRunSaveLimits.validateKilledSpawnCount(count)
+        try require(count: count, byteCount: StreamedRunCodec.killedEntryByteCount)
+        var killed: [StreamedCreatures.SpawnIdentity] = []
+        killed.reserveCapacity(count)
+        for _ in 0..<count {
+            let chunk = ChunkPosition(x: try i32(), y: try i32())
+            killed.append(StreamedCreatures.SpawnIdentity(chunk: chunk, index: Int(try u8())))
+        }
+        try StreamedRunSaveLimits.validateKilledSpawns(killed)
+        return killed
+    }
+
     /// The content of one chunk whose tiles have `tileAmbients`: dense
     /// materials, then the sparse thermal and motion entries, on occupied cells
     /// and in strictly increasing index order. A cell without a thermal entry is

@@ -61,7 +61,8 @@ final class StreamedRunGoldTests: XCTestCase {
         var character = run.character
         character.perkGoldMagnetMultiplier = magnet
         return try StreamedRun(restoring: run.start, world: world ?? run.world, character: character,
-                               vitals: run.vitals, usedSanctuaries: run.usedSanctuaries, gold: gold ?? run.gold)
+                               vitals: run.vitals, usedSanctuaries: run.usedSanctuaries, gold: gold ?? run.gold,
+                               killed: run.creaturePopulation.killed)
     }
 
     private func onePickup(at position: CellPosition, amount: Int = 3) -> StreamedGold {

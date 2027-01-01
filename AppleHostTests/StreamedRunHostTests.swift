@@ -136,7 +136,8 @@ final class StreamedRunHostTests: XCTestCase {
         try StreamedRun(
             restoring: run.start, world: run.world, character: run.character, vitals: run.vitals,
             usedSanctuaries: run.usedSanctuaries,
-            gold: StreamedGold(total: total, pickups: pickups, nextPickupId: UInt64(pickups.count) + 1))
+            gold: StreamedGold(total: total, pickups: pickups, nextPickupId: UInt64(pickups.count) + 1),
+            killed: run.creaturePopulation.killed)
     }
 
     /// The bundle carries the run's gold total and pickups, and the pickups

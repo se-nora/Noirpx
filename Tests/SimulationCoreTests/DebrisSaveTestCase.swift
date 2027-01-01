@@ -77,8 +77,7 @@ class DebrisSaveTestCase: XCTestCase {
         return (bytes, start..<(start + needle.count))
     }
 
-    /// A streamed run save without live debris; only the gold section follows
-    /// its debris block.
+    /// A streamed run save without live debris.
     func streamedEncoding() throws -> Encoded {
         let encoded = try streamedCodec.encodeWithSectionOffsets(try streamedRun(debris: DebrisState()),
                                                                  wands: Self.wand)
@@ -203,6 +202,6 @@ class DebrisSaveTestCase: XCTestCase {
                                       debris: debris)
         change(&world)
         return try StreamedRun(restoring: Self.streamedStart, world: world, character: character,
-                               vitals: vitals, usedSanctuaries: 0, gold: StreamedGold())
+                               vitals: vitals, usedSanctuaries: 0, gold: StreamedGold(), killed: [])
     }
 }

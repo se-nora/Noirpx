@@ -101,7 +101,8 @@ public struct StreamedRun {
     /// character.
     public internal(set) var witchBody: WitchBody
     /// The creatures of the simulated chunks. A save drops them; a restored
-    /// run repopulates them from the spawn plan on its first step.
+    /// run repopulates them from the spawn plan on its first step, without the
+    /// spawns near the player (`StreamedCreatures.restored`).
     public private(set) var creaturePopulation = StreamedCreatures()
 
     /// The listed creatures, in ascending id order.
@@ -186,12 +187,13 @@ public struct StreamedRun {
     }
 
     /// A run restored from a streamed run save: `world`, `character`,
-    /// `vitals`, `usedSanctuaries` and `gold` as saved, the spawn recomputed
-    /// from `start`, and an empty last report with the world's stats. No tick
-    /// runs. The world's `ownerBody` is not restored: the next step sets
-    /// it before the world ticks.
+    /// `vitals`, `usedSanctuaries`, `gold` and the `killed` record as saved,
+    /// the spawn recomputed from `start`, a creature population that lists no
+    /// creature and keeps its first spawns away from the character, and an
+    /// empty last report with the world's stats. No tick runs. The world's `ownerBody` is not restored: the next
+    /// step sets it before the world ticks.
     init(restoring start: Start, world: StreamedWorld, character: FixtureCharacter, vitals: PlayerVitals,
-         usedSanctuaries: UInt8, gold: StreamedGold) throws {
+         usedSanctuaries: UInt8, gold: StreamedGold, killed: [StreamedCreatures.SpawnIdentity]) throws {
         self.gold = gold
         seed = world.generator.seed
         self.start = start
@@ -201,6 +203,7 @@ public struct StreamedRun {
         witchBody = WitchBody(at: character.position)
         self.vitals = vitals
         self.usedSanctuaries = usedSanctuaries
+        creaturePopulation = .restored(killed: killed)
         snapshot = world.snapshot
         lastReport = StreamedWorld.StepReport(installed: [], installedFromStore: [], evicted: [], stored: [],
                                               stats: world.stats)

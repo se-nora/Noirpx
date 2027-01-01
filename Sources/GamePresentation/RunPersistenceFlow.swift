@@ -138,7 +138,7 @@ extension StreamedRunSaveError {
              .invalidVitals, .missingWand, .invalidWand, .invalidCommand, .commandNotResident, .chunkOutsideWorld,
              .duplicateChunk, .nonCanonicalChunkOrder, .residentAboveCeiling, .storeBoundMismatch,
              .storedCountAboveBound, .invalidRevertedCount, .invalidThermalState, .invalidMotionState, .malformedChunk,
-             .invalidChunkFlow, .invalidDebris, .invalidGold, .restoreFailed:
+             .invalidChunkFlow, .invalidDebris, .invalidGold, .invalidKilledSpawns, .restoreFailed:
             return .damagedBytes
         }
     }

@@ -160,7 +160,7 @@ refuses, before it writes anything, bytes whose magic is not that of
 Each kind has a size cap. A Cave Run's is `SaveStore.maximumDataFileBytes` =
 16_777_240 bytes (the 24-byte header plus `SaveCodec.maximumPayloadBytes`,
 16 MiB); a streamed run's is `SaveStore.maximumStreamedDataFileBytes` =
-316_478_429 bytes (`StreamedRunCodec.maximumEncodedByteCount`). `SimulationCore`
+316_483_041 bytes (`StreamedRunCodec.maximumEncodedByteCount`). `SimulationCore`
 tests pin both, because `GamePersistence` cannot import the codecs. A file past
 the streamed cap could never decode as either kind, so it is
 `.corrupted(.corruptedSave)` from its size alone: the check is the first one in
@@ -673,7 +673,7 @@ component beyond `FlowVelocity.maximumMagnitudeQ8` (2,048) throw
 The change adds no rules, so it leaves `rulesVersion` as it was; the exact
 `digestVersion` check (24) rejects every file of another digest version with
 `SaveError.unsupportedDigestVersion`, and no migration exists. The streamed run
-format (NRSW version 11) stores the same field as its flows section, see
+format (NRSW version 12) stores the same field as its flows section, see
 below.
 
 The player's status block follows the u16 modifiers: seven
@@ -1032,9 +1032,10 @@ meets the rule. `CaveRun.restore` copies the three fields onto the restored
 creatures. No session digest is saved: the whole-file checksum covers the block,
 and the header's material digest covers only the world.
 
-A streamed run (NRSW) does not save creatures, so it carries no relation state:
-a resumed streamed run repopulates creatures from the spawn plan with no pack,
-provocation or lock.
+A streamed run (NRSW) saves no living creature, only the record of the planned
+spawns already killed, so it carries no relation state: a resumed streamed run
+rebuilds from the spawn plan the creatures that record does not hold, with no
+pack, provocation or lock.
 
 ### Boss encounter block
 
@@ -1153,15 +1154,16 @@ has no debris section), a version-6 file (it has no gold section), a
 version-7 file (its debris section has no origins and no queued throws), a
 version-8 file (its focus is clamped for a wider view), a version-9 file
 (its thermal entries hold the old heat number and no temperature, latent heat
-or turn count) and a version-10 file (its character is 5 × 9 cells); such a
+or turn count), a version-10 file (its character is 5 × 9 cells) and a
+version-11 file (it has no killed section); such a
 slot keeps its files and is not marked damaged. Any other
 decode error, `invalidVitals` among them, reads as "save is damaged".
 
 ### Layout
 
-Little-endian, version 11:
+Little-endian, version 12:
 
-1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 11,
+1. **header** (8 B): magic `4E 52 53 57`, `formatVersion` u16 = 12,
    `StreamedWorldGenerator.terrainVersion` u16 = 8.
 2. **run** (37 B): seed u64, completed tick u64, random state u64, start tag
    u8 (0 spawn pad with parameter 0, 1 corridor with its depth, 2 gallery with
@@ -1220,6 +1222,11 @@ Little-endian, version 11:
    id u64, amount u32, position x and y i32 and remaining ticks u16. Only gold
    drops exist in a streamed run, so no drop kind is written. A drop's chunk
    need not be resident.
+13. **killed** (4 to 4,612 B), the killed record of
+   [`StreamedCreatures`](world-streaming.md#lifecycle): count u32, then per
+   killed planned spawn 9 B, oldest kill first: chunk x and y i32 and plan
+   index u8. The order is saved because a full record forgets its oldest kill
+   at the next one.
 
 Content: 4,096 material bytes, then the thermal states that differ from the
 cell's start state in its tile (count u16; index u16, burning u8, burn elapsed
@@ -1228,7 +1235,7 @@ turn count u8) and the non-zero motion states (count u16; index u16, velocity
 i32, remainder i32), each by strictly increasing index. The encoding is
 canonical: residents and flows by (y, x), the store in storage order, commands,
 strokes and throws in queue order, sparse entries by index, debris and gold
-drops by id; no set or dictionary order reaches the bytes. The reader gives a
+drops by id, killed spawns in kill order; no set or dictionary order reaches the bytes. The reader gives a
 cell without a thermal entry its [start state](materials-reactions.md#heat) at
 the ambient temperature the seed gives its tile, so lava at 1100 °C or ice at
 -20 °C costs nothing and a cell at 20 °C in a level of -5 °C is written.
@@ -1254,9 +1261,9 @@ cache. The decode worker count is a fixed benchmark setting (2), not read from
 the machine; the app's streamed-run load decodes on
 `SimulationWorker.hostPhasedWorkerCount` workers, which is 2 when the device has
 at least 2 active processors and 1 otherwise. These are not iPhone evidence. The encoded size is about 2.0% of
-`maximumEncodedByteCount` (316,478,429 bytes), and each dug chunk costs roughly
-4.2 KB. The figures leave out the wand, debris and gold sections, which add at
-most 194, 18,549 and 548 bytes.
+`maximumEncodedByteCount` (316,483,041 bytes), and each dug chunk costs roughly
+4.2 KB. The figures leave out the wand, debris, gold and killed sections, which
+add at most 194, 18,549, 548 and 4,612 bytes.
 
 ### Limits and errors
 
@@ -1268,9 +1275,9 @@ its limit and the remaining bytes before anything is allocated).
 | Check | Limit | Error |
 |---|---|---|
 | Workers | `1...SimulationSchedule.maximumWorkerCount` contains `decode(_:workers:)`'s `workers`, checked before any byte | `SimulationError.invalidWorkerCount` |
-| Input length | `maximumEncodedByteCount` = 316,478,429 (every section at its limit) | `oversizedInput` |
+| Input length | `maximumEncodedByteCount` = 316,483,041 (every section at its limit) | `oversizedInput` |
 | Any read past the end | | `truncated(section)` |
-| Magic, version, terrain | NRSW, 11, `terrainVersion` | `badMagic`, `unknownFormatVersion`, `terrainVersionMismatch` |
+| Magic, version, terrain | NRSW, 12, `terrainVersion` | `badMagic`, `unknownFormatVersion`, `terrainVersionMismatch` |
 | Start | known tag, start position computable | `invalidStart` |
 | Focus | inside `StreamedWorld.worldCells`; equal to `StreamedRun.focus(forCameraCenter:)` of the character | `focusOutsideWorld`, `focusMismatch` |
 | Character body | every cell of the 7 × 16 body within `Simulation.coordinateBounds` (±1,000,000) | `characterOutOfBounds` |
@@ -1290,7 +1297,8 @@ its limit and the remaining bytes before anything is allocated).
 | Flows | count entries fit in the remaining bytes; strictly ascending (y, x); each on a resident chunk; dx and dy within ±2,048 (`FlowVelocity.maximumMagnitudeQ8`) | `truncated(.flows)`, `invalidChunkFlow` |
 | Debris | count entries fit in the remaining bytes; count ≤ 576 (512 explosion, 64 thrown); known material and origin; the rules of the [debris block](#debris-block), each particle's cell inside `worldChunks`; at most 4 valid throws | `truncated(.debris)`, `unknownMaterial`, `invalidDebris(id:)` |
 | Gold | total ≤ `Int64.max`; next pickup id at least 1 and above every drop's id; count entries fit in the remaining bytes; count ≤ 24 (`CaveRun.maxLivePickups`); ids at least 1 and strictly ascending; amount at least 1; position inside `StreamedWorld.worldCells`; remaining ticks `1...1800` (`PickupEntity.lifetimeTicks`). A dead run may hold a total and drops | `truncated(.gold)`, `invalidGold(field)` (`total`, `nextPickupId`, `pickupCount`, `pickupOrder`, `amount`, `position`, `remainingTicks`) |
-| After the gold | no byte left | `trailingBytes` |
+| Killed | count ≤ 512 (`StreamedCreatures.maxKilledSpawns`) and its entries fit in the remaining bytes; chunk inside `StreamedWorld.worldChunks`; plan index below `StreamedWorldGenerator.maxCreatureSpawnsPerChunk` = 2; no spawn twice | `truncated(.killed)`, `invalidKilledSpawns(field)` (`count`, `chunk`, `planIndex`, `duplicate`) |
+| After the killed record | no byte left | `trailingBytes` |
 | Restore | any error of the restore hooks (unreachable after the checks above) | `restoreFailed` |
 
 **Encode implies decode.** Whatever encodes decodes to an equal run. Encoder
@@ -1322,11 +1330,12 @@ maximum or regeneration differs from the wand's (a restore rebuilds the pool
 from the wand), `invalidWand(.stats)`, `(.capacity)`, `(.slotCount)`,
 `(.activeSlot)` or `(.cooldown)` for a wand the format cannot hold,
 `invalidWand(.installedParts)` for a wand holding an installed-part record,
-`unknownBlueprintId` for a slot spell outside the registry, and
+`unknownBlueprintId` for a slot spell outside the registry,
 `invalidGold(field)` for gold the Gold row above rejects, a drop that is not
-gold or an amount above `UInt32.max` (`invalidGold(.amount)`).
+gold or an amount above `UInt32.max` (`invalidGold(.amount)`), and
+`invalidKilledSpawns(field)` for a killed record the Killed row above rejects.
 
-Decode holds the input for the whole parse: the worst case is the 316,478,429-byte
+Decode holds the input for the whole parse: the worst case is the 316,483,041-byte
 input plus the 168 MiB store it rebuilds.
 
 ### Saved, derived and dropped
@@ -1345,7 +1354,9 @@ input plus the 168 MiB store it rebuilds.
   first step after the restore; every live debris particle and the next debris
   id, so debris ids continue after a resume; the queued material
   throws; the run's gold total, every live gold drop with its amount, position and remaining ticks, and the next pickup
-  id, so a collected drop is not paid again.
+  id, so a collected drop is not paid again; the killed record of the creature
+  population in kill order, so a killed planned creature stays dead and does
+  not pay again.
 - **Derived on restore:** the generator, the spawn (from the start), a fresh
   pre-generator, the shipped install budget and ceilings; the simulation's
   world rect, phased schedule on the worker count the caller passes to
@@ -1355,15 +1366,17 @@ input plus the 168 MiB store it rebuilds.
   the published snapshot and an empty last step report; character id 1 and
   default perks; the world's `ownerBody` (the character's body), which
   the next step sets before the world ticks; each wand spell's blueprint,
-resolved from `RecipeRegistry` by its saved id; an empty creature population:
-  the first step populates every eligible chunk from the plan, so kills
-  made before the save return. The residency inputs are not run state: the caller's camera
-  supplies them on every step after the restore as before it.
+  resolved from `RecipeRegistry` by its saved id; the living creatures: the
+  population starts with none, and the first step populates every eligible
+  chunk from the plan, without the spawns in the killed record and those near
+  the character ([world streaming](world-streaming.md), "Restore"). The
+  residency inputs are not run state: the caller's camera supplies them on
+  every step after the restore as before it.
 - **Dropped:** in-flight projectiles, rigid bodies, entity commands,
   last-explosion and blast-flash state, projectile paths, audio playback,
   contact candidates, fire cadence and scheduling scratch (per-chunk touched
-  and moved stamps); the creature population (`StreamedCreatures`: creatures,
-  next creature id, spawn identities, killed record, populated chunks, death
+  and moved stamps); the rest of the creature population (`StreamedCreatures`:
+  creatures, next creature id, spawn identities, populated chunks, death
   ticks and creature tick counters). A successful encode never holds a
   queued creature blast, since a queued explosion is refused. Saving with a projectile in flight succeeds and the
   restored run has none
@@ -1403,9 +1416,10 @@ run resume the same way (`StreamedRunVitalsTests/testDamagedLivingRunRoundTrips`
 
 The creature population counts as live once any creature has spawned or the
 simulated region holds a planned spawn. Once a creature has spawned, the
-restore still keeps vitals, character, snapshot digest and encoding, and
-rebuilds creatures from the plan; `stateDigest` differs, as it includes the
-population
+restore still keeps vitals, character, killed record, snapshot digest and
+encoding, and rebuilds creatures from the plan, without the killed spawns and
+those near the character;
+`stateDigest` differs, as it includes the population
 (`StreamedCreaturesTests/testCreatureDamagedRunRoundTrips`,
 `testRestoreDropsCreaturesAndRepopulatesFromPlan`). Before any creature has
 spawned, the restore keeps the saved state exactly, `stateDigest` included.

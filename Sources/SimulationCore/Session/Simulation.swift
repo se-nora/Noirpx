@@ -897,16 +897,16 @@ public struct Simulation {
         return (ObjectIdentifier(cache.current), spares.map { ObjectIdentifier($0) }, spares.map { $0.entries.count })
     }
 
-    // MARK: - Save / load (Cave Run v2)
+    // MARK: - Save / load (Cave Run v3)
 
-    /// Encodes this simulation's current state to the Cave Run v2 save format,
+    /// Encodes this simulation's current state to the Cave Run v3 save format,
     /// which carries no debris (tests only; run saves carry it).
     /// - Parameters:
     ///   - digest: The header digest (typically `snapshot.digest`) to embed so
     ///     decoders can verify material-state integrity.
     ///   - character: The persisted character state (position, grounded,
     ///     verticalVelocity, verticalRemainder).
-    /// - Returns: Full file bytes (24-byte NRSV header + v2 payload).
+    /// - Returns: Full file bytes (24-byte NRSV header + v3 payload).
     /// - Throws: `SaveError` for size-limit violations (oversized chunks,
     ///   cell entries, commands, or payload).
     public func encodedCaveRun(
@@ -932,11 +932,11 @@ public struct Simulation {
         )
     }
 
-    /// Replaces this simulation's state with the contents of a v2 Cave Run save
+    /// Replaces this simulation's state with the contents of a v3 Cave Run save
     /// blob, preserving enqueue order of queued commands. The blob carries no
     /// debris: the restored simulation has none and its debris ids start at 1.
     /// - Parameters:
-    ///   - bytes: Full file bytes (24-byte NRSV header + v2 payload).
+    ///   - bytes: Full file bytes (24-byte NRSV header + v3 payload).
     ///   - expectedDigest: Optional digest to verify integrity. If provided,
     ///     throws `SaveError.digestMismatch` when the restored snapshot's
     ///     digest does not match.

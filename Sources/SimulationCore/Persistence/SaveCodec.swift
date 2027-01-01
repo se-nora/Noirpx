@@ -364,9 +364,9 @@ public struct SaveCodec: Sendable {
         return state
     }
 
-    // MARK: - Cave Run v2
+    // MARK: - Cave Run v3
 
-    /// Encodes a Cave Run simulation state to the v2 save format.
+    /// Encodes a Cave Run simulation state to the v3 save format.
     /// Returns the full file bytes (24-byte NRSV header + payload), formatVersion = 3 (v3 with steamDragPhase).
     /// Persists: seed, tick, randomState, character (position/grounded/verticalVelocity/verticalRemainder),
     /// all allocated chunks (position + non-empty cells with thermal state), and queued future commands

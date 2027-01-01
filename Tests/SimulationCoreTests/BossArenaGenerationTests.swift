@@ -344,6 +344,8 @@ final class BossArenaGenerationTests: XCTestCase {
     private func assertKeepsTheSpawnShaft(base: UInt64, world: CaveWorld, shaftExitCells: Set<Int>) throws {
         let arena = try XCTUnwrap(world.arena, "seed \(base)")
         let plain = Self.generator(base: base, level: 8, includesBossArena: false).generateStructureInspected()
+        XCTAssertNil(plain.world.arena, "seed \(base)")
+        XCTAssertNil(plain.world.materialCounts[.sanctuaryWall], "seed \(base)")
         let layout = try XCTUnwrap(CaveSpawnTemplate.layout(width: Self.worldWidth, height: Self.worldHeight))
         // Structures keep off the landing floor, a full row of rock that no
         // other pass reserves; the shaft opens a body height above it.
@@ -402,14 +404,6 @@ final class BossArenaGenerationTests: XCTestCase {
     }
 
     // MARK: - Levels without an arena
-
-    func testFlagOffLeavesEveryLevelWithoutAnArena() {
-        for level in 1...8 {
-            let world = Self.generator(base: 42, level: level, includesBossArena: false).generate()
-            XCTAssertNil(world.arena, "level \(level)")
-            XCTAssertNil(world.materialCounts[.sanctuaryWall], "level \(level)")
-        }
-    }
 
     func testArenaKeepsSpawnGoalVaultsAndStructures() throws {
         let (base, world) = try XCTUnwrap(worlds.first)

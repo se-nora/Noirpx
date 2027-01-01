@@ -1,7 +1,7 @@
 ---
 id: checks-lanes-group-signal-survivor
 title: Leave no process behind when a signal hits the whole process group of checks.sh
-status: todo
+status: inprogress
 priority: 4
 epic: tooling
 depends: [test-suite-profile-and-prune, merge-gate-without-tsan-replay]

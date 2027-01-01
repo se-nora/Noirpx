@@ -886,7 +886,10 @@ the title, and never saved. Layout and drawing are in
   debris in stored chunks included, and the queued body splash. It does not
   hold the creatures, the explored map, or projectiles and explosions in flight: a loaded run rebuilds
   its creatures from the plan, so killed creatures return and damaged ones are
-  whole again. Split children and called minions are not in the plan: they
+  whole again. The load leaves out the spawns within 50 empty cells of the
+  player ("Restore" below), so a player who stands still is not hurt by a
+  creature that appears beside her; creatures farther away may walk up to her.
+  Split children and called minions are not in the plan: they
   vanish on load, and a parent that split before the save can return. The gold those deaths dropped
   is saved, so a creature that returns can be killed for gold again.
 - Save & Quit of a dead run is refused with "Save failed: Run has ended" and
@@ -1141,6 +1144,8 @@ After each world step, `advance(world:character:stepCreatures:)`:
    spawn is skipped while its identity is killed or held by a listed creature,
    so a creature that wandered out of its home chunk is never duplicated. A
    spawn the live cap refuses stays absent until its chunk is populated again.
+   The first pass after a load also skips the spawns near the player
+   ("Restore" below).
    A new creature joins the [territory](#territories) that holds its chunk
    while that territory has a place.
 3. **Steps** the creatures with `CreatureTick.advance`, the step Cave Run uses,
@@ -1187,7 +1192,17 @@ vanishes the same way.
 
 **Restore.** `StreamedRun(restoring:)` starts with an empty population; the
 first step populates every eligible chunk from the plan, so kills made before
-the save return ([save format](save-format.md)).
+the save return ([save format](save-format.md)). That first population pass
+skips a spawn whose planned body has `creatureSafeDistance` = 50 or fewer
+empty cells to the player's body (`StartExclusion.gap`), so that no creature
+appears beside her. A skipped spawn is not a kill: its chunk counts as
+populated, it takes no id and no territory place, and it returns when its
+chunk leaves the simulated region and re-enters. Only the first pass needs the
+rule, because a decoded save has the whole simulated region resident: later
+passes populate chunks at the region's edge. The promise is for a player who
+stands still. Creatures outside the radius may walk into it, and she may walk
+to them. A fresh run never skips: its plan already keeps the distance from
+every start.
 
 **Determinism.** Population order is (chunk y, chunk x, plan index), creatures
 step in id order, ids are monotonic and the step draws no random numbers; the

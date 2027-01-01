@@ -69,3 +69,19 @@ radius around the player is enough. Serves PLAN.md pillar 3 (Hostile caves).
   unchanged.
 - Showcase scenario: exempt, since scenarios only build fresh runs; the Result
   says so.
+
+## Result
+
+- A loaded streamed run no longer puts a creature beside the player. The first
+  step after a load rebuilds only the planned creatures whose body is more than
+  50 empty cells from hers. Until now a player who saved beside a spawn could be
+  bitten in the first second after Continue, without moving.
+- A creature left out is not dead and its gold is not lost: it returns when the
+  player has gone far enough for its chunk to leave the simulated region and
+  comes back.
+- The promise holds for a player who stands still. Creatures farther away may
+  walk up to her, and she may walk to them. Creatures killed before the save
+  still return on a load.
+- New runs, the save format and the creature digests are unchanged.
+- No showcase scenario was added: scenarios build only fresh runs, and none of
+  them saves and loads one.

@@ -1356,8 +1356,9 @@ input plus the 168 MiB store it rebuilds.
   default perks; the world's `ownerBody` (the character's body), which
   the next step sets before the world ticks; each wand spell's blueprint,
 resolved from `RecipeRegistry` by its saved id; an empty creature population:
-  the first step populates every eligible chunk from the plan, so kills
-  made before the save return. The residency inputs are not run state: the caller's camera
+  the first step populates every eligible chunk from the plan, without the
+  spawns near the character ([world streaming](world-streaming.md),
+  "Restore"), so kills made before the save return. The residency inputs are not run state: the caller's camera
   supplies them on every step after the restore as before it.
 - **Dropped:** in-flight projectiles, rigid bodies, entity commands,
   last-explosion and blast-flash state, projectile paths, audio playback,
@@ -1404,8 +1405,8 @@ run resume the same way (`StreamedRunVitalsTests/testDamagedLivingRunRoundTrips`
 The creature population counts as live once any creature has spawned or the
 simulated region holds a planned spawn. Once a creature has spawned, the
 restore still keeps vitals, character, snapshot digest and encoding, and
-rebuilds creatures from the plan; `stateDigest` differs, as it includes the
-population
+rebuilds creatures from the plan, without the spawns near the character;
+`stateDigest` differs, as it includes the population
 (`StreamedCreaturesTests/testCreatureDamagedRunRoundTrips`,
 `testRestoreDropsCreaturesAndRepopulatesFromPlan`). Before any creature has
 spawned, the restore keeps the saved state exactly, `stateDigest` included.

@@ -10,6 +10,8 @@ import XCTest
 @MainActor
 final class HeadlessStateRouteTests: XCTestCase {
     private struct Route {
+        static let seedDigit = "click-tag titleSeedDigit:"
+
         let name: String
         let screen: AppScreen
         let streamedRun: String?
@@ -17,9 +19,41 @@ final class HeadlessStateRouteTests: XCTestCase {
 
         /// The seed the route types on the keypad, nil when it types none.
         var typedSeed: UInt64? {
-            let digit = "click-tag titleSeedDigit:"
-            return UInt64(lines.filter { $0.hasPrefix(digit) }.map { $0.dropFirst(digit.count) }.joined())
+            UInt64(lines.filter { $0.hasPrefix(Self.seedDigit) }.map { $0.dropFirst(Self.seedDigit.count) }.joined())
         }
+    }
+
+    /// Routes whose script or assertions depend on what their seed generates.
+    /// Every other route that types a seed takes the day's.
+    private static let fixedSeedRoutes: Set<String> = [
+        // Buys offers 10, 7, 5 and 0 of seed 42's list of 11.
+        "sanctuary-shop-bought",
+        // Each needs a first fall that hurts and does not kill.
+        "streamed-hurt", "streamed-corridor",
+        // Needs a lethal first fall.
+        "streamed-died",
+        // Two blasts at a fixed pixel, then a recorded drop it survives.
+        "streamed-map", "streamed-map-local",
+        // Walks a recorded path to fixed depths.
+        "streamed-sanctuary",
+        // Assert full health, which not every world leaves.
+        "streamed-run", "streamed-gallery", "explosion-brush",
+    ]
+
+    /// `lines` with the day's seed in place of the one they type.
+    private static func typingDailySeed(_ lines: [String]) -> [String] {
+        let digits = String(DailyWorld.seed).map { Route.seedDigit + String($0) }
+        var typed: [String] = []
+        for line in lines {
+            if line.hasPrefix("boss-arena ") {
+                typed.append("boss-arena \(DailyWorld.seed)")
+            } else if !line.hasPrefix(Route.seedDigit) {
+                typed.append(line)
+            } else if typed.last?.hasPrefix(Route.seedDigit) != true {
+                typed += digits
+            }
+        }
+        return typed
     }
 
     private var saveRoot: URL?
@@ -36,9 +70,11 @@ final class HeadlessStateRouteTests: XCTestCase {
             }
             XCTAssertNotNil(header("shows"), "\(file.lastPathComponent) does not say what it shows")
             let screen = try XCTUnwrap(header("screen").flatMap(AppScreen.init(rawValue:)), file.lastPathComponent)
-            return Route(name: file.deletingPathExtension().lastPathComponent, screen: screen,
+            let name = file.deletingPathExtension().lastPathComponent
+            let commands = lines.filter { !HeadlessCommand.isIgnorable($0) }
+            return Route(name: name, screen: screen,
                          streamedRun: header("args").map { String($0.dropFirst("--streamed-run ".count)) },
-                         lines: lines.filter { !HeadlessCommand.isIgnorable($0) })
+                         lines: Self.fixedSeedRoutes.contains(name) ? commands : Self.typingDailySeed(commands))
         }
     }
 
@@ -287,7 +323,7 @@ final class HeadlessStateRouteTests: XCTestCase {
     }
 
     /// The shop after the route rerolled it once: the price is paid, the visit
-    /// is used and the offers are the seed-42 level-1 reroll of the first list.
+    /// is used and the offers are the day's seed's level-1 reroll of the first list.
     private func assertShopRerolled(_ host: HeadlessHost, goldBeforeGrant: Int, state: [String: Any]) throws {
         let bundle = try XCTUnwrap(host.model.currentBundle)
         guard case .inSanctuary(let visit) = bundle.sanctuaryState else {
@@ -295,10 +331,10 @@ final class HeadlessStateRouteTests: XCTestCase {
         }
         let unlockedSpellIds = RecipeRegistry.standard.recipes.map(\.id)
         let first = SanctuaryShopGenerator.generate(
-            seed: 42, level: visit.level - 1, unlockedSpellIds: unlockedSpellIds,
+            seed: DailyWorld.seed, level: visit.level - 1, unlockedSpellIds: unlockedSpellIds,
             activePerks: [], freeChoicePerks: visit.perkChoice.offers)
         let expected = SanctuaryShopGenerator.rerolled(
-            first, seed: 42, level: visit.level - 1, rerollIndex: 1, unlockedSpellIds: unlockedSpellIds,
+            first, seed: DailyWorld.seed, level: visit.level - 1, rerollIndex: 1, unlockedSpellIds: unlockedSpellIds,
             activePerks: bundle.activePerks, freeChoicePerks: visit.perkChoice.offers)
         XCTAssertEqual(bundle.runGold, goldBeforeGrant + 1000 - SanctuaryVisit.rerollPrice)
         XCTAssertEqual(visit.rerollIndex, 1)

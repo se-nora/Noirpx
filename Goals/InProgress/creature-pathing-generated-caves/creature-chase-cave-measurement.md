@@ -1,7 +1,7 @@
 ---
 id: creature-chase-cave-measurement
 title: Measure why cave chasers stall and how far they must step
-status: todo
+status: inprogress
 priority: 45
 complexity: 4
 epic: creatures

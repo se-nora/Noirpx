@@ -70,21 +70,16 @@ caves).
 
 ## Result
 
-- A creature killed in the streamed world stays dead after Save & Quit and
-  Continue, also when its chunk is left and entered again, so reloading no
-  longer lets it pay its gold twice. A creature that was alive returns at its
-  planned place with full health.
-- Existing streamed saves stop loading. The save format goes from version 11 to
-  12; an older save is reported as from another game version, its files stay and
-  the slot is not marked damaged. Cave Run saves are not affected.
-- The save stores the kills oldest first, at most 512 of them, and refuses a
-  record that is too long, names a place outside the world or lists a spawn
-  twice.
-- A spawn left out because it was too close to the player at the load
-  (`streamed-load-spawn-clearance`) is not counted as killed.
-- Accepted limits: a killed creature that split stays dead after a load, so its
-  children that were still alive, and their gold, are gone; after 512 later
-  kills the oldest killed creature can return; a later change of the spawn plan
-  can make an old entry keep a different creature away.
+- A creature killed in the streamed world stays dead after Save & Quit and Continue, also when its chunk is left and entered again. Reloading therefore does not let it pay its gold twice.
+- **Existing streamed saves stop loading.** The streamed save format goes from version 11 to 12. An older save is reported as from another game version; its files stay and the slot is not marked damaged. Cave Run saves are not affected.
+- A planned creature that was alive returns at its planned place with full health. If that place is within 50 empty cells of the player, the load leaves it out, does not count it as killed, and it returns when its chunk leaves the simulated region and comes back (`streamed-load-spawn-clearance`).
+- The save stores the kills oldest first, at most 512. It refuses a record that is too long, names a place outside the world, has an invalid spawn index or lists a spawn twice.
+- Accepted limits:
+  - A killed creature that split stays dead after a load, so its living children and the gold they had not dropped are gone.
+  - After 512 later kills, the oldest killed creature can return.
+  - A later change of the spawn plan can make an old entry keep a different creature away.
 - The rules version, replay goldens and scenario fingerprints are unchanged.
-- No showcase scenario was added: scenarios do not exercise save and restore.
+- No showcase scenario is added: scenarios do not exercise save and restore.
+- Unverified:
+  - A killed creature staying dead and the message for an old save are not observed on screen; host tests cover both. Save & Quit and Continue of a streamed run were observed working in the app.
+  - Nothing was run on a physical iPhone.

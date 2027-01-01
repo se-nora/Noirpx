@@ -89,17 +89,17 @@ final class WandLightDarkCaveTests: XCTestCase {
         return events
     }
 
-    func testSheRunsTurnsAndStopsAtTheTicksTheRationaleNames() throws {
+    /// One play: she runs, turns and stops at the ticks the rationale names, the
+    /// glow slides along the ceiling with the tip, and the tip changes side at
+    /// the turn.
+    func testTheGlowFollowsHerTipAsSheRunsTurnsAndStops() throws {
         let moments = try play()
         XCTAssertEqual(events(moments), Self.measured)
         XCTAssertEqual(SandboxScenario.wandLightDarkCave.durationTicks, Self.measured.settled + 8, "no idle tail")
         let last = try XCTUnwrap(moments.last)
         XCTAssertEqual(last.tick, SandboxScenario.wandLightDarkCave.durationTicks)
         XCTAssertEqual(last.body.facing, .left)
-    }
 
-    func testTheGlowSlidesAlongTheCeilingWithTheTip() throws {
-        let moments = try play()
         for moment in moments {
             XCTAssertGreaterThan(moment.ceilingColumns.count, 8, "tick \(moment.tick)")
             guard !moment.ceilingColumns.isEmpty else { continue }
@@ -109,10 +109,7 @@ final class WandLightDarkCaveTests: XCTestCase {
         let left = moments.filter { (Self.measured.turn..<Self.measured.stop).contains($0.tick) }
         XCTAssertGreaterThan(right[right.count - 1].doubledCentre - right[0].doubledCentre, 2 * 20, "it slides right")
         XCTAssertLessThan(left[left.count - 1].doubledCentre - left[0].doubledCentre, -2 * 20, "and back left")
-    }
 
-    func testTheTipChangesSideAtTheTurn() throws {
-        let moments = try play()
         for moment in moments where moment.tick < Self.measured.turn {
             XCTAssertGreaterThan(moment.tipOffset, 0, "tick \(moment.tick)")
         }

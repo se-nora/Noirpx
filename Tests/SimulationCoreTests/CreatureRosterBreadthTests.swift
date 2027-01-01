@@ -155,10 +155,13 @@ final class CreatureRosterBreadthTests: XCTestCase {
         XCTAssertTrue(added.isSubset(of: harmlessAdditions), "added: \(added)")
     }
 
+    /// Worlds of a quarter of the full size still place creatures at every level.
     func testSameSeedRunsMatchAtEveryLevel() throws {
+        let width = 512, height = 256
         for level in levels {
             var first = try CaveRun(seed: DailyWorld.seed, width: width, height: height, level: level)
             var second = try CaveRun(seed: DailyWorld.seed, width: width, height: height, level: level)
+            XCTAssertFalse(first.creatures.isEmpty, "level \(level)")
             for _ in 0..<30 {
                 try first.advance(horizontal: 0, jump: false)
                 try second.advance(horizontal: 0, jump: false)

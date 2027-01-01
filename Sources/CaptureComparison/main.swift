@@ -1,11 +1,11 @@
 /// CaptureComparison - Headless video frame capture for Noirpx simulation.
-/// The legacy capture renders the scripted beacon or cave run with the code
+/// The legacy capture renders the scripted cave run with the code
 /// compiled into this binary and streams raw RGBA frames to stdout. It runs no
 /// git command: --ref selects this mode and is otherwise ignored, and
 /// --worktree only names the checkout whose Noirpx.xcodeproj supplies the HUD
 /// version label.
 ///
-/// Usage: CaptureComparison --ref <git-ref> [--seed <uint64>] [--ticks <int>] [--fps <int>] [--width <int>] [--height <int>] [--worktree <path>] [--world-type beacon|cave] [--hud] [--info]
+/// Usage: CaptureComparison --ref <git-ref> [--seed <uint64>] [--ticks <int>] [--fps <int>] [--width <int>] [--height <int>] [--worktree <path>] [--world-type cave] [--hud] [--info]
 ///        CaptureComparison --list-scenarios | --scenario <id> --out <path.mp4> [--width <even>] [--height <even>] [--frames <list>] | --record-fingerprints <dir>
 
 import Foundation
@@ -13,7 +13,6 @@ import SimulationCore
 import GamePresentation
 
 enum WorldType: String {
-    case beacon
     case cave
 }
 
@@ -36,12 +35,14 @@ enum LegacyArgumentError: Error, CustomStringConvertible {
     case missingRef
     case unknownOption(String)
     case missingValue(String)
+    case invalidValue(option: String, value: String)
 
     var description: String {
         switch self {
         case .missingRef: return "--ref <git-ref> is required"
         case .unknownOption(let option): return "unknown option: \(option)"
         case .missingValue(let option): return "\(option) needs a value"
+        case .invalidValue(let option, let value): return "invalid value for \(option): \(value)"
         }
     }
 }
@@ -54,7 +55,7 @@ func parseArgs() throws -> ParsedArgs {
     var width: Int = 800
     var height: Int = 450
     var worktreePath: String = FileManager.default.currentDirectoryPath
-    var worldType: WorldType = .beacon
+    var worldType: WorldType = .cave
     var hudEnabled = false
     var showInfo = false
 
@@ -77,7 +78,12 @@ func parseArgs() throws -> ParsedArgs {
         case "--width": width = try Int(value(for: arg)) ?? 800
         case "--height": height = try Int(value(for: arg)) ?? 450
         case "--worktree": worktreePath = try value(for: arg)
-        case "--world-type": worldType = try WorldType(rawValue: value(for: arg)) ?? .beacon
+        case "--world-type":
+            let name = try value(for: arg)
+            guard let parsed = WorldType(rawValue: name) else {
+                throw LegacyArgumentError.invalidValue(option: arg, value: name)
+            }
+            worldType = parsed
         case "--hud": hudEnabled = true
         case "--info": showInfo = true
         default: throw LegacyArgumentError.unknownOption(arg)
@@ -86,121 +92,6 @@ func parseArgs() throws -> ParsedArgs {
     }
     guard sawRef else { throw LegacyArgumentError.missingRef }
     return ParsedArgs(args: Args(seed: seed, ticks: ticks, width: width, height: height, worktreePath: worktreePath, worldType: worldType, hudEnabled: hudEnabled), showInfo: showInfo)
-}
-
-/// Maps a `BeaconRun` outcome onto the display list outcome enum.
-func displayOutcome(_ outcome: BeaconRun.Outcome) -> DisplayOutcome {
-    switch outcome {
-    case .playing: return .playing
-    case .won: return .won
-    case .fell: return .fell
-    case .exhausted: return .exhausted
-    }
-}
-
-/// Maps a `ChimeWarden` to `DisplayWarden`.
-func displayWarden(_ warden: ChimeWarden) -> DisplayWarden {
-    DisplayWarden(
-        alive: warden.alive,
-        shield: warden.shield,
-        burning: warden.burning,
-        lastHazardName: warden.lastHazard?.rawValue
-    )
-}
-
-// MARK: - BeaconRun Capture
-
-struct BeaconCapture {
-    let width: Int
-    let height: Int
-    let seed: UInt64
-    let version: String
-    let hudEnabled: Bool
-    let viewport: FixtureViewport
-    var character: FixtureCharacter
-    var challenge: BeaconRun
-    var simulation: Simulation { challenge.simulation }
-
-    init(width: Int, height: Int, seed: UInt64, version: String, hudEnabled: Bool) throws {
-        self.width = width
-        self.height = height
-        self.seed = seed
-        self.version = version
-        self.hudEnabled = hudEnabled
-        let run = try BeaconRun(seed: seed)
-        self.challenge = run
-        self.character = run.character
-        let cameraCenter = CellPosition(x: character.position.x + FixtureCharacter.width / 2, y: character.position.y + FixtureCharacter.height / 2)
-        // BeaconRun floor spans x: -40...160; vertical playable range y: -20...20 (fall limit -20).
-        let worldBounds = FixtureViewport.CellRange(x: -40...160, y: -20...20)
-        guard let vp = FixtureViewport(drawableWidth: Double(width), drawableHeight: Double(height),
-                                        center: cameraCenter, longEdgeCells: 200, worldBounds: worldBounds) else {
-            throw NSError(domain: "capture", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to create viewport"])
-        }
-        self.viewport = vp
-    }
-
-    mutating func captureFrame() -> [UInt8] {
-        // `BeaconRun` has no witch body, so the raster draws her idle.
-        let raster = FixturePixels.rasterize(snapshot: simulation.snapshot, viewport: viewport, character: character)
-        let light = FixturePixels.lightMap(snapshot: simulation.snapshot, viewport: viewport, character: character)
-        let scene = LitScene(raster: raster, lightMap: light, viewport: viewport, ambient: RenderLightSource.defaultAmbientLevel)
-        // Bring the game view to output resolution, then draw the app's HUD tree over it
-        // through the HUD canvas (`HeadlessHUD`), so frames show the HUD the launched game shows.
-        var outPixels = scene.image(width: width, height: height)
-        guard hudEnabled else { return outPixels }
-        let run = challenge
-        // The HUD canvas for the output size, as the app builds it for its drawable.
-        guard let canvas = HUDCanvas(destinationWidth: width, destinationHeight: height) else { return outPixels }
-        let collectedBeacons = run.collected.filter { $0 }.count
-        let state = DisplayListState(
-            version: version,
-            worldKind: .beacon,
-            seed: seed,
-            runModifiers: .none, // BeaconRun doesn't have modifiers
-            worldWidth: 200,  // BeaconRun floor width
-            worldHeight: 40,  // BeaconRun floor height
-            position: character.position,
-            tick: simulation.snapshot.tick,
-            depth: nil,
-            outcome: displayOutcome(run.outcome),
-            health: nil,
-            maxHealth: nil,
-            energy: nil,
-            maxEnergy: nil,
-            collectedBeacons: collectedBeacons,
-            warden: displayWarden(run.warden),
-            selectedMaterial: .sand,
-            wand: Wand(),
-            manaPool: ManaPool(),
-            showCraftingGrid: false,
-            craftingAllowed: false,
-            craftingGrid: CraftingGrid(),
-            viewportWidth: canvas.width,
-            viewportHeight: canvas.height
-        )
-        HeadlessHUD.composite(state: state, canvas: canvas, onto: &outPixels, width: width, height: height)
-        return outPixels
-    }
-
-    mutating func advanceTick(horizontal: Int, jump: Bool, pulse: Bool) throws {
-        let activeChunks = viewport.activeChunks
-        try challenge.advance(horizontal: horizontal, jump: jump, pulse: pulse, activeChunks: activeChunks)
-        self.character = challenge.character
-    }
-
-    mutating func runAuto(ticks: Int) throws -> [[UInt8]] {
-        var frames: [[UInt8]] = []
-        frames.reserveCapacity(ticks)
-        for tick in 0..<ticks {
-            frames.append(captureFrame())
-            let horizontal: Int = 1
-            let jump = (tick % 60 == 0)
-            let pulse = (tick % 120 == 0)
-            try advanceTick(horizontal: horizontal, jump: jump, pulse: pulse)
-        }
-        return frames
-    }
 }
 
 // MARK: - CaveWorld Capture with Gameplay
@@ -280,8 +171,6 @@ struct CaveCapture {
             runGold: caveRun.runGold,
             flaskContents: caveRun.flask.contents,
             flaskCapacity: caveRun.flask.capacity,
-            collectedBeacons: 0,
-            warden: nil,
             selectedMaterial: .sand,
             wand: activeWand,
             manaPool: manaPool,
@@ -478,7 +367,7 @@ func findExecutable(_ name: String) -> String? {
 func printUsage() {
     let stderr = FileHandle.standardError
     let msg = """
-Usage: CaptureComparison --ref <git-ref> [--seed <uint64>] [--ticks <int>] [--fps <int>] [--width <int>] [--height <int>] [--worktree <path>] [--world-type beacon|cave] [--hud] [--info]
+Usage: CaptureComparison --ref <git-ref> [--seed <uint64>] [--ticks <int>] [--fps <int>] [--width <int>] [--height <int>] [--worktree <path>] [--world-type cave] [--hud] [--info]
        CaptureComparison --list-scenarios | --scenario <id> --out <path.mp4> [--width <even>] [--height <even>] [--frames <list>] | --record-fingerprints <dir>
   --ref           Required; selects this capture mode. Ignored otherwise: no git command runs; the binary renders the code it was built from
   --seed          Simulation seed (default: 42)
@@ -487,7 +376,7 @@ Usage: CaptureComparison --ref <git-ref> [--seed <uint64>] [--ticks <int>] [--fp
   --width         Video width (default: 800)
   --height        Video height (default: 450)
   --worktree      Directory whose Noirpx.xcodeproj supplies the --hud version label (default: current directory)
-  --world-type    World type: beacon or cave (default: beacon)
+  --world-type    World type: cave (default: cave)
   --hud           Draw the app's HUD (GameUI.standard) onto every captured frame (default: off)
   --info          Print viewport info and exit
   --frames        With --scenario: also write the listed zero-based video frames (e.g. 0,15,30-32) as <out stem>.frame-<NN>.png beside the MP4
@@ -530,19 +419,6 @@ func main() throws {
     let version = loadVersion(at: args.worktreePath)
 
     switch args.worldType {
-    case .beacon:
-        let capture = try BeaconCapture(width: args.width, height: args.height, seed: args.seed,
-                                        version: version, hudEnabled: args.hudEnabled)
-        if showInfo {
-            let outBytes = args.width * args.height * 4
-            let info = "WIDTH=\(args.width)\nHEIGHT=\(args.height)\nBYTES_PER_FRAME=\(outBytes)\n"
-            FileHandle.standardOutput.write(info.data(using: .utf8)!)
-            return
-        }
-        var mutableCapture = capture
-        let frames = try mutableCapture.runAuto(ticks: args.ticks)
-        try writeFramesToStdout(frames)
-
     case .cave:
         let capture = try CaveCapture(width: args.width, height: args.height, seed: args.seed,
                                       version: version, hudEnabled: args.hudEnabled)

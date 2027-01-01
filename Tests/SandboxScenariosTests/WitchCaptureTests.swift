@@ -128,21 +128,6 @@ final class WitchCaptureTests: XCTestCase {
         XCTAssertGreaterThan(framesWithHat, 0)
     }
 
-    /// `BeaconRun` has no witch body: she stands idle at the character.
-    func testBeaconReferenceFramesDrawHerIdleOverTheUpscaledCells() throws {
-        var capture = try BeaconCapture(width: 800, height: 450, seed: 42, version: "test", hudEnabled: false)
-        for tick in 0..<6 {
-            let viewport = capture.viewport
-            let snapshot = capture.simulation.snapshot
-            let raster = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: capture.character,
-                                                 witch: RenderWitch(WitchBody(at: capture.character.position)))
-            let light = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: capture.character)
-            assertReferenceFrame(capture.captureFrame(), cells: raster.pixels, witch: try XCTUnwrap(raster.witch),
-                                 light: light, viewport: viewport, "tick \(tick)")
-            try capture.advanceTick(horizontal: 1, jump: false, pulse: false)
-        }
-    }
-
     func testCaveReferenceFramesDrawHerInTheRunsPoseOverTheUpscaledCells() throws {
         var capture = try CaveCapture(width: 800, height: 450, seed: 42, version: "test", hudEnabled: false)
         var framesOutOfIdle = 0

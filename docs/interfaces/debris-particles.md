@@ -124,6 +124,9 @@ The roll draws nothing from the seeded `nextRandom()` stream. The particle takes
 its first turn in the debris pass of the same tick. With an empty queue the step
 does nothing.
 
+For what of her body moves material, see
+[What of her moves material](ragdoll.md#what-of-her-moves-material).
+
 **Source.** The only caller is the character's body splash
 ([when it throws and how much](character.md#body-splash)). Cave Run and streamed
 runs have it.

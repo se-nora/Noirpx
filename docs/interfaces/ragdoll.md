@@ -298,7 +298,11 @@ public struct WitchBody: Equatable, Sendable {
 }
 ```
 
-**Cosmetic.** The body only reads the character, the tick's blasts and the liquid flow. It is session state, in no snapshot, digest, save or replay, and nothing it does changes a tick result, draws a random number or throws. A run made by a save load or a restore starts with a new body.
+### What of her moves material
+
+Of her body, only the character box moves or removes material: through the [body splash](character.md#body-splash), through gold pickup, which removes the gold cells within reach of the box ([`CaveRun`](cave-world-and-cave-run.md#tick-order-and-outcome-checks), step 2; [`StreamedRun`](world-streaming.md#streamed-run-in-the-app)), and, in `CaveRun`, through the [contact impulse](rigid-bodies.md#character-contact-impulse-enqueued-by-caverun-for-next-tick) on rigid bodies. Her ragdoll, hat and wand are cosmetic: they read the world and move nothing in it. Blasts push her loose parts and take off her hat; currents push only her loose parts. Kicks, digging, the flask, spells, blasts, creatures and rigid bodies move material by their own rules.
+
+The body is session state, in no snapshot, digest, save or replay, and nothing it does changes a tick result, draws a random number or throws. A run made by a save load or a restore starts with a new body.
 
 ### Tick position
 

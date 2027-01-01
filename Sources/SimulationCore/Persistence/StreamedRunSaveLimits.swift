@@ -398,4 +398,29 @@ enum StreamedRunSaveLimits {
             throw StreamedRunSaveError.invalidGold(.nextPickupId)
         }
     }
+
+    static func validateKilledSpawnCount(_ count: Int) throws {
+        guard count <= StreamedCreatures.maxKilledSpawns else {
+            throw StreamedRunSaveError.invalidKilledSpawns(.count)
+        }
+    }
+
+    /// At most `StreamedCreatures.maxKilledSpawns` killed spawns, each in a
+    /// world chunk, with a plan index a chunk can have, and listed once. Their
+    /// order is the order of the kills, which has no rule to check.
+    static func validateKilledSpawns(_ killed: [StreamedCreatures.SpawnIdentity]) throws {
+        try validateKilledSpawnCount(killed.count)
+        var seen: Set<StreamedCreatures.SpawnIdentity> = []
+        for identity in killed {
+            guard StreamedWorld.worldChunks.contains(identity.chunk) else {
+                throw StreamedRunSaveError.invalidKilledSpawns(.chunk)
+            }
+            guard (0..<StreamedWorldGenerator.maxCreatureSpawnsPerChunk).contains(identity.index) else {
+                throw StreamedRunSaveError.invalidKilledSpawns(.planIndex)
+            }
+            guard seen.insert(identity).inserted else {
+                throw StreamedRunSaveError.invalidKilledSpawns(.duplicate)
+            }
+        }
+    }
 }

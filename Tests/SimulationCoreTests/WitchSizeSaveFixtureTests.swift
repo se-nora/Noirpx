@@ -93,7 +93,8 @@ final class WitchSizeSaveFixtureTests: XCTestCase {
         var world = run.world
         _ = try world.recenter(on: StreamedRun.focus(forCameraCenter: character.cameraCenter))
         let moved = try StreamedRun(restoring: run.start, world: world, character: character, vitals: run.vitals,
-                                    usedSanctuaries: run.usedSanctuaries, gold: run.gold)
+                                    usedSanctuaries: run.usedSanctuaries, gold: run.gold,
+                                    killed: run.creaturePopulation.killed)
         let bytes = try StreamedRunCodec().encode(moved, wands: WandController.streamedRunStart(seed: run.seed))
         return (bytes, position)
     }

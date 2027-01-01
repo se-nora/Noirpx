@@ -6,8 +6,8 @@ import GamePresentation
 /// Creatures of a streamed run: the population follows the generator's plan
 /// over the simulated resident chunks, keeps a wandered creature's identity,
 /// remembers kills, and steps with the run, which takes bite, blast and shot
-/// damage and drops every queued write on death. A save holds no living
-/// creature, and a load skips the spawns near the player.
+/// damage and drops every queued write on death. A save holds the killed
+/// record and no living creature, and a load skips the spawns near the player.
 final class StreamedCreaturesTests: XCTestCase {
     private typealias Identity = StreamedCreatures.SpawnIdentity
 
@@ -654,8 +654,30 @@ final class StreamedCreaturesTests: XCTestCase {
         }
         _ = try world.advance(focus: focus)
         let run = try StreamedRun(restoring: .spawnPad, world: world, character: character, vitals: PlayerVitals(),
-                                  usedSanctuaries: 0, gold: StreamedGold())
-        return try codec.decode(try codec.encode(run, wands: .streamedRunStart(seed: run.seed))).run
+                                  usedSanctuaries: 0, gold: StreamedGold(), killed: [])
+        return try reloaded(run)
+    }
+
+    /// `run` saved and loaded again.
+    private func reloaded(_ run: StreamedRun) throws -> StreamedRun {
+        try codec.decode(try codec.encode(run, wands: .streamedRunStart(seed: run.seed))).run
+    }
+
+    /// Moves `world` and `population`, copies of `run`'s, away until `chunk`
+    /// is no longer simulated, and back to the run's focus.
+    private func leaveAndReturn(_ world: inout StreamedWorld, _ population: inout StreamedCreatures,
+                                of run: StreamedRun, reentering chunk: ChunkPosition) throws {
+        // Lets the world consume the writes the last step queued: a recenter
+        // refuses a world that still holds any.
+        _ = try world.advance(focus: run.focus)
+        let chunksAway = ChunkPosition(cell: run.focus).x < StreamedWorld.worldChunks.x.count / 2 ? 40 : -40
+        _ = try world.recenter(on: CellPosition(x: run.focus.x + chunksAway * SimulationGrid.chunkSize, y: run.focus.y))
+        _ = population.advance(world: &world, character: run.character, stepCreatures: false)
+        XCTAssertFalse(StreamedCreatures.eligibleChunks(of: world).contains(chunk))
+
+        _ = try world.recenter(on: run.focus)
+        _ = population.advance(world: &world, character: run.character, stepCreatures: false)
+        XCTAssertTrue(population.populatedChunks.contains(chunk))
     }
 
     /// Steps `run` for `ticks` without input; the causes of the damage taken.
@@ -750,15 +772,72 @@ final class StreamedCreaturesTests: XCTestCase {
         XCTAssertTrue(holders(of: planned.identity, in: population).isEmpty, "\(planned) is skipped")
         XCTAssertFalse(population.isKilled(planned.identity))
 
-        let chunksAway = ChunkPosition(cell: run.focus).x < StreamedWorld.worldChunks.x.count / 2 ? 40 : -40
-        _ = try world.recenter(on: CellPosition(x: run.focus.x + chunksAway * SimulationGrid.chunkSize, y: run.focus.y))
-        _ = population.advance(world: &world, character: run.character, stepCreatures: false)
-        XCTAssertFalse(StreamedCreatures.eligibleChunks(of: world).contains(planned.identity.chunk))
-
-        _ = try world.recenter(on: run.focus)
-        _ = population.advance(world: &world, character: run.character, stepCreatures: false)
+        try leaveAndReturn(&world, &population, of: run, reentering: planned.identity.chunk)
         XCTAssertEqual(holders(of: planned.identity, in: population).count, 1, "\(planned) returns")
         XCTAssertLessThanOrEqual(planned.gap(to: run.character), StreamedWorldGenerator.creatureSafeDistance)
+    }
+
+    /// The save holds only kills: a spawn a load skipped is not in it, so a
+    /// second load skips it again and it still returns with its chunk.
+    func testSkippedSpawnNeverEntersTheSavedRecord() throws {
+        let planned = try firstPlannedSpawn()
+        var run = try loadedRun(playerAt: planned.cellOnRight(gap: 1))
+        _ = try idle(&run, ticks: 1)
+        XCTAssertTrue(run.creaturePopulation.populatedChunks.contains(planned.identity.chunk))
+        XCTAssertTrue(holders(of: planned.identity, in: run.creaturePopulation).isEmpty, "\(planned) is skipped")
+
+        let second = try reloaded(run)
+        XCTAssertEqual(second.creaturePopulation.killed, [])
+        var world = second.world
+        var population = second.creaturePopulation
+        _ = population.advance(world: &world, character: second.character, stepCreatures: false)
+        XCTAssertTrue(holders(of: planned.identity, in: population).isEmpty, "\(planned) is skipped again")
+        try leaveAndReturn(&world, &population, of: second, reentering: planned.identity.chunk)
+        XCTAssertEqual(holders(of: planned.identity, in: population).count, 1, "\(planned) returns")
+    }
+
+    /// A creature killed before a save stays dead after the load, in the first
+    /// step and when its chunk comes back, and pays no gold again. One left
+    /// alive beside it returns, so the load rebuilds creatures there.
+    func testKilledSpawnStaysDeadAfterLoad() throws {
+        let safeDistance = StreamedWorldGenerator.creatureSafeDistance
+        for planned in try plannedSpawns() {
+            var run = try loadedRun(playerAt: planned.cellOnRight(gap: safeDistance + 1))
+            _ = try idle(&run, ticks: 1)
+            // No death yet, so the kill below is the only one the save holds.
+            guard run.creaturePopulation.killed.isEmpty,
+                  let victim = holders(of: planned.identity, in: run.creaturePopulation).first,
+                  let control = listedIdentities(run.creaturePopulation).first(where: { $0 != planned.identity })
+            else { continue }
+
+            run.testKillCreature(id: victim.id)
+            _ = try idle(&run, ticks: 1)
+            XCTAssertEqual(run.creaturePopulation.killed, [planned.identity])
+            // A save waits for queued blasts.
+            for _ in 0..<10 where run.creaturePopulation.queuedBlastCount > 0 {
+                _ = try idle(&run, ticks: 1)
+            }
+
+            var loaded = try reloaded(run)
+            let plan = plan(of: loaded.world)
+            for identity in [planned.identity, control] {
+                let spawn = PlannedSpawn(identity: identity, spawn: try XCTUnwrap(plan[identity]))
+                XCTAssertGreaterThan(spawn.gap(to: loaded.character), safeDistance, "the load does not skip \(spawn)")
+            }
+            _ = try idle(&loaded, ticks: 1)
+            XCTAssertTrue(holders(of: planned.identity, in: loaded.creaturePopulation).isEmpty, "\(planned) stays dead")
+            XCTAssertEqual(holders(of: control, in: loaded.creaturePopulation).count, 1, "\(control) returns")
+            XCTAssertEqual(loaded.runGold, run.runGold)
+            XCTAssertEqual(loaded.pickups.map(\.id), run.pickups.map(\.id))
+
+            var world = loaded.world
+            var population = loaded.creaturePopulation
+            try leaveAndReturn(&world, &population, of: loaded, reentering: planned.identity.chunk)
+            XCTAssertTrue(holders(of: planned.identity, in: population).isEmpty, "\(planned) stays dead")
+            XCTAssertEqual(holders(of: control, in: population).count, 1, "\(control) returns")
+            return
+        }
+        XCTFail("seed \(seed) has no two planned creatures listed together")
     }
 
     /// A step that throws runs no population pass, so the next one is still

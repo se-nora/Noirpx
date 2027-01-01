@@ -11,7 +11,7 @@ final class StreamedRunCodecTests: XCTestCase {
     private static let start = StreamedRun.Start.corridor(depth: 2_000)
     private static let sections: [StreamedRunSaveSection] = [.header, .run, .character, .vitals, .wand, .commands,
                                                              .brush, .resident, .store, .flows, .debris,
-                                                             .gold]
+                                                             .gold, .killed]
     private typealias Encoded = (bytes: [UInt8], offsets: [StreamedRunSaveSection: Int])
     private typealias ResidentEntry = (position: ChunkPosition, externallyModified: Bool, content: ChunkSnapshot?)
 
@@ -58,7 +58,7 @@ final class StreamedRunCodecTests: XCTestCase {
         let character = FixtureCharacter(position: try StreamedRun.startPosition(Self.start, generator: world.generator))
         _ = try world.recenter(on: StreamedRun.focus(forCameraCenter: character.cameraCenter))
         let loweredRun = try StreamedRun(restoring: Self.start, world: world, character: character,
-                                         vitals: PlayerVitals(), usedSanctuaries: 0, gold: StreamedGold())
+                                         vitals: PlayerVitals(), usedSanctuaries: 0, gold: StreamedGold(), killed: [])
         assertEncodeThrows(loweredRun, .storeBoundMismatch(4))
     }
 
@@ -71,15 +71,18 @@ final class StreamedRunCodecTests: XCTestCase {
         XCTAssertEqual(encoded.offsets[.debris]! - encoded.offsets[.flows]!, 4, "no tick, no flow")
         XCTAssertEqual(encoded.offsets[.gold]! - encoded.offsets[.debris]!, 13,
                        "the next id, no particle and no throw")
-        XCTAssertEqual(encoded.bytes.count - encoded.offsets[.gold]!, 20, "the total, the next id and no drop")
+        XCTAssertEqual(encoded.offsets[.killed]! - encoded.offsets[.gold]!, 20, "the total, the next id and no drop")
+        XCTAssertEqual(encoded.bytes.count - encoded.offsets[.killed]!, 4, "no kill")
     }
 
     func testMaximumEncodedByteCountValue() {
         XCTAssertEqual(StreamedRunCodec.maximumChunkContentBytes, 102_404)
-        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 316_478_429)
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 316_483_041)
         let goldBound = 20 + CaveRun.maxLivePickups * 22
         XCTAssertEqual(goldBound, 548)
-        let debrisVersionBound = StreamedRunCodec.maximumEncodedByteCount - goldBound
+        let killedBound = 4 + StreamedCreatures.maxKilledSpawns * 9
+        XCTAssertEqual(killedBound, 4_612)
+        let debrisVersionBound = StreamedRunCodec.maximumEncodedByteCount - killedBound - goldBound
         let debrisBound = 12 + (maxLiveDebris + maxLiveThrownDebris) * 32 + 1 + maxQueuedMaterialThrows * 26
         XCTAssertEqual(debrisBound, 18_549)
         XCTAssertEqual(debrisVersionBound - 316_459_332, debrisBound,
@@ -135,13 +138,13 @@ final class StreamedRunCodecTests: XCTestCase {
 
         let oneEntry = flowSection([(first, 0, 1)])
         for cut in 0..<oneEntry.count {
-            assertDecodeThrows(replacing(encoded, [.flows: Array(oneEntry[..<cut]), .debris: [], .gold: []]), .truncated(.flows),
-                               "cut at flow byte \(cut)")
+            assertDecodeThrows(replacing(encoded, [.flows: Array(oneEntry[..<cut]), .debris: [], .gold: [],
+                                                   .killed: []]), .truncated(.flows), "cut at flow byte \(cut)")
         }
         assertDecodeThrows(encoded.bytes + [0], .trailingBytes(1))
         // A count the remaining bytes cannot hold is refused before reading entries.
         let overcounted = u32(residents.count + 1) + Array(oneEntry.dropFirst(4))
-        assertDecodeThrows(replacing(encoded, [.flows: overcounted, .debris: [], .gold: []]),
+        assertDecodeThrows(replacing(encoded, [.flows: overcounted, .debris: [], .gold: [], .killed: []]),
                            .truncated(.flows))
         assertDecodeThrows(patched(encoded, .flows, at: 0, u32(UInt32.max)), .truncated(.flows))
     }
@@ -161,7 +164,7 @@ final class StreamedRunCodecTests: XCTestCase {
                                           resident: entries, commands: [], store: ModifiedChunkStore(),
                                           focus: base.focus, chunkFlows: flows)
             let run = try StreamedRun(restoring: Self.start, world: world, character: base.character,
-                                      vitals: PlayerVitals(), usedSanctuaries: 0, gold: StreamedGold())
+                                      vitals: PlayerVitals(), usedSanctuaries: 0, gold: StreamedGold(), killed: [])
             assertEncodeThrows(run, .invalidChunkFlow(rejected))
         }
     }
@@ -187,30 +190,34 @@ final class StreamedRunCodecTests: XCTestCase {
     /// with a wand section, version 5 saves (no debris section, like all
     /// before them), version 6 saves (no gold section), version 7 saves (no
     /// material throws), version 8 saves (residency of a wider view),
-    /// version 9 saves (shorter thermal entries) and version 10 saves (a 5 × 9
-    /// character) are rejected, not migrated.
+    /// version 9 saves (shorter thermal entries), version 10 saves (a 5 × 9
+    /// character) and version 11 saves (no killed record) are rejected, not
+    /// migrated.
     func testRejectsUnknownFormatVersion() throws {
         let encoded = try baseEncoding()
-        XCTAssertEqual(Array(encoded.bytes[4..<6]), u16(11))
+        XCTAssertEqual(Array(encoded.bytes[4..<6]), u16(12))
         assertDecodeThrows(patched(encoded, .header, at: 4, u16(1)), .unknownFormatVersion(1))
-        var versionOne = replacing(encoded, [.vitals: [], .wand: [], .debris: [], .gold: []])
+        var versionOne = replacing(encoded, [.vitals: [], .wand: [], .debris: [], .gold: [], .killed: []])
         versionOne.replaceSubrange(4..<6, with: u16(1))
         assertDecodeThrows(versionOne, .unknownFormatVersion(1), "a version 1 layout")
         let vitals = Array(encoded.bytes[sectionRange(.vitals, in: encoded)])
         var versionTwo = replacing(encoded, [.vitals: Array(vitals.dropLast()), .wand: [],
-                                               .debris: [], .gold: []])
+                                               .debris: [], .gold: [], .killed: []])
         versionTwo.replaceSubrange(4..<6, with: u16(2))
         assertDecodeThrows(versionTwo, .unknownFormatVersion(2), "a version 2 layout")
-        var versionThree = replacing(encoded, [.wand: [], .flows: [], .debris: [], .gold: []])
+        var versionThree = replacing(encoded, [.wand: [], .flows: [], .debris: [], .gold: [], .killed: []])
         versionThree.replaceSubrange(4..<6, with: u16(3))
         assertDecodeThrows(versionThree, .unknownFormatVersion(3), "a version 3 layout")
-        var versionFive = replacing(encoded, [.debris: [], .gold: []])
+        var versionFive = replacing(encoded, [.debris: [], .gold: [], .killed: []])
         versionFive.replaceSubrange(4..<6, with: u16(5))
         assertDecodeThrows(versionFive, .unknownFormatVersion(5), "a version 5 layout")
-        var versionSix = replacing(encoded, .gold, with: [])
+        var versionSix = replacing(encoded, [.gold: [], .killed: []])
         versionSix.replaceSubrange(4..<6, with: u16(6))
         assertDecodeThrows(versionSix, .unknownFormatVersion(6), "a version 6 layout")
-        for version: UInt16 in [7, 8, 9, 10, 12] {
+        var versionEleven = replacing(encoded, .killed, with: [])
+        versionEleven.replaceSubrange(4..<6, with: u16(11))
+        assertDecodeThrows(versionEleven, .unknownFormatVersion(11), "a version 11 layout")
+        for version: UInt16 in [7, 8, 9, 10, 11, 13] {
             assertDecodeThrows(patched(encoded, .header, at: 4, u16(version)), .unknownFormatVersion(version))
         }
     }
@@ -259,7 +266,7 @@ final class StreamedRunCodecTests: XCTestCase {
             assertDecodeThrows(Array(bytes[..<offset]), .truncated(section), "cut at the start of \(section)")
             assertDecodeThrows(Array(bytes[..<(offset + 1)]), .truncated(section), "cut inside \(section)")
         }
-        assertDecodeThrows(Array(bytes.dropLast()), .truncated(.gold))
+        assertDecodeThrows(Array(bytes.dropLast()), .truncated(.killed))
 
         let residentContent = try XCTUnwrap(firstResidentContentOffset(encoded))
         assertDecodeThrows(Array(bytes[..<(residentContent + 2_048)]), .truncated(.resident), "mid resident chunk")
@@ -810,7 +817,7 @@ final class StreamedRunCodecTests: XCTestCase {
         var world = base.world
         try world.queueExplosion(ExplosionInput(center: base.character.cameraCenter, radius: 4, power: 4))
         let run = try StreamedRun(restoring: Self.start, world: world, character: base.character,
-                                  vitals: PlayerVitals(), usedSanctuaries: 0, gold: StreamedGold())
+                                  vitals: PlayerVitals(), usedSanctuaries: 0, gold: StreamedGold(), killed: [])
         assertEncodeThrows(run, .invalidBrush)
     }
 
@@ -1084,7 +1091,8 @@ final class StreamedRunCodecTests: XCTestCase {
                                       commands: simulation.pendingCommands, store: store, focus: run.focus,
                                       chunkFlows: simulation.chunkFlows)
         return try StreamedRun(restoring: run.start, world: world, character: run.character, vitals: run.vitals,
-                               usedSanctuaries: run.usedSanctuaries, gold: run.gold)
+                               usedSanctuaries: run.usedSanctuaries, gold: run.gold,
+                               killed: run.creaturePopulation.killed)
     }
 
     /// A run restored through the hooks with `character`, the focus its
@@ -1096,7 +1104,7 @@ final class StreamedRunCodecTests: XCTestCase {
         let world = try StreamedWorld(restoringSeed: Self.seed, workers: 1, tick: 0, randomState: Self.seed,
                                       resident: resident, commands: [], store: ModifiedChunkStore(), focus: focus)
         return try StreamedRun(restoring: Self.start, world: world, character: character, vitals: PlayerVitals(),
-                               usedSanctuaries: 0, gold: StreamedGold())
+                               usedSanctuaries: 0, gold: StreamedGold(), killed: [])
     }
 
     private typealias Cell = (material: Material, thermal: ThermalCellState, velocity: Int32, remainder: Int32)
@@ -1128,7 +1136,7 @@ final class StreamedRunCodecTests: XCTestCase {
         let world = try StreamedWorld(restoringSeed: Self.seed, workers: 1, tick: 0, randomState: Self.seed,
                                       resident: resident, commands: [], store: store, focus: base.focus)
         return try StreamedRun(restoring: Self.start, world: world, character: base.character,
-                               vitals: PlayerVitals(), usedSanctuaries: 0, gold: StreamedGold())
+                               vitals: PlayerVitals(), usedSanctuaries: 0, gold: StreamedGold(), killed: [])
     }
 
     private func canonical(_ positions: [ChunkPosition]) -> [ChunkPosition] {

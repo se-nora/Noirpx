@@ -8,7 +8,7 @@ public enum StreamedRunSaveError: Error, Equatable, Sendable {
     case terrainVersionMismatch(UInt16)
     /// The input is longer than `StreamedRunCodec.maximumEncodedByteCount`.
     case oversizedInput(Int)
-    /// Bytes left after the gold section.
+    /// Bytes left after the killed record.
     case trailingBytes(Int)
     case invalidStart
     case focusOutsideWorld
@@ -70,6 +70,9 @@ public enum StreamedRunSaveError: Error, Equatable, Sendable {
     case invalidDebris(id: UInt64)
     /// Gold a streamed run cannot hold (`StreamedRunSaveLimits.validateGold`).
     case invalidGold(StreamedRunGoldField)
+    /// A killed record a streamed run cannot hold
+    /// (`StreamedRunSaveLimits.validateKilledSpawns`).
+    case invalidKilledSpawns(StreamedRunKilledSpawnField)
     /// Validated values the world still refused to restore from.
     case restoreFailed(String)
 }

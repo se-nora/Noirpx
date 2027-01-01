@@ -112,7 +112,7 @@ final class StreamedRunGoldSaveTests: XCTestCase {
         let run = try rebuilt(try makeRun(camera: &camera), gold: gold)
 
         let encoded = try encodeWithSectionOffsets(run)
-        XCTAssertEqual(encoded.bytes.count - encoded.offsets[.gold]!, 548)
+        XCTAssertEqual(encoded.offsets[.killed]! - encoded.offsets[.gold]!, 548)
         let decoded = try codec.decode(encoded.bytes).run
         XCTAssertEqual(decoded.gold, gold)
         XCTAssertEqual(try encode(decoded), encoded.bytes)
@@ -161,8 +161,9 @@ final class StreamedRunGoldSaveTests: XCTestCase {
     func testRejectsTruncatedAndOverlongGoldSection() throws {
         let encoded = try twoPickupEncoding()
         let goldStart = encoded.offsets[.gold]!
-        XCTAssertEqual(encoded.bytes.count - goldStart, Self.headerByteCount + 2 * Self.pickupByteCount)
-        for cut in goldStart..<encoded.bytes.count {
+        let goldEnd = encoded.offsets[.killed]!
+        XCTAssertEqual(goldEnd - goldStart, Self.headerByteCount + 2 * Self.pickupByteCount)
+        for cut in goldStart..<goldEnd {
             assertDecodeThrows(Array(encoded.bytes[..<cut]), .truncated(.gold), "cut at gold byte \(cut - goldStart)")
         }
         assertDecodeThrows(encoded.bytes + [0], .trailingBytes(1))
@@ -224,7 +225,8 @@ final class StreamedRunGoldSaveTests: XCTestCase {
     /// `run` with `gold`, through the restore hooks, without creatures.
     private func rebuilt(_ run: StreamedRun, gold: StreamedGold) throws -> StreamedRun {
         var rebuilt = try StreamedRun(restoring: run.start, world: run.world, character: run.character,
-                                      vitals: run.vitals, usedSanctuaries: run.usedSanctuaries, gold: gold)
+                                      vitals: run.vitals, usedSanctuaries: run.usedSanctuaries, gold: gold,
+                                      killed: run.creaturePopulation.killed)
         rebuilt.testDisableCreatures()
         return rebuilt
     }

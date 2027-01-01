@@ -72,7 +72,8 @@ final class RunPersistenceMessagesTests: XCTestCase {
             (.unknownMaterial(250), .otherGameVersion), (.invalidThermalState(chunk), .damagedBytes),
             (.invalidMotionState(chunk), .damagedBytes), (.malformedChunk(chunk), .damagedBytes),
             (.invalidChunkFlow(chunk), .damagedBytes), (.invalidDebris(id: 1), .damagedBytes),
-            (.invalidGold(.total), .damagedBytes), (.restoreFailed("x"), .damagedBytes),
+            (.invalidGold(.total), .damagedBytes), (.invalidKilledSpawns(.count), .damagedBytes),
+            (.restoreFailed("x"), .damagedBytes),
         ]
     }
 
@@ -126,7 +127,7 @@ final class RunPersistenceMessagesTests: XCTestCase {
                  .chunkOutsideWorld, .duplicateChunk, .nonCanonicalChunkOrder, .residentAboveCeiling,
                  .storeBoundMismatch, .storedCountAboveBound, .invalidRevertedCount, .unknownMaterial,
                  .invalidThermalState, .invalidMotionState, .malformedChunk, .invalidChunkFlow, .invalidDebris,
-                 .invalidGold, .restoreFailed:
+                 .invalidGold, .invalidKilledSpawns, .restoreFailed:
                 break
             }
         }

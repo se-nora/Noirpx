@@ -13,18 +13,21 @@ final class StreamedSaveSlotMetadataTests: XCTestCase {
         XCTAssertEqual(SaveStore.maximumStreamedDataFileBytes, UInt64(StreamedRunCodec.maximumEncodedByteCount))
     }
 
-    /// The version 10 cap is the cap of the chunk store and the fixed sections
+    /// The version 12 cap is the cap of the chunk store and the fixed sections
     /// plus the largest wand section
     /// (eight slots, each holding the longest shipped blueprint id), the
     /// largest debris section (512 explosion particles, 64 thrown ones and 4
-    /// queued throws) and the largest gold section (24 drops).
-    func testStreamedCapIncludesWandDebrisAndGoldSections() {
+    /// queued throws), the largest gold section (24 drops) and the largest
+    /// killed section (512 spawns).
+    func testStreamedCapIncludesWandDebrisGoldAndKilledSections() {
         XCTAssertEqual(StreamedRunCodec.maximumBlueprintIdByteCount, 15)
         XCTAssertEqual(StreamedRunCodec.maximumWandSectionByteCount, 194)
         XCTAssertEqual(SaveCodec.maximumDebrisBlockByteCount, 18_549)
         XCTAssertEqual(StreamedRunCodec.goldHeaderByteCount
                        + CaveRun.maxLivePickups * StreamedRunCodec.goldEntryByteCount, 548)
-        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 316_459_138 + 194 + 18_549 + 548)
+        XCTAssertEqual(StreamedRunCodec.killedHeaderByteCount
+                       + StreamedCreatures.maxKilledSpawns * StreamedRunCodec.killedEntryByteCount, 4_612)
+        XCTAssertEqual(StreamedRunCodec.maximumEncodedByteCount, 316_459_138 + 194 + 18_549 + 548 + 4_612)
     }
 
     func testStoreStreamedMagicEqualsCodecMagic() {
@@ -80,7 +83,7 @@ final class StreamedSaveSlotMetadataTests: XCTestCase {
         XCTAssertEqual(atSpawn.saveDate, date)
         XCTAssertEqual(atSpawn.fileSize, 1_234)
         XCTAssertEqual(atSpawn.runKind, .streamed)
-        XCTAssertEqual(atSpawn.formatVersion, 11)
+        XCTAssertEqual(atSpawn.formatVersion, 12)
         XCTAssertEqual(atSpawn.formatVersion, StreamedRunCodec.formatVersion)
         XCTAssertEqual(atSpawn.level, 0)
         XCTAssertEqual(atSpawn.runGold, 0)

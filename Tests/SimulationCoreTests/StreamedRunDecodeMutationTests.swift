@@ -53,6 +53,7 @@ final class StreamedRunDecodeMutationTests: XCTestCase {
             XCTAssertEqual(try value(.gold, "total"), run.gold.total, reference.name)
             XCTAssertEqual(try value(.gold, "nextPickupId"), Int(run.gold.nextPickupId), reference.name)
             XCTAssertEqual(try value(.gold, "count"), run.gold.pickups.count, reference.name)
+            XCTAssertEqual(try value(.killed, "count"), run.creaturePopulation.killed.count, reference.name)
             let wand = WandController.streamedRunStart(seed: StreamedSaveReferences.seed).wand
             XCTAssertEqual(try value(.wand, "capacity"), wand.capacity, reference.name)
             XCTAssertEqual(try value(.wand, "slotCount"), wand.slots.count, reference.name)
@@ -82,7 +83,7 @@ final class StreamedRunDecodeMutationTests: XCTestCase {
         let filled: [(StreamedRunSaveSection, String)] = [
             (.commands, "command.x"), (.brush, "stroke.from.x"), (.brush, "blast.x"), (.resident, "chunk.x"),
             (.store, "chunk.x"), (.flows, "chunk.x"), (.debris, "particle.id"), (.debris, "throw.min.x"),
-            (.gold, "pickup.id"),
+            (.gold, "pickup.id"), (.killed, "killed.x"),
         ]
         for (section, name) in filled {
             XCTAssertTrue(references.contains { $0.field(section, name) != nil }, "\(section) \(name)")
@@ -263,7 +264,7 @@ final class StreamedRunDecodeMutationTests: XCTestCase {
                                       randomState: StreamedSaveReferences.seed, resident: resident,
                                       commands: commands, store: store, focus: focus, debris: debris)
         return try StreamedRun(restoring: StreamedSaveReferences.start, world: world, character: character,
-                               vitals: PlayerVitals(), usedSanctuaries: 0, gold: gold)
+                               vitals: PlayerVitals(), usedSanctuaries: 0, gold: gold, killed: [])
     }
 
     /// The focus chunk of the settled run: its floor, then `edits` by cell.

@@ -83,13 +83,17 @@ public struct StreamedCreatures {
         self.init(maxLive: Self.maxLiveCreatures, maxKilled: Self.maxKilledSpawns)
     }
 
-    /// The population of a run restored from a save: empty, and its first
+    /// The population of a run restored from a save: no creature, and
+    /// `killed`, the saved killed record, oldest kill first. Its first
     /// population pass skips every planned spawn whose body has
     /// `StreamedWorldGenerator.creatureSafeDistance` or fewer empty cells to
     /// the player's, so that a load never puts a creature beside her. A
-    /// skipped spawn returns when its chunk is populated again.
-    static func restored() -> StreamedCreatures {
+    /// skipped spawn is not killed and returns when its chunk is populated
+    /// again.
+    static func restored(killed: [SpawnIdentity]) -> StreamedCreatures {
         var population = StreamedCreatures()
+        population.killed = killed
+        population.killedSet = Set(killed)
         population.skipsSpawnsNearPlayer = true
         return population
     }

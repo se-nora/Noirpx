@@ -149,6 +149,10 @@ and anything left only in `.goal/` is pruned with the worktree.
   question.
 - `## Result` names the page's path and ends with the question as its own last
   paragraph, listing the choices.
+- The same delivery adds the goal that waits for the answer, because a delivered
+  spike leaves the owner's dashboard: `Goals/Planning/<id>.md` with the spike in
+  `depends:`, `blocked-by: [nora-decision-<what>]`, and the question with its
+  choices in a `## Blocked` section. The merge is refused without it.
 
 Start from `docs/comparisons/emissive-light-merging-spike/index.html`.
 

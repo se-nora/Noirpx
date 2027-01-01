@@ -72,4 +72,32 @@ The acceptance holds whether the real-rules probe finds many gaps, few, or none.
 
 ## Result
 
-Written at delivery: a short merge summary and the unverified dimensions.
+Delivered a narrowed, test-only scope; Why, Scope and Acceptance above describe
+the wider goal as it was filed. No guarantee of an exit route is
+delivered, and world generation is unchanged, so no digest changed. The
+guarantee is the follow-up goal `cave-exit-route-guarantee`.
+
+- A probe that uses the character's movement rules replaces the flood-fill
+  measurement. A slow-tier test builds five 1024x512 worlds, one per daily seed,
+  each at level `1 + seed % 8`, with the boss arena where a run builds one. All
+  five had a route when run on 2027-01-01 (starting seed
+  14505432815329699679; levels 8, 7, 2, 4, 8).
+- `CaveRun.swift` only gains seed helpers with the same formulas.
+- The probe reads the witch's size from the game. The five worlds and the
+  development runs were checked with the 7 x 16 cell witch.
+- Tried during development: 1024x512, base seeds 1-32 at levels 1-8, 256 of 256
+  with a route; 256x128, base seeds 1-8 at levels 1-8, 63 of 64. The missing one
+  (level 7, base seed 2, generation seed 242678309088164556) is sealed: a flood
+  fill finds no way either.
+- A route holds only in the static generated world. Live completion is not
+  established. The live replay counts were measured with the former 5 x 9 witch
+  and were not re-measured: level 1 routes at 1024x512 gave 20 clean, 3 with
+  damage, 9 not completed (8 ran out of route, 1 died); at 256x128, of 63
+  routes, 53 were clean, 5 had damage and 5 were incomplete. The 1024x512 cases
+  were not traced one by one.
+- The probe does not model gold collection. This cuts both ways: gold that live
+  play would collect can block the probe, and a found route can stand or jump on
+  gold that live play removes.
+
+Unverified: creatures and the boss fight, live simulation after generation,
+human playability, and 256x128 worlds in any committed test.

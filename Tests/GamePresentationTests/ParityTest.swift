@@ -19,6 +19,9 @@ final class ParityTest: XCTestCase {
         var animationTracking = CreatureAnimationTracking()
         
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
+        // Not every world has a creature in view of the spawn. Added after the tick, so
+        // that no hazard of the world can kill it.
+        XCTAssertNotNil(run.addCreature(kind: .crawler, at: character.cameraCenter))
         let snapshot = run.simulation.snapshot
         
         let frame = RenderFrameBuilder.make(

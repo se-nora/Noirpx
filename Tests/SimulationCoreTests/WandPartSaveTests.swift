@@ -249,7 +249,10 @@ final class WandPartSaveTests: XCTestCase {
         let installed = InstalledWandParts(core: part(.core, tier: 0, id: "c"),
                                            grip: part(.grip, tier: 1, id: "g"),
                                            emitter: part(.emitter, tier: 2, id: "e"))
-        let base = try saveState(of: try levelRun())
+        var run = try levelRun()
+        // The wand parts flag is pinned as the only one.
+        run.clearCreatureRelations()
+        let base = try saveState(of: run)
         let plain = try codec.encodeRun(base)
         let bytes = try codec.encodeRun(withModifiedState(
             base, wands: [wand(base.wands[0], recording: installed), base.wands[1]], carriedParts: [carried]))

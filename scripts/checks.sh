@@ -114,22 +114,24 @@
 # ThreadSanitizer build and replay of the phased schedule, which are named as
 # skipped. What else this header says of --full holds for --merge too. --quick is the
 # faster check for work in progress: no slow tier, no app host tests. It runs
-# the static checks and the test inventory first, and the
+# the static checks, the test inventory and the declared-read check
+# (affected-checks.py reads, in every mode but --ios) first, and the
 # hosted-test-watchdog and footprint-run self-tests only when scripts/ differs
 # from where the branch left main (committed, uncommitted or untracked), or
 # when git cannot tell.
 # --rerun is the short gate for a branch that passed --merge before main moved:
-# the static checks, the test inventory, every build --merge does (the hosted
-# test bundle included, not run) with the warning gate, and all unit tests with
-# the slow tier. No hosted tests, ThreadSanitizer replay or script self-tests.
+# the static checks, the test inventory, the declared-read check, every build
+# --merge does (the hosted test bundle included, not run) with the warning gate,
+# and all unit tests with the slow tier. No hosted tests, ThreadSanitizer replay
+# or script self-tests.
 # --scripts is the gate for a branch that changes only files directly in
 # scripts/, which no build and no Swift test reads (a subfolder may hold test
 # input: hosted tests drive scripts/headless-states/). It runs the static checks,
-# the test inventory and every script self-test. It builds nothing of this
-# package (one self-test compiles a small fixture) and does not queue for a heavy
-# slot, with one exception: when showcase-videos.sh or its self-test changed (or
-# git cannot tell), it builds the CaptureComparison that self-test needs, in a
-# slot.
+# the test inventory, the declared-read check and every script self-test. It
+# builds nothing of this package (one self-test compiles a small fixture) and
+# does not queue for a heavy slot, with one exception: when showcase-videos.sh or
+# its self-test changed (or git cannot tell), it builds the CaptureComparison
+# that self-test needs, in a slot.
 set -eu
 
 wt="${1:?usage: $0 <worktree-path> [--quick|--full|--merge|--rerun|--scripts|--ios]}"
@@ -544,6 +546,7 @@ script_self_tests() {
     run_step "bundle-sfx-assets self-test" sh scripts/test-bundle-sfx-assets.sh
     run_step "bundle audio origin self-test" sh scripts/test-check-bundle-audio-origin.sh
     run_step "legacy-input self-test" sh scripts/test-legacy-input-check.sh
+    run_step "affected-checks self-test" sh scripts/test-affected-checks.sh
 }
 
 # build_capture_comparison: the one build of --scripts, in a heavy slot of its
@@ -563,6 +566,7 @@ case "$mode" in
     run_step "edit-convention" sh scripts/edit-convention-check.sh
     run_step "legacy-input" sh scripts/legacy-input-check.sh
     run_step "test inventory" python3 scripts/check-test-inventory.py
+    run_step "declared reads" python3 scripts/affected-checks.py reads .
     run_step "warning gate self-test" sh scripts/test-warning-gate.sh
     run_step "checks build gate self-test" sh scripts/test-checks-build-gate.sh
     if [ "${NOIRPX_WARNING_GATE:-0}" = 1 ]; then
@@ -599,6 +603,7 @@ case "$mode" in
     # (slow tier, benchmarks) are switched on here.
     run_step "test inventory self-test" sh scripts/test-check-test-inventory.sh
     run_step "test inventory" python3 scripts/check-test-inventory.py
+    run_step "declared reads" python3 scripts/affected-checks.py reads .
     run_step "unit tests, default and slow tier" \
         env NOIRPX_SLOW_TESTS=1 NOIRPX_BENCHMARK=1 NOIRPX_BENCHMARK_GATE=1 \
         python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
@@ -639,6 +644,7 @@ case "$mode" in
     run_step "edit-convention" sh scripts/edit-convention-check.sh
     run_step "legacy-input" sh scripts/legacy-input-check.sh
     run_step "test inventory" python3 scripts/check-test-inventory.py
+    run_step "declared reads" python3 scripts/affected-checks.py reads .
     build_and_gate mac-debug xcodebuild_mac build-for-testing
     build_and_gate package-release swift_test_list release
     run_step "hosted tests macOS Release build" build_hosted_release
@@ -652,6 +658,7 @@ case "$mode" in
     run_step "edit-convention" sh scripts/edit-convention-check.sh
     run_step "legacy-input" sh scripts/legacy-input-check.sh
     run_step "test inventory" python3 scripts/check-test-inventory.py
+    run_step "declared reads" python3 scripts/affected-checks.py reads .
     run_step "warning gate self-test" sh scripts/test-warning-gate.sh
     run_step "checks build gate self-test" sh scripts/test-checks-build-gate.sh
     run_step "test inventory self-test" sh scripts/test-check-test-inventory.sh

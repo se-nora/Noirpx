@@ -14,7 +14,9 @@
 # those of --full without the iOS Simulator build and the ThreadSanitizer
 # replay, neither --quick nor --rerun builds for iOS, --scripts runs without a
 # slot except for the build that a changed showcase-videos.sh needs, and every
-# self-test step of --full is one of --scripts too. A failing, killed or
+# self-test step of --full is one of --scripts too. --rerun fails before any
+# build when a test source has another number of anchors than its row of
+# affected-checks.py says. A failing, killed or
 # signalled run of --full's or --scripts' lanes ends with the right exit code and
 # leaves no process, also one that ignores SIGTERM, starts after the last record
 # of the lanes' processes or during the stop, also when SIGKILL of the group of
@@ -931,9 +933,9 @@ quick_case() {
         for step in 'hosted-test-watchdog self-test' 'footprint-run self-test'; do
             want "$step not $expected" "$expected" "$step"
         done
-        want "the static checks and the inventory did not come first" \
-            [ "$(sed -n 's/^=== \(.*\) ===$/\1/p' "$work/out" | head -n 4 | tr '\n' ,)" = \
-              'simcore-layout,edit-convention,legacy-input,test inventory,' ]
+        want "the static checks, the inventory and the declared reads did not come first" \
+            [ "$(sed -n 's/^=== \(.*\) ===$/\1/p' "$work/out" | head -n 5 | tr '\n' ,)" = \
+              'simcore-layout,edit-convention,legacy-input,test inventory,declared reads,' ]
     fi
     finish
 }
@@ -951,7 +953,7 @@ case_N1() {
     if await 60; then
         want "the run did not pass" [ "$(cat "$work/rc")" = 0 ]
         want "not exactly the --rerun steps" steps_are \
-            simcore-layout edit-convention legacy-input 'test inventory' \
+            simcore-layout edit-convention legacy-input 'test inventory' 'declared reads' \
             'build mac-debug' 'warning gate mac-debug' \
             'build package-release' 'warning gate package-release' \
             'hosted tests macOS Release build' 'headless smoke app build' \
@@ -970,13 +972,14 @@ scripts_case() {
     if await 60; then
         want "the run did not pass" [ "$(cat "$work/rc")" = 0 ]
         want "not exactly the --scripts steps" steps_are \
-            simcore-layout edit-convention legacy-input 'test inventory' \
+            simcore-layout edit-convention legacy-input 'test inventory' 'declared reads' \
             'warning gate self-test' 'checks build gate self-test' 'test inventory self-test' \
             'run-unit-tests self-test' 'diagnose-goal-queue self-test' \
             'hosted-test-watchdog self-test' 'memory-headroom-gate self-test' \
             'footprint-run self-test' 'measure-audio-sink-cost self-test' \
             'bundle-music-assets self-test' 'bundle-sfx-assets self-test' \
-            'bundle audio origin self-test' 'legacy-input self-test' "$@"
+            'bundle audio origin self-test' 'legacy-input self-test' \
+            'affected-checks self-test' "$@"
         want "not the expected slot requests" [ "$(cat "$work/slot-calls" 2>/dev/null)" = "$requests" ]
     fi
 }
@@ -1070,7 +1073,7 @@ EOF
             'build mac-debug' 'warning gate mac-debug' \
             "${skipped}build ios-simulator" "$@" \
             'build package-release' 'warning gate package-release' \
-            'test inventory self-test' 'test inventory' \
+            'test inventory self-test' 'test inventory' 'declared reads' \
             'unit tests, default and slow tier' 'snapshot churn guard' \
             'showcase-videos self-test' \
             'hosted tests macOS Release build' 'headless smoke app build' \
@@ -1082,6 +1085,7 @@ EOF
             'footprint-run self-test' 'measure-audio-sink-cost self-test' \
             'bundle-music-assets self-test' 'bundle-sfx-assets self-test' \
             'bundle audio origin self-test' 'legacy-input self-test' \
+            'affected-checks self-test' \
             replay-gate 'bundle audio origin' 'headless smoke' \
             simcore-layout edit-convention legacy-input 'test counts'
         want "a lane's output is missing or broken up" \
@@ -1395,6 +1399,53 @@ EOF
     finish
 }
 
+# The declared-read check of --rerun: a tree that holds what the tables of
+# affected-checks.py name passes it, and one anchor more than a row says fails
+# the run before anything is built.
+case_N6() {
+    cp "$here/affected-checks.py" "$wt/scripts/"
+    python3 -B - "$wt" <<'PYTHON'
+import importlib.util, os, sys
+tree = sys.argv[1]
+spec = importlib.util.spec_from_file_location("affected_checks",
+                                              os.path.join(tree, "scripts/affected-checks.py"))
+checks = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(checks)
+
+def write(path, text):
+    path = os.path.join(tree, path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as out:
+        out.write(text)
+
+declared = [read for entry in checks.READ_ROWS for read in entry["reads"]]
+declared += [read for reads in checks.SELF_TEST_PATHS.values() for read in reads]
+for read in declared:
+    path = read + "x" if read.endswith("/") else read
+    if not os.path.exists(os.path.join(tree, path)):
+        write(path, "")
+for entry in checks.READ_ROWS:
+    write(entry["file"], "let a = #filePath\n" * entry["anchors"])
+for path, count in checks.ROOT_ESCAPES.items():
+    # In two parts, so that this file does not count as one that leaves scripts/.
+    write(path, "exit 0\n" + (": show-" "toplevel\n") * count)
+write(checks.PROJECT, "")
+write("Noirpx.xcodeproj/xcshareddata/xcschemes/Noirpx.xcscheme", "")
+PYTHON
+    want "the tree does not pass the check as it is" \
+        python3 "$wt/scripts/affected-checks.py" reads "$wt"
+    echo 'let more = #filePath' >> "$wt/Tests/SimulationCoreTests/CreatureDocumentationTests.swift"
+    start --rerun
+    if await 60; then
+        want "the run did not fail" [ "$(cat "$work/rc")" = 1 ]
+        want "the row is not named" has \
+            'CreatureDocumentationTests.swift: has 3 anchor(s), its row says 2' "$work/out"
+        want "the run went past the declared reads" steps_are \
+            simcore-layout edit-convention legacy-input 'test inventory' 'declared reads'
+    fi
+    finish
+}
+
 # The slot wrapper where checks.sh looks for it when no variable names one.
 install_wrapper() {
     mkdir -p "$work/home/.config/opencode/skills/noirpx-loop-v2/scripts"
@@ -1529,6 +1580,7 @@ spawn_and_wait 28 "N2 --scripts runs the self-tests with no build and no slot" c
 spawn_and_wait 29 "N3 --scripts builds for a changed showcase script, in a slot" case_N3
 spawn_and_wait 30 "N4 --scripts has every self-test of --full" case_N4
 spawn_and_wait 40 "N5 --tsan-build builds what --tsan of the replay gate tests" case_N5
+spawn_and_wait 65 "N6 --rerun fails on a wrong anchor count" case_N6
 spawn_and_wait 31 "L1 --full runs its steps and no others" whole_run --full
 spawn_and_wait 41 "L1 --merge runs them without the iOS build and the ThreadSanitizer replay" whole_run --merge
 spawn_and_wait 32 "L2 a failing lane stops the others" case_L2

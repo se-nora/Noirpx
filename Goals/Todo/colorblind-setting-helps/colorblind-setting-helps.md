@@ -6,7 +6,7 @@ priority: 40
 complexity: 5
 epic: interface
 depends: [colorblind-treatment-spike, reduced-motion-takes-effect]
-blocked-by: [nora-decision-colorblind-treatment]
+blocked-by: []
 areas: [renderer, game-presentation, app-host]
 group: colorblind-setting-helps
 runner: claude

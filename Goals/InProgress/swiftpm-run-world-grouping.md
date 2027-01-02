@@ -1,7 +1,7 @@
 ---
 id: swiftpm-run-world-grouping
 title: Batch SwiftPM tests by generated world
-status: todo
+status: inprogress
 priority: 5
 epic: testing
 depends: [starting-run-cache-hosted, swiftpm-run-file-cache]

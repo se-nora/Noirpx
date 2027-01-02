@@ -64,9 +64,18 @@ threshold, slowly costs health). At 38 °C and above, the step towards a warmer 
 time constant. That cooling is the purpose of the drops: they show only while it applies, are drawn
 from published state, and never change the world.
 
-**Visible to the player.** One line in the HUD status block (`HudBar.statusLines`) while an effect is
-active: Cold, Freezing, Sweating or Overheated with the body temperature in whole degrees. Frozen keeps its row.
-Add the states to `Sources/HUDRender/UICatalog.swift`.
+**Visible to the player** (owner, 2027-01-02: a body temperature indicator of the witch in the top right
+overlay). Two parts in `HudBar`:
+
+- A readout that is always shown, not only while an effect is active: one right-aligned line directly
+  under the four bars, `Body 37°C`, in whole degrees. It is neutral between 33 and 38 °C, turns blue
+  below and orange above, and red at 40 °C and above. Everything under it moves down by one line, and the
+  cluster does not get wider. It follows the body in the Cave Run and in the streamed run.
+- While an effect is active, its name in the status block (`HudBar.statusLines`): Cold, Freezing, Sweating
+  or Overheated, without repeating the temperature. Frozen keeps its row.
+
+The HUD reads the value from published state. Add the readout and the states to
+`Sources/HUDRender/UICatalog.swift`.
 
 **Saved state.** The value is in both save codecs and in the session digests. Bump the format and rules
 versions as `docs/interfaces/save-format.md` asks; no migration code. A new level and the sanctuary set
@@ -96,6 +105,9 @@ it to 37 °C, as statuses do not follow the player either.
   free within 2 seconds at half walking speed.
 - A player held in the cold is frozen, breaks free, and can walk for at least 3 seconds before freezing
   again.
+- The body temperature readout is on screen from the first tick of a run, reads `Body 37°C` at rest, and
+  changes as the body warms and cools; each color range has a test. It fits beside the other HUD parts on
+  the narrowest supported screen, with statuses, flask swatches and boss bar shown.
 - Sweating starts at 38 °C and stops below it; drops are drawn only then, and between 38 and 40 °C
   warming takes twice as long.
 - Overheating beside lava without touching it costs 1 HP per second; with fire immunity it costs none.

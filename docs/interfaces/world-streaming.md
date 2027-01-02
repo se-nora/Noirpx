@@ -851,8 +851,8 @@ the mask; `UnloadedChunkFill` paints those chunks dark magenta
 (`0x2b0d2bff`, distinct from every biome background, every material and an
 empty resident chunk) after the base layer and before the overlays. Under a mask the
 shimmer re-upload is limited to the chunks of the drawn view, and the material
-discovery scan to those of the 427-cell view around the focus
-(`StreamedRunCamera.visibleChunks`).
+discovery scan (`MaterialDiscoveryScan`) to those of the 427-cell view around
+the focus (`StreamedRunCamera.visibleChunks`).
 
 **Entry key.** `noirpx.settings.debug.streamedRun` (`SettingsStore`, read once
 at init) takes `spawn`, `corridor:<depth>` or `gallery:<band>`; anything else,
@@ -969,8 +969,8 @@ fill is seen on screen only by forcing one chunk unloaded in an uncommitted
 build. Under the camera-priority policy, headless streamed runs (the same two
 starts, seeds 13163658204222145115 and 16661834816812889748) show no unloaded
 fill in single frames taken right after a movement input, judged by eye. Cost
-is in the PLAN.md baselines. Untested in the running app: the cost of
-the visible-only `scanAndDiscover` scan, a real window and iPhone.
+is in the PLAN.md baselines, the material discovery scan's included. Untested
+in the running app: a real window and iPhone.
 
 ## Modified chunks
 

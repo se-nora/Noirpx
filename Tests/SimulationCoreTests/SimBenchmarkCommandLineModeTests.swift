@@ -248,4 +248,23 @@ final class SimBenchmarkCommandLineModeTests: XCTestCase {
             }
         }
     }
+
+    func testDiscoveryScanAloneParses() {
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--discovery-scan"]), .success(.discoveryScan))
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--discovery-scan", "--discovery-scan"]),
+                       .success(.discoveryScan))
+    }
+
+    func testDiscoveryScanCombinedWithAnyOtherFlagIsRejected() {
+        let others = [["--digest"], ["--motion-10k"], ["--incremental"], ["--phased"], ["--streaming"],
+                      ["--streaming-priority"], ["--allocations"], ["--audio-sink"], ["--snapshot-churn"],
+                      ["--snapshot-attribution"], ["--thermal-idle"], ["--tick-passes"], ["--held-brush"],
+                      ["--screenshots", "d"]]
+        for other in others {
+            for arguments in [["--discovery-scan"] + other, other + ["--discovery-scan"]] {
+                XCTAssertEqual(CommandLineMode.parse(arguments: arguments),
+                               .failure(.discoveryScanNotExclusive), "arguments \(arguments)")
+            }
+        }
+    }
 }

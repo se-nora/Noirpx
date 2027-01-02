@@ -274,13 +274,19 @@ consumes the key down, so no `^` is left pending to compose with the next key.
 
 - **Drawable materials**: `Material.allCases` minus `.empty`. `.empty` maps to
   the Erase brush only. `.solid` (rock) is drawable and included in cycling.
-- **Discovery**: a material becomes discovered when it appears anywhere in the
-  generated world (full scan of all chunks until every drawable material has
-  been found) or when the player paints with it. After all drawable materials
-  are discovered, only the visible viewport (active chunks) is scanned for
-  newly appeared materials. Discovery lives in the presentation layer only
-  (`MaterialDiscovery.observe()`), never mutates simulation state, and
-  persists across runs within a session.
+- **Discovery**: a material becomes discovered when a cell of it lies in the
+  part of the world the run counts: every live chunk of a cave run, on screen
+  or not, and the chunks of the 427-cell view around the focus in a streamed
+  run (`StreamedRunCamera.visibleChunks`). Painting discovers a material only
+  through such a cell, and sandbox playback discovers nothing. The host scans
+  on every frame of a playing run with `MaterialDiscoveryScan`, whose answer
+  depends only on the frame's snapshot, focus and discovered set, so a snapshot
+  no frame read needs no catch-up. It collects material bits from the counted
+  chunks' cells, eight cells to a word, stops once every drawable material is
+  accounted for, and allocates nothing when it finds nothing new. The world is
+  not touched: discovery lives in the presentation layer only
+  (`MaterialDiscovery.observe()`), never shrinks, and persists across runs
+  within a session.
 - **Selection**: the selectable set is `discovered ∩ drawable`, sorted by
   `Material.rawValue`. `F` / `MAT` cycles through it.
 - **Keyboard shortcuts**: the first 10 drawable materials take `1`–`9`, `0`

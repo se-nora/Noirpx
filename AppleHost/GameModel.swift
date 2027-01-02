@@ -778,8 +778,6 @@ final class GameModel: ObservableObject {
 
     /// Materials the player has encountered (discovered). Persists across runs within a session.
     @Published private(set) var materialDiscovery = MaterialDiscovery()
-    /// Every drawable material (all cases except .empty), hoisted out of the per-tick discovery path.
-    private let drawableMaterials = Set(MaterialBrush.drawable)
 
     // Spell/Wand Crafting state (MainActor only - UI state)
     @Published private(set) var showCraftingGrid: Bool = false
@@ -2189,27 +2187,18 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     private var wallStart = 0.0
     private var runWallStart = 0.0   // wall time when current run started (seconds)
 
-    /// Scan `chunks` for materials not yet discovered, observing any found.
-    /// A streamed run (residency mask set) holds up to 324 chunks, so only
-    /// the chunks of the 427-cell view centered on the camera focus are
-    /// scanned.
+    /// Observe the materials of the bundle's snapshot that are not discovered
+    /// yet (`MaterialDiscoveryScan`). A streamed run (residency mask set)
+    /// counts the view around the camera focus, a cave run every live chunk.
     private func scanAndDiscover(bundle: SnapshotBundle) {
-        guard !materialDiscovery.discovered.isSuperset(of: drawableMaterials) else { return }
-        let undiscovered = drawableMaterials.subtracting(materialDiscovery.discovered)
-        let scanRegion: ChunkRegion? = bundle.residentChunks == nil ? nil : StreamedRunCamera.visibleChunks(
-            focus: StreamedRun.focus(forCameraCenter: bundle.character.cameraCenter)
+        let found = MaterialDiscoveryScan.newMaterials(
+            in: bundle.snapshot,
+            streamedFocus: bundle.residentChunks == nil
+                ? nil : StreamedRun.focus(forCameraCenter: bundle.character.cameraCenter),
+            discovered: materialDiscovery.discovered
         )
-        var found = Set<SimulationCore.Material>()
-        for chunk in bundle.snapshot.fullChunks where scanRegion?.contains(chunk.position) ?? true {
-            for material in chunk.cells where material != .empty {
-                found.insert(material)
-            }
-            if undiscovered.isSubset(of: found) {
-                break
-            }
-        }
         if !found.isEmpty {
-            materialDiscovery.observe(Array(found))
+            materialDiscovery.observe(found)
         }
     }
 

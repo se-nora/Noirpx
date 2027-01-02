@@ -35,9 +35,9 @@ internal struct GoldenDigests {
     /// prints. scripts/regenerate-golden-digests.sh carries these lines through.
     static let phasedTable: [String: UInt64] = [
         "CaveRunTests/testCrossSeed42_256x128PhasedSlow": 0x5bbbdcf6e2d4acfa,
-        "CaveRunTests/testPhasedReplayCrossSeed_256x128": 0xe5819d52deb898de,
-        "CaveRunTests/testPhasedReplayQuick_128x64": 0x20efa3e6c4127c04,
-        "CaveRunTests/testPhasedReplayWithHealth": 0x2be54d78eff42aae,
+        "CaveRunTests/testPhasedReplayCrossSeed_256x128": 0xc78552712526e3ce,
+        "CaveRunTests/testPhasedReplayQuick_128x64": 0x54379fd235f920da,
+        "CaveRunTests/testPhasedReplayWithHealth": 0x70ff1b755cb24a4e,
         "CaveSpawnReplayTests/testPhasedReplayRep_1_128x64": 0x1fae9492cb30251b,
         "CaveSpawnReplayTests/testPhasedReplayRep_42_128x64": 0x63000cc64a112c88,
         "CaveSpawnReplayTests/testPhasedReplayRep_64_128x64": 0xe1adc3ebcb2b1388,

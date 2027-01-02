@@ -2,8 +2,6 @@
 struct PlacementBudget {
     /// Per-band material placement counts.
     private var materialCounts: [[Material: Int]]
-    /// Per-band pool counts.
-    private var poolCounts: [Int]
     /// Per-band pocket counts.
     private var pocketCounts: [Int]
     /// Per-band vein counts.
@@ -13,7 +11,6 @@ struct PlacementBudget {
 
     private init(numBands: Int) {
         materialCounts = Array(repeating: [:], count: numBands)
-        poolCounts = Array(repeating: 0, count: numBands)
         pocketCounts = Array(repeating: 0, count: numBands)
         veinCounts = Array(repeating: 0, count: numBands)
         globalQuotas = [:]
@@ -62,8 +59,6 @@ struct PlacementBudget {
         materialCounts[band][material, default: 0]
     }
 
-    mutating func recordPool(band: Int) { poolCounts[band] += 1 }
-    func poolCount(band: Int) -> Int { poolCounts[band] }
     mutating func recordPocket(band: Int) { pocketCounts[band] += 1 }
     func pocketCount(band: Int) -> Int { pocketCounts[band] }
     mutating func recordVein(band: Int) { veinCounts[band] += 1 }

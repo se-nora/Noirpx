@@ -129,6 +129,29 @@ final class TurnCountTests: XCTestCase {
         }
     }
 
+    /// Nothing that magic liquid leaves as it is uses it up, alone or beside
+    /// something that it transforms.
+    func testMagicLiquidRestsAgainstWhatItCannotTransform() {
+        let transformed: Set<Material> = [.solid, .sand, .water, .oil, .pitch, .fire, .steam]
+        for neighbor in Material.allCases where !transformed.contains(neighbor) {
+            var random = SplitMix(state: 1)
+            var world = randomWorld(&random, material: .magicLiquid, fill: [neighbor])
+            let source = world.source
+            let around = (-1...1).flatMap { x in (-1...1).map { CellPosition(x: source.x + x, y: source.y + $0) } }
+                .filter { $0 != source }
+            for position in around { world.cells[position] = neighbor }
+            let before = world.cells
+            for _ in 0..<20 { world.turn(MaterialBehavior.magicLiquid, .magicLiquid, direction: 1) }
+            XCTAssertEqual(world.cells, before, "\(neighbor)")
+            XCTAssertEqual(world.state.turnCount, 0, "\(neighbor)")
+
+            world.cells[around[0]] = .solid
+            world.turn(MaterialBehavior.magicLiquid, .magicLiquid, direction: 1)
+            XCTAssertEqual(world.cells[around[0]], .sand, "\(neighbor)")
+            XCTAssertEqual(world.state.turnCount, 1, "\(neighbor)")
+        }
+    }
+
     /// Through the simulation: slime alone in the air falls one cell every third turn.
     func testFallingSlimeInTheSimulation() throws {
         var simulation = Simulation(seed: 4)

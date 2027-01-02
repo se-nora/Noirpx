@@ -194,7 +194,7 @@ Header, 24 bytes, shared by both formats:
 | 0 | 4 | magic, ASCII `NRSV` = `0x4E 0x52 0x53 0x56` |
 | 4 | 2 | format version: `11` run format, `3` legacy Cave Run |
 | 6 | 2 | flags, defined per format version: format 3 defines none (`0`; nonzero is rejected), run format 11 defines bit 0 (a sanctuary block follows the pickup block), bit 1 (a perk block ends the sanctuary block), bit 2 (the sanctuary shop is one typed offer list), bit 3 (a creature-relations block follows the pickup and sanctuary blocks), bit 4 (the sanctuary shop was rerolled, one reroll byte ends the sanctuary block), bit 5 (a boss encounter block follows the creature-relations block) and bit 6 (a wand parts block ends the content); bits 1, 2 and 4 are valid only with the bits below them (bit 4 needs bits 0, 1 and 2), bits 3 and 6 with any of them and bit 5 with none of the sanctuary bits, so the accepted values are `0x0000`, `0x0001`, `0x0003`, `0x0007` and `0x0017`, each with or without `0x0008` and `0x0040`, plus `0x0020`, `0x0028`, `0x0060` and `0x0068`, and the encoder writes `0x0000`, `0x0007` or `0x0017`, with or without `0x0008` and `0x0040`, or `0x0020`, `0x0028`, `0x0060` or `0x0068` |
-| 8 | 2 | rules version, `40`; format 3 writes `11` and its decoder accepts `11` or `40` |
+| 8 | 2 | rules version, `41`; format 3 writes `11` and its decoder accepts `11` or `41` |
 | 10 | 2 | digest version, `24` |
 | 12 | 4 | payload byte count u32, excluding the header |
 | 16 | 8 | material digest u64 of the saved world (digest version 24) |
@@ -449,7 +449,7 @@ Three independent numbers appear in the header:
   unknown flags are rejected rather than skipped, so a format is deliberately not
   forward-compatible. Flags are defined per format version; a bit the version
   does not define is rejected as `unsupportedFlags`.
-- **Rules version** (40): the deterministic ruleset. It must be bumped whenever
+- **Rules version** (41): the deterministic ruleset. It must be bumped whenever
   the same seed, commands, and active region could produce a different state
   than under the previous rules (movement order, reaction order, thermal
   constants, RNG, material identifier reuse, character, world or creature
@@ -495,7 +495,7 @@ public struct SaveCodec: Sendable {
     public static let v3FormatVersion: UInt16 = 3
     public static let v4FormatVersion: UInt16 = 4  // no encoder or decoder reads it
     public static let runFormatVersion: UInt16 = 11
-    public static let rulesVersion: UInt16 = 40
+    public static let rulesVersion: UInt16 = 41
     public static let v3RulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)  // 24
 
@@ -559,7 +559,7 @@ then replaces the simulation.
 ## Version 11: canonical run format
 
 The canonical `encodeRun`/`decodeRun` format is v11 (`SaveCodec.runFormatVersion`)
-with `rulesVersion = 40` and `digestVersion = 24`. A file is the 24-byte header,
+with `rulesVersion = 41` and `digestVersion = 24`. A file is the 24-byte header,
 the content (the blocks below) and an 8-byte checksum:
 
 | Part | Size | Holds |
@@ -729,7 +729,7 @@ restored run starts with an empty palette.
 
 Decode rejects other canonical run formats and rules rather than migrating
 them: a format 10 save fails with `SaveError.unknownFormatVersion(10)`, and a save
-at `rulesVersion` 39 or earlier fails with
+at `rulesVersion` 40 or earlier fails with
 `SaveError.unsupportedRulesVersion`. Version 30 is the creature relations:
 creature factions, packs, provocation and target locks decide whom a creature
 attacks, so the same seed, commands and region no longer reproduce a run
@@ -759,6 +759,9 @@ seed, commands and region no longer reproduce a run recorded under 38.
 Version 40 is where the character is 7x16 cells: the body of an earlier save can
 stand where the larger one does not fit, and the same inputs no longer reproduce
 a run recorded under 39.
+Version 41 is where the caves hold open liquid basins, and where magic liquid uses
+itself up only on turns that transform a neighbor and rests against what it cannot
+transform, such as glass or metal.
 Motion is validated, never clamped:
 empty/non-profile cells require zeroes; sand velocity is [-512, 0], water
 [-768, 0], Steam [0, 1024], and remainders [-255, 255]. Invalid entries throw

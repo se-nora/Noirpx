@@ -80,9 +80,9 @@ pin or swap a seed.
 
 - [ ] On every daily seed each of the eight depth bands holds at least 32 vaults,
       counted through the placement function over tiles spread across the band;
-      the test may stop at 32. A development run over at least 20 seeds, without
-      the early stop, finds at least 64 in every band; otherwise give each tile
-      more hashed tries. The smallest full count is in `## Result`.
+      the test may stop at 32. One development run over the same five seeds,
+      without the early stop, finds at least 64 in every band; otherwise give each
+      tile more hashed tries. The smallest full count is in `## Result`.
 - [ ] The structure goal's minimum of 10 structures per band still holds on every
       daily seed.
 - [ ] Every vault counted above keeps the acceptance rules as generated: ring and

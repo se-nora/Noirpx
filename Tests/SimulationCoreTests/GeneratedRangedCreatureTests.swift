@@ -1,6 +1,6 @@
 /// Ranged creatures (spitling, burstback, turretmoth) in generated Cave Runs:
 /// they are placed by the real spawn path from level 3, and one of them shoots
-/// the player in a seeded run.
+/// a player who stands in its sight.
 @testable import SimulationCore
 import WorldTestSupport
 import XCTest
@@ -47,41 +47,71 @@ final class GeneratedRangedCreatureTests: XCTestCase {
 
     // MARK: - A generated creature shoots the player
 
-    /// Seed 253 on level 6, a generated Cave Run with no perk and an idle player
-    /// (`advance(horizontal: 0, jump: false)` every tick): a generated
-    /// burstback hits the player with its shot at tick 27.
-    /// Health is full through tick 26. At tick 27 the drop is one burstback
-    /// shot (`shotHitPoints * 1000` thousandths, cause `.creatureProjectile`), and
-    /// the only projectile whose path crosses the body this tick is a
-    /// burstback's. The hit is the first damage of any kind.
-    func testSeed253Level6BurstbackShootsPlayerByTick27() throws {
-        let hitTick: UInt64 = 27
-        var run = try CaveRun(seed: 253, level: 6)
-        XCTAssertTrue(run.activePerks.isEmpty)
-        let fullHealth = run.healthThousandths
-        XCTAssertTrue(CaveBiomeRoster.config(forLevel: 6, height: 512).creatureRoster.map(\.kind).contains(.burstback))
-
-        var healthBefore = fullHealth
-        while run.currentTick < hitTick {
-            healthBefore = run.healthThousandths
-            try run.advance(horizontal: 0, jump: false)
-            if run.currentTick < hitTick {
-                XCTAssertEqual(run.healthThousandths, fullHealth, "damage before tick \(hitTick), at tick \(run.currentTick)")
+    /// A ranged creature placed by the real spawn path in a generated Cave Run
+    /// hits an idle player who stands in its sight. The first damage is its own
+    /// shots, cause `.creatureProjectile`: as much as its projectiles that cross
+    /// the body on that tick deal, one or a few of a burst.
+    /// About half of the worlds hold a creature in such a place, so the test goes
+    /// through levels 4 to 7 of today's seeds and stops at the first hit.
+    func testAGeneratedRangedCreatureShootsThePlayerInItsSight() throws {
+        for level in 4...7 {
+            for seed in DailyWorld.seeds {
+                let base = try CaveRun(seed: seed, level: level)
+                for creature in base.creatures where Self.rangedKinds.contains(creature.kind) {
+                    if try shotHitsPlayer(in: base, creature: creature) { return }
+                }
             }
         }
+        XCTFail("no generated ranged creature of today's worlds shot a player in its sight")
+    }
 
-        XCTAssertEqual(run.currentTick, hitTick)
-        XCTAssertEqual(healthBefore, fullHealth, "health is full through tick \(hitTick - 1)")
-        XCTAssertLessThan(run.healthThousandths, healthBefore)
-        XCTAssertEqual(run.lastDamageCause, .creatureProjectile)
-        XCTAssertTrue(run.activePerks.isEmpty)
-
+    /// Runs `base` with `creature` alone and the idle player on a floor in its
+    /// sight. False when there is no such floor, or the first damage within two
+    /// seconds is not its shot.
+    func shotHitsPlayer(in base: CaveRun, creature: Creature) throws -> Bool {
+        guard let position = standingPlace(inSightOf: creature, in: base.world) else { return false }
+        var run = CaveRun(seed: base.seed, size: base.size, world: base.world,
+                          character: FixtureCharacter(position: position), outcome: .playing,
+                          simulation: base.simulation, fallLimit: base.fallLimit,
+                          creatures: [creature], nextCreatureId: base.nextCreatureId, wands: base.wands,
+                          level: base.level, biomeName: base.biomeName)
+        let fullHealth = run.healthThousandths
+        while run.healthThousandths == fullHealth, run.currentTick < 120 {
+            try run.advance(horizontal: 0, jump: false)
+        }
+        guard run.lastDamageCause == .creatureProjectile else { return false }
         let body = try XCTUnwrap(run.simulation.ownerBody)
         let hitters = run.simulation.projectiles.filter { entity in
-            guard case .creature(_, let kind) = entity.owner, kind == .burstback else { return false }
+            guard case .creature(creature.id, creature.kind) = entity.owner else { return false }
             return entity.lastPath.contains(where: body.contains)
         }
-        XCTAssertEqual(hitters.count, 1, "exactly one burstback projectile crossed the body at tick \(hitTick)")
-        XCTAssertEqual(healthBefore - run.healthThousandths, species(for: .burstback).shotHitPoints * 1000)
+        XCTAssertFalse(hitters.isEmpty, "a shot of \(creature.kind) crossed the body at tick \(run.currentTick)")
+        XCTAssertEqual(fullHealth - run.healthThousandths, hitters.count * species(for: creature.kind).shotHitPoints * 1000,
+                       "\(hitters.count) shots of \(creature.kind) at tick \(run.currentTick)")
+        return true
+    }
+
+    /// The nearest place, 12 to 24 columns from `creature`, where the body stands
+    /// on a whole floor in open air and a straight line to its middle is open.
+    private func standingPlace(inSightOf creature: Creature, in world: CaveWorld) -> CellPosition? {
+        func isOpen(_ x: Int, _ y: Int) -> Bool { world.material(at: CellPosition(x: x, y: y)) == .empty }
+        let eye = creature.center
+        for distance in 12...24 {
+            for x in [eye.x - distance, eye.x + distance] {
+                for y in (eye.y - 24)...(eye.y + 8) {
+                    let columns = x..<(x + FixtureCharacter.width)
+                    guard columns.allSatisfy({ world.material(at: CellPosition(x: $0, y: y - 1)) == .solid }),
+                          (y..<(y + FixtureCharacter.height)).allSatisfy({ row in columns.allSatisfy { isOpen($0, row) } })
+                    else { continue }
+                    let middle = CellPosition(x: x + FixtureCharacter.width / 2, y: y + FixtureCharacter.height / 2)
+                    let steps = max(abs(middle.x - eye.x), abs(middle.y - eye.y))
+                    if (1...steps).allSatisfy({ isOpen(eye.x + (middle.x - eye.x) * $0 / steps,
+                                                       eye.y + (middle.y - eye.y) * $0 / steps) }) {
+                        return CellPosition(x: x, y: y)
+                    }
+                }
+            }
+        }
+        return nil
     }
 }

@@ -65,6 +65,8 @@ public struct CaveWorldGenerator: Sendable {
     /// Lava pools keep at least this many cells (Chebyshev distance) away from
     /// the spawn and the goal.
     private static let lavaRadius = 8
+    /// Basins keep this many cells (Chebyshev distance) away from a structure.
+    private static let basinStructureMargin = 8
     /// Materials that the safety margin removes from the spawn and goal area,
     /// and that `StructureGenerator` keeps out of a structure and its margin.
     static let dangerous: Set<Material> = [.lava, .acid, .gunpowder, .magicLiquid, .fire]
@@ -102,11 +104,14 @@ public struct CaveWorldGenerator: Sendable {
     /// Core generation pipeline behind every public and inspection entry point.
     /// `inspectStructureInputs` receives the grid and the excluded cell sets
     /// just before the structure pass, `inspectLavaInputs` the grid just before
-    /// lava containment and the cells it keeps empty besides the shaft exit's route.
+    /// lava containment and the cells it keeps empty besides the shaft exit's route,
+    /// `inspectBasinInputs` the basin placer and the grid just before it runs.
     private func generateFull(stampSpawnTemplate: Bool, capturePrePass: Bool,
                               inspectStructureInputs: (([[Material]], [Set<Int>]) -> Void)? = nil,
-                              inspectLavaInputs: (([[Material]], Set<Int>) -> Void)? = nil)
-        -> (world: CaveWorld, prePass: [[Material]]?, shafts: [CaveShaft], exit: ShaftExitReport) {
+                              inspectLavaInputs: (([[Material]], Set<Int>) -> Void)? = nil,
+                              inspectBasinInputs: ((CaveBasinPlacer, [[Material]]) -> Void)? = nil)
+        -> (world: CaveWorld, prePass: [[Material]]?, shafts: [CaveShaft], exit: ShaftExitReport,
+            basins: [CaveBasin]) {
         let w = size.width
         let h = size.height
         let originX = -w / 2
@@ -128,7 +133,7 @@ public struct CaveWorldGenerator: Sendable {
                 grid[gy][gx] = .empty
             }
         }
-        // Connectors stay clear of the sand, pool, pocket, and material passes.
+        // Connectors stay clear of the sand, pocket, and material passes.
         let tunnelCells = caverns.connectorCells
         let shaftCells = caverns.shaftCells
 
@@ -146,7 +151,7 @@ public struct CaveWorldGenerator: Sendable {
         }
 
         // Shared placement budget with per-band quotas for globally-capped materials.
-        // Declared before the pool/pocket passes so every placement phase spends
+        // Declared before the pocket passes so every placement phase spends
         // from the same ledger.
         var budget = PlacementBudget.make(numBands: biomeConfig.bands.count)
         let globalCaps: [Material: Int] = [
@@ -168,51 +173,6 @@ public struct CaveWorldGenerator: Sendable {
             .glass: max(1, (w * h) / 8000),
         ]
         budget.initializeGlobalQuotas(bands: biomeConfig.bands, width: w, height: h, globalCaps: globalCaps)
-
-        // Bounded water pools: small sealed cavities. The pool budget is
-        // band-local: each band spends its own `maxPools` allowance.
-        outerPool: for gy in 1..<(h - 1) {
-            let info = bandInfo(for: gy, height: h)
-            for gx in 1..<(w - 1) {
-                let limit = bandPoolLimit(band: info.context.band, width: w)
-                guard budget.poolCount(band: info.index) < limit else { continue }
-                guard grid[gy][gx] == .empty, grid[gy + 1][gx] == .solid else { continue }
-                guard !tunnelCells.contains(gy * w + gx) && !shaftCells.contains(gy * w + gx),
-                      !tunnelCells.contains(gy * w + (gx + 1)) && !shaftCells.contains(gy * w + (gx + 1)),
-                      !tunnelCells.contains((gy + 1) * w + gx) && !shaftCells.contains((gy + 1) * w + gx),
-                      !tunnelCells.contains((gy + 1) * w + (gx + 1)) && !shaftCells.contains((gy + 1) * w + (gx + 1)) else { continue }
-                let hsh = hash2(originX + gx * 7, originY + gy * 13)
-                guard hsh % 9 == 0 else { continue }
-                guard gx + 1 < w - 1, gy + 1 < h - 1 else { continue }
-                // Keep the 2x2 pool inside the anchor band.
-                guard info.context.band.rowRange.contains(gy + 1) else { continue }
-                guard grid[gy][gx + 1] == .empty,
-                      grid[gy + 1][gx] == .empty,
-                      grid[gy + 1][gx + 1] == .empty else { continue }
-                // Cap and walls.
-                if gy - 1 >= 0 {
-                    grid[gy - 1][gx] = .solid
-                    grid[gy - 1][gx + 1] = .solid
-                }
-                grid[gy][gx] = .water
-                grid[gy][gx + 1] = .water
-                grid[gy + 1][gx] = .water
-                grid[gy + 1][gx + 1] = .water
-                if gx - 1 >= 0 {
-                    grid[gy][gx - 1] = .solid
-                    grid[gy + 1][gx - 1] = .solid
-                }
-                if gx + 2 < w {
-                    grid[gy][gx + 2] = .solid
-                    grid[gy + 1][gx + 2] = .solid
-                }
-                if gy + 2 < h {
-                    grid[gy + 2][gx] = .solid
-                    grid[gy + 2][gx + 1] = .solid
-                }
-                budget.recordPool(band: info.index)
-            }
-        }
 
         // Pitch and oil pockets: small 3-8 cell clusters. The pocket budget is
         // band-local; the anchor cell's band supplies the pitch density gate.
@@ -418,7 +378,8 @@ public struct CaveWorldGenerator: Sendable {
 
         // Template pass: stamp the spawn pad and shaft over the material passes and
         // connectivity repair. The safety margin, sealHazards, structures, support
-        // removal and the boss arena follow; containLava and AcidContainment run last.
+        // removal, the boss arena, containLava and AcidContainment follow; only the
+        // basins go in after them.
         var finalSpawnCell2 = spawnCell
         var finalGoalCell2 = goalCell
         var landingCells = Set<Int>()
@@ -431,9 +392,7 @@ public struct CaveWorldGenerator: Sendable {
                 guard gx >= 0, gx < w, gy >= 0, gy < h else { return false }
                 return grid[gy][gx] == .empty
             }
-            if includesBossArena {
-                connectorKeepOut = CaveSpawnTemplate.connectorKeepOut(layout: layout, termination: term)
-            }
+            connectorKeepOut = CaveSpawnTemplate.connectorKeepOut(layout: layout, termination: term)
 
             // 1. Purge: footprint cells that are not .empty or .solid become .solid.
             for key in layout.maximalFootprint {
@@ -567,7 +526,7 @@ public struct CaveWorldGenerator: Sendable {
         // Restore the containment of the placed hazards after the tunnel carving
         // above (carveDirectRoute runs after repairConnectivity, so sealHazards must
         // follow both). Later passes can still open a pool; containLava, which
-        // only AcidContainment follows, closes lava again.
+        // only AcidContainment and the basins follow, closes lava again.
         sealHazards(grid: &grid, width: w, height: h,
                     lavaCells: lavaCells, gunpowderCells: gunpowderCells,
                     shaftCells: protectedCells.union(exit.route))
@@ -635,7 +594,7 @@ public struct CaveWorldGenerator: Sendable {
             }
         }
 
-        // Containment is the last material pass: carving, support removal and
+        // Containment follows every pass that opens cells: carving, support removal and
         // the arena can all open the side or floor of a pool. It keeps the way out
         // of the spawn shaft: lava beside the route becomes rock, not the route.
         var keepEmpty = protectedCells.union(layout?.maximalFootprint ?? [])
@@ -659,6 +618,19 @@ public struct CaveWorldGenerator: Sendable {
                 $0.formUnion($1.wallCells)
                 $0.formUnion($1.interiorMaterials.keys)
             })
+
+        // Open liquid basins go in last, into rock of the finished cave, so no
+        // later pass can cut one open and containment never reads one as a
+        // breach. They keep off the ways through the cave, but may sink into a
+        // levelled ledge.
+        var basinExcluded = keepEmpty.union(tunnelCells.subtracting(caverns.ledgeCells))
+        for cells in [shaftCells, vaultCells, exit.cells, landingCells, connectorKeepOut]
+            + structures.map({ marginCells(of: $0) }) {
+            basinExcluded.formUnion(cells)
+        }
+        let basinPlacer = makeBasinPlacer(spawn: finalSpawnCell2, goal: finalGoalCell2, excluded: basinExcluded)
+        inspectBasinInputs?(basinPlacer, grid)
+        let basins = basinPlacer.place(in: &grid)
 
         // Capture pre-pass grid if requested.
         var prePassGrid: [[Material]]? = nil
@@ -697,7 +669,47 @@ public struct CaveWorldGenerator: Sendable {
             structures: structures,
             arena: arena
         )
-        return (world, prePassGrid, caverns.shafts, exit)
+        return (world, prePassGrid, caverns.shafts, exit, basins)
+    }
+
+    /// The basin pass over the finished grid, with the bands' pool budgets and the
+    /// biome's liquid chances.
+    private func makeBasinPlacer(spawn: (Int, Int), goal: (Int, Int), excluded: Set<Int>) -> CaveBasinPlacer {
+        let originX = -size.width / 2
+        let originY = -size.height / 2
+        let bands = biomeConfig.bands.map { band in
+            let limit = bandPoolLimit(band: band, width: size.width)
+            return CaveBasinPlacer.Band(rows: band.rowRange, pools: limit, puddles: limit)
+        }
+        return CaveBasinPlacer(
+            width: size.width,
+            height: size.height,
+            bands: bands,
+            spawn: spawn,
+            goal: goal,
+            safetyRadius: Self.safetyRadius,
+            excluded: excluded,
+            chance: biomeConfig.basinChance(of:),
+            ambient: ThermalCellState.temperature(celsius: biomeConfig.ambientCelsius),
+            hash: { hash2(originX + $0 * 113, originY + $1 * 89) }
+        )
+    }
+
+    /// Keys of a structure's footprint and of every cell a basin must leave
+    /// around it.
+    private func marginCells(of structure: CaveStructure) -> Set<Int> {
+        let template = structure.kind.template
+        let centerX = structure.center.x + size.width / 2
+        let centerY = structure.center.y + size.height / 2
+        let reachX = template.halfWidth + 1 + Self.basinStructureMargin
+        let reachY = template.halfHeight + 1 + Self.basinStructureMargin
+        var cells = Set<Int>()
+        for gy in max(0, centerY - reachY)...min(size.height - 1, centerY + reachY) {
+            for gx in max(0, centerX - reachX)...min(size.width - 1, centerX + reachX) {
+                cells.insert(gy * size.width + gx)
+            }
+        }
+        return cells
     }
 
     // MARK: - Generation
@@ -708,7 +720,7 @@ public struct CaveWorldGenerator: Sendable {
 
     /// Internal inspection entry point used by tests.
     /// - Parameters:
-    ///   - stampSpawnTemplate: When true, stamps the spawn pad and shaft (default); lava containment still runs last.
+    ///   - stampSpawnTemplate: When true, stamps the spawn pad and shaft (default); lava containment still runs.
     ///   - capturePrePass: When true, captures the grid state after revalidation, just before the template pass.
     /// - Returns: The generated world and optionally the pre-pass grid.
     func generateInspected(stampSpawnTemplate: Bool, capturePrePass: Bool) -> (world: CaveWorld, prePass: [[Material]]?) {
@@ -734,6 +746,20 @@ public struct CaveWorldGenerator: Sendable {
             keptEmpty = keepEmpty
         })
         return (full.world, full.exit, uncontained, keptEmpty)
+    }
+
+    /// Internal inspection entry point used by tests: the world, its basins, the
+    /// grid just before they were placed, what the shaft exit passes did, and the
+    /// placer that ran.
+    func generateBasinInspected() -> (world: CaveWorld, basins: [CaveBasin], before: [[Material]],
+                                      exit: ShaftExitReport, placer: CaveBasinPlacer) {
+        var before: [[Material]] = []
+        var placer: CaveBasinPlacer?
+        let full = generateFull(stampSpawnTemplate: true, capturePrePass: false, inspectBasinInputs: { inputs, grid in
+            placer = inputs
+            before = grid
+        })
+        return (full.world, full.basins, before, full.exit, placer!)
     }
 
     /// Internal inspection entry point that also returns placed shafts.
@@ -908,7 +934,7 @@ public struct CaveWorldGenerator: Sendable {
         return count < cap
     }
 
-    /// Band-local water pool budget: `min(band.maxPools, max(1, (w * bandHeight) / 300))`.
+    /// Band-local budget of pools, and of puddles, over all liquids: `min(band.maxPools, max(1, (w * bandHeight) / 300))`.
     private func bandPoolLimit(band: CaveBiomeBand, width: Int) -> Int {
         let bandHeight = band.rowRange.count
         return min(band.maxPools, max(1, (width * bandHeight) / 300))
@@ -998,7 +1024,7 @@ public struct CaveWorldGenerator: Sendable {
                      width: Int, height: Int) -> Bool {
         let material = grid[gy][gx]
         if Self.protected.contains(material) { return true }
-        // The floor under a sand floor or a water pool stays in place.
+        // The floor under a sand floor or water stays in place.
         if gy + 1 < height {
             let below = grid[gy + 1][gx]
             if below == .sand || below == .water { return true }

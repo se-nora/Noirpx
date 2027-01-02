@@ -1,4 +1,5 @@
-/// Turns generated acid that could eat its way into a protected cell into rock.
+/// Finds how far generated acid can eat its way, and turns acid that could get
+/// into a protected cell into rock.
 /// The reach of acid follows from `AcidBehavior`: a cell of acid is used up by
 /// each cell it dissolves, so a body of N cells opens at most N cells of rock;
 /// column-gated rock dissolves only next to acid in every fourth column; and
@@ -28,6 +29,12 @@ struct AcidContainment {
         guard !protected.isEmpty else { return }
         var search = Search(containment: self, grid: grid)
         for key in search.acid(reaching: protected) { grid[key / width][key % width] = .solid }
+    }
+
+    /// Whether acid can enter or dissolve each cell of `grid`, by key.
+    func reach(in grid: [[Material]]) -> [Bool] {
+        var search = Search(containment: self, grid: grid)
+        return search.reach()
     }
 
     private struct Search {
@@ -62,7 +69,8 @@ struct AcidContainment {
             for key in cells.indices where cells[key] == .magicLiquid {
                 for gy in max(0, key / width - 1)...min(height - 1, key / width + 1) {
                     for gx in max(0, key % width - 1)...min(width - 1, key % width + 1) {
-                        price[gy * width + gx] = 0
+                        let neighbor = gy * width + gx
+                        if MagicLiquidBehavior.turns(cells[neighbor]) { price[neighbor] = 0 }
                     }
                 }
             }
@@ -74,18 +82,29 @@ struct AcidContainment {
             owner = [Int](repeating: Self.none, count: cells.count)
         }
 
-        /// The cells of every acid body that can reach one of the `protected` keys,
-        /// after joining every two bodies whose reaches overlap: more acid reaches
-        /// further, so joining repeats until no reaches overlap. The order of
-        /// joining does not matter: a larger body, or more cells opened by others,
-        /// never reaches less.
+        /// The cells of every acid body that can reach one of the `protected` keys.
         mutating func acid(reaching protected: Set<Int>) -> [Int] {
+            let bodies = settledBodies()
+            return Set(protected.map { owner[$0] }).subtracting([Self.none]).flatMap { bodies[$0].cells }
+        }
+
+        /// Whether any acid body can reach each cell.
+        mutating func reach() -> [Bool] {
+            _ = settledBodies()
+            return owner.map { $0 != Self.none }
+        }
+
+        /// The acid bodies after joining every two whose reaches overlap: more
+        /// acid reaches further, so joining repeats until no reaches overlap. The
+        /// order of joining does not matter: a larger body, or more cells opened by
+        /// others, never reaches less.
+        private mutating func settledBodies() -> [Body] {
             var bodies = connectedAcid().map { Body(cells: $0) }
             for identifier in bodies.indices { settle(identifier, in: &bodies) }
             while let identifier = bodies.indices.first(where: { reachesFurther($0, in: bodies) }) {
                 settle(identifier, in: &bodies)
             }
-            return Set(protected.map { owner[$0] }).subtracting([Self.none]).flatMap { bodies[$0].cells }
+            return bodies
         }
 
         /// Whether another search can add to the body's reach: it has more acid

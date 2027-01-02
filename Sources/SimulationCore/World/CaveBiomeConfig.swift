@@ -8,8 +8,16 @@ public struct CaveBiomeConfig: Equatable, Sendable {
     public let transitionRows: Int
     /// Creature roster for this biome config.
     public let creatureRoster: [CreatureRosterEntry]
+    /// How likely a pool or puddle of this biome holds each liquid, relative to
+    /// the other liquids: 0 is never, a liquid not listed has `unlistedBasinChance`.
+    public let basinLiquids: [Material: Double]
+    /// Temperature of the cave's surroundings in °C.
+    public let ambientCelsius: Int
+    /// Gives a new liquid a place in every biome that does not list it.
+    public static let unlistedBasinChance = 5.0
 
-    public init(bands: [CaveBiomeBand], transitionRows: Int = 1, creatureRoster: [CreatureRosterEntry] = []) {
+    public init(bands: [CaveBiomeBand], transitionRows: Int = 1, creatureRoster: [CreatureRosterEntry] = [],
+                basinLiquids: [Material: Double] = [:], ambientCelsius: Int = 20) {
         precondition(bands.count >= 1, "at least one band required")
         if bands.count >= 2 {
             for i in 0..<(bands.count - 1) {
@@ -20,6 +28,12 @@ public struct CaveBiomeConfig: Equatable, Sendable {
         self.bands = bands
         self.transitionRows = max(1, min(2, transitionRows))
         self.creatureRoster = creatureRoster
+        self.basinLiquids = basinLiquids
+        self.ambientCelsius = ambientCelsius
+    }
+
+    func basinChance(of liquid: Material) -> Double {
+        basinLiquids[liquid] ?? Self.unlistedBasinChance
     }
 
     /// Creates the default three-band configuration for the given world height.
@@ -130,7 +144,8 @@ public struct CaveBiomeConfig: Equatable, Sendable {
             ambientLight: defaultEntry.ambientLight
         )
 
-        let config = CaveBiomeConfig(bands: [deep, underground, surface], transitionRows: 1)
+        let config = CaveBiomeConfig(bands: [deep, underground, surface], transitionRows: 1,
+                                     basinLiquids: CaveBiomeRoster.basinLiquids(forLevel: 1))
         precondition(config.bands.first?.rowRange.upperBound == h - 1 && config.bands.last?.rowRange.lowerBound == 0,
                      "Bands must cover [0, h-1]")
         return config
@@ -229,7 +244,8 @@ public struct CaveBiomeConfig: Equatable, Sendable {
             ambientLight: collapsedEntry.ambientLight
         )
 
-        let config = CaveBiomeConfig(bands: [deep, mid, surface], transitionRows: 1)
+        let config = CaveBiomeConfig(bands: [deep, mid, surface], transitionRows: 1,
+                                     basinLiquids: CaveBiomeRoster.basinLiquids(forLevel: 2))
         precondition(config.bands.first?.rowRange.upperBound == h - 1 && config.bands.last?.rowRange.lowerBound == 0,
                      "Bands must cover [0, h-1]")
         return config

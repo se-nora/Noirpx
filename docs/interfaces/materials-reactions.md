@@ -145,9 +145,9 @@ energies are explained in [Heat](#heat).
 - `gold` (14): dense inert powder falling like sand, displacing water and oil
   (not lava). No reactions.
 - `magicLiquid` (15): non-flowing liquid. Each turn transforms one adjacent
-  non-empty, non-magic-liquid cell along the cycle solid->sand->water->oil->
-  pitch->fire->steam->empty. Consumed (becomes empty) after 8 transformations,
-  counted in `turnCount`.
+  cell along the cycle solid->sand->water->oil->pitch->fire->steam->empty. Consumed
+  (becomes empty) after 8 transformations, counted in `turnCount`. It rests against
+  every other material, glass and metal among them.
 
 ## Heat
 

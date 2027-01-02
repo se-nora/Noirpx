@@ -175,7 +175,7 @@ final class CreatureRelationsSaveTests: XCTestCase {
 
     func testFlagValuesAndRulesVersion() {
         XCTAssertEqual(SaveCodec.creatureRelationsBlockFlag, 0x0008)
-        XCTAssertEqual(SaveCodec.rulesVersion, 40)
+        XCTAssertEqual(SaveCodec.rulesVersion, 41)
     }
 
     func testBlockLayoutIsCountThenAscendingEntries() throws {
@@ -339,16 +339,17 @@ final class CreatureRelationsSaveTests: XCTestCase {
         // latent heat and turn count per cell instead of heat): each saved
         // cell adds 3 bytes, and ice no longer melts beside old slime, which
         // moves cells in both runs. Re-recorded for rulesVersion 40 (the witch's
-        // body is 7 x 16 cells).
+        // body is 7 x 16 cells). Re-recorded for rulesVersion 41 (open
+        // liquid basins): both runs' worlds moved.
         let pins: [(run: CaveRun, byteCount: Int, hash: UInt64)] = [
-            (fixture, 920_904, 12_608_390_176_332_699_410),
-            (seed42, 954_434, 7_497_883_903_396_421_337)
+            (fixture, 922_752, 6_342_521_718_120_127_407),
+            (seed42, 959_409, 9_198_046_282_486_094_864)
         ]
         for pin in pins {
             var bytes = formatSevenProjection(try codec.encodeRun(try saveState(of: pin.run)))
             XCTAssertEqual(bytes.count, pin.byteCount)
             XCTAssertEqual(flagsWord(bytes), 0)
-            XCTAssertEqual(rulesWord(bytes), 40)
+            XCTAssertEqual(rulesWord(bytes), 41)
             bytes[8] = 0
             bytes[9] = 0
             XCTAssertEqual(fnv1a64(bytes), pin.hash)

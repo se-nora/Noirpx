@@ -7,8 +7,8 @@ import XCTest
 // MARK: - World cache
 
 /// Generates each (level, seed) world once across the suite: the inspected
-/// structure world and, on demand, the same world with every structure kind
-/// stripped from the bands.
+/// structure world and, on demand, the same world without basins, with its
+/// structure kinds or with them stripped from the bands too.
 private final class StructureWorldCache: @unchecked Sendable {
     struct Key: Hashable {
         let level: Int
@@ -19,10 +19,15 @@ private final class StructureWorldCache: @unchecked Sendable {
         let world: CaveWorld
         let preStructureGrid: [[Material]]
         let excludedCells: Set<Int>
-        var stripped: CaveWorld?
+    }
+
+    private struct BasinlessKey: Hashable {
+        let key: Key
+        let keepingStructures: Bool
     }
 
     private var entries: [Key: Entry] = [:]
+    private var basinless: [BasinlessKey: CaveWorld] = [:]
     private let lock = NSLock()
 
     func entry(level: Int, seed: UInt64) -> Entry {
@@ -31,18 +36,17 @@ private final class StructureWorldCache: @unchecked Sendable {
         return loadedEntry(Key(level: level, seed: seed))
     }
 
-    func stripped(level: Int, seed: UInt64) -> CaveWorld {
+    func withoutBasins(level: Int, seed: UInt64, keepingStructures: Bool) -> CaveWorld {
         lock.lock()
         defer { lock.unlock() }
-        let key = Key(level: level, seed: seed)
-        var entry = loadedEntry(key)
-        if let stripped = entry.stripped { return stripped }
-        let config = withoutStructures(CaveBiomeRoster.config(forLevel: level, height: structureWorldHeight))
-        let stripped = CaveWorldGenerator(seed: seed, width: structureWorldWidth, height: structureWorldHeight,
-                                          biomeConfig: config).generate()
-        entry.stripped = stripped
-        entries[key] = entry
-        return stripped
+        let key = BasinlessKey(key: Key(level: level, seed: seed), keepingStructures: keepingStructures)
+        if let cached = basinless[key] { return cached }
+        let config = configWithoutBasins(CaveBiomeRoster.config(forLevel: level, height: structureWorldHeight),
+                                         keepingStructures: keepingStructures)
+        let world = CaveWorldGenerator(seed: seed, width: structureWorldWidth, height: structureWorldHeight,
+                                       biomeConfig: config).generate()
+        basinless[key] = world
+        return world
     }
 
     /// Caller holds the lock.
@@ -53,7 +57,7 @@ private final class StructureWorldCache: @unchecked Sendable {
             biomeConfig: CaveBiomeRoster.config(forLevel: key.level, height: structureWorldHeight))
         let result = generator.generateStructureInspected()
         let entry = Entry(world: result.world, preStructureGrid: result.preStructureGrid,
-                          excludedCells: result.excludedCells, stripped: nil)
+                          excludedCells: result.excludedCells)
         entries[key] = entry
         return entry
     }
@@ -63,13 +67,14 @@ private let structureWorldWidth = 256
 private let structureWorldHeight = 128
 private let structureWorldCache = StructureWorldCache()
 
-/// The stored properties of `CaveBiomeBand` that `withoutStructures` copies
+/// The stored properties of `CaveBiomeBand` that `configWithoutBasins` copies
 /// (every one, `structureKind` included); `testWithoutStructuresCopiesEveryBandField`
 /// fails when the band gains one this helper does not copy yet.
 private let copiedBandFieldCount = 12
 
-/// The config with every band's structure kind removed, all other fields kept.
-private func withoutStructures(_ config: CaveBiomeConfig) -> CaveBiomeConfig {
+/// The config with no basin budget and, unless kept, no structure kind in any
+/// band; all other fields kept.
+func configWithoutBasins(_ config: CaveBiomeConfig, keepingStructures: Bool) -> CaveBiomeConfig {
     let bands = config.bands.map { band in
         CaveBiomeBand(
             name: band.name,
@@ -77,17 +82,18 @@ private func withoutStructures(_ config: CaveBiomeConfig) -> CaveBiomeConfig {
             densities: band.densities,
             carveThreshold: band.carveThreshold,
             carveFrequency: band.carveFrequency,
-            maxPools: band.maxPools,
+            maxPools: 0,
             maxPockets: band.maxPockets,
             maxVeins: band.maxVeins,
             biomeName: band.biomeName,
             ambientColor: band.ambientColor,
             ambientLight: band.ambientLight,
-            structureKind: nil
+            structureKind: keepingStructures ? band.structureKind : nil
         )
     }
     return CaveBiomeConfig(bands: bands, transitionRows: config.transitionRows,
-                           creatureRoster: config.creatureRoster)
+                           creatureRoster: config.creatureRoster, basinLiquids: config.basinLiquids,
+                           ambientCelsius: config.ambientCelsius)
 }
 
 // MARK: - Grid helpers
@@ -358,7 +364,7 @@ final class CaveStructureTemplateTests: XCTestCase {
         for level in Self.levels {
             let seed = DailyWorld.seed
             let world = structureWorldCache.entry(level: level, seed: seed).world
-            let stripped = structureWorldCache.stripped(level: level, seed: seed)
+            let stripped = structureWorldCache.withoutBasins(level: level, seed: seed, keepingStructures: false)
             let reaches = spawnReachesGoal(world)
             let strippedReaches = spawnReachesGoal(stripped)
             XCTAssertTrue(reaches, "Level \(level) seed \(seed): spawn \(world.spawn) does not reach goal \(world.goal)")
@@ -371,11 +377,11 @@ final class CaveStructureTemplateTests: XCTestCase {
     func testPinnedStructureWorldFingerprints() {
         let pinned: [Int: UInt64] = [
             1: 0xe410488770b69949,
-            2: 0x10e612fff37d8d0d,
+            2: 0x7ba03144e3ee1e57,
             3: 0x15de64b91da32eda,
             4: 0xee9d85272db3cace,
             5: 0xa8c7b21ac0ea40df,
-            6: 0x26eebacbe32a28fb,
+            6: 0x78fea18eeb6bc9fb,
             7: 0x630563055db9c6bd,
             8: 0x486f12ff5f2cdcb3,
         ]
@@ -387,8 +393,8 @@ final class CaveStructureTemplateTests: XCTestCase {
     }
 
     func testPassOnlyChangesStructureCellsAndHazards() {
-        // Worlds without the structure pass, after lava containment, recorded
-        // with the same fingerprint encoding.
+        // Worlds without the structure pass and without basins, after lava
+        // containment, recorded with the same fingerprint encoding.
         let prechange: [UInt64: [Int: UInt64]] = [
             42: [
                 1: 0x947dac8aa0abd799, 2: 0xa9159aad778a5b89, 3: 0x1ec356678e29585e, 4: 0x971939eaaf8a8f4b,
@@ -401,8 +407,8 @@ final class CaveStructureTemplateTests: XCTestCase {
         ]
         for seed: UInt64 in [42, 7] {
             for level in Self.levels {
-                let world = structureWorldCache.entry(level: level, seed: seed).world
-                let stripped = structureWorldCache.stripped(level: level, seed: seed)
+                let world = structureWorldCache.withoutBasins(level: level, seed: seed, keepingStructures: true)
+                let stripped = structureWorldCache.withoutBasins(level: level, seed: seed, keepingStructures: false)
                 let label = "Level \(level) seed \(seed)"
                 XCTAssertEqual(hex(worldFingerprint(stripped)), hex(prechange[seed]?[level] ?? 0),
                                "\(label): stripped world differs from the pre-change world")
@@ -533,7 +539,7 @@ final class CaveStructureTemplateTests: XCTestCase {
     func testWithoutStructuresCopiesEveryBandField() {
         let band = CaveBiomeRoster.config(forLevel: 1, height: structureWorldHeight).bands[0]
         XCTAssertEqual(Mirror(reflecting: band).children.count, copiedBandFieldCount,
-                       "CaveBiomeBand changed: extend withoutStructures to copy the new field, "
+                       "CaveBiomeBand changed: extend configWithoutBasins to copy the new field, "
                            + "then update copiedBandFieldCount")
     }
 

@@ -10,6 +10,9 @@ final class MagicLiquidBehavior: MaterialBehavior, @unchecked Sendable {
         .pitch: .fire, .fire: .steam, .steam: .empty
     ]
 
+    /// Whether magic liquid transforms a neighbor of this material.
+    static func turns(_ material: Material) -> Bool { cycle[material] != nil }
+
     override func resolve(source: CellPosition, current: Material, destinations: [CellPosition],
                           direction: Int, maximumY: Int, canVisit: (CellPosition) -> Bool,
                           material: (CellPosition) -> Material,
@@ -22,8 +25,7 @@ final class MagicLiquidBehavior: MaterialBehavior, @unchecked Sendable {
                           (-1, 1), (0, 1), (1, 1)]
         let candidates = adjOffsets.map { CellPosition(x: source.x + $0.0, y: source.y + $0.1) }
             .filter { canVisit($0) }
-            .filter { let m = material($0); return m != .empty && m != .magicLiquid }
-        // Actually allow empty? cycle empty->empty; but goal says non-empty adjacent. Keep non-empty.
+            .filter { Self.turns(material($0)) }
         guard !candidates.isEmpty else { return MaterialAction() }
         let index: Int
         if candidates.count == 1 {
@@ -33,8 +35,7 @@ final class MagicLiquidBehavior: MaterialBehavior, @unchecked Sendable {
             index = r % candidates.count
         }
         let target = candidates[index]
-        let currentMat = material(target)
-        let newMat = Self.cycle[currentMat] ?? currentMat
+        guard let newMat = Self.cycle[material(target)] else { return MaterialAction() }
         var state = thermal(source)
         state.turnCount = min(state.turnCount, Self.lastTurn - 1) + 1
         var action = MaterialAction()

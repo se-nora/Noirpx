@@ -63,6 +63,7 @@ public enum SandboxCatalog {
         .witchDeathCollapse,
         .wandLightDarkCave,
         .generatedShaftDescent,
+        .generatedWaterBasinWade,
         .thermalLavaCrust,
         .thermalIceOnLava,
         .thermalIceInWater,

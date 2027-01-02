@@ -797,9 +797,9 @@ final class SaveCodecTests: XCTestCase {
         let flags = UInt16(bytes[6]) | (UInt16(bytes[7]) << 8)
         let hasPack = run.creatures.contains { $0.packId != nil }
         XCTAssertEqual(flags, hasPack ? SaveCodec.creatureRelationsBlockFlag : 0)
-        // rulesVersion = 40 (the witch's body is 7 x 16 cells)
+        // rulesVersion = 41 (magic liquid rests against what it cannot transform)
         let rulesVersion = UInt16(bytes[8]) | (UInt16(bytes[9]) << 8)
-        XCTAssertEqual(rulesVersion, 40)
+        XCTAssertEqual(rulesVersion, 41)
         // digestVersion = 24
         let digestVersion = UInt16(bytes[10]) | (UInt16(bytes[11]) << 8)
         XCTAssertEqual(digestVersion, 24)

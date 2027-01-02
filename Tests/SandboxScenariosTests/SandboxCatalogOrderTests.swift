@@ -19,7 +19,7 @@ final class SandboxCatalogOrderTests: XCTestCase {
             "creature-species-gallery", "summoner-calls-minions", "player-body-splash",
             "witch-walk-step-jump", "witch-hat-blown-off", "witch-loose-parts", "material-terrain-tiers",
             "witch-death-collapse",
-            "wand-light-dark-cave", "generated-shaft-descent",
+            "wand-light-dark-cave", "generated-shaft-descent", "generated-water-basin-wade",
             "thermal-lava-crust", "thermal-ice-on-lava", "thermal-ice-in-water", "thermal-fire-and-water",
             "thermal-frozen-vault", "thermal-ember-shafts",
         ])

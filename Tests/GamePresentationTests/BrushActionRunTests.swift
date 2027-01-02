@@ -40,6 +40,8 @@ final class BrushActionRunTests: XCTestCase {
     func testALargeSolidFootprintIsWholeAfterOneTickInACaveRun() throws {
         for radius in [32, 128] {
             var run = try CaveRun(seed: DailyWorld.seed)
+            // The brush footprint is under test, not creatures crushed in it.
+            run.creatures.removeAll()
             let extents = run.world.extents
             let center = p((extents.minX + extents.maxX) / 2, (extents.minY + extents.maxY) / 2)
             let clip = try XCTUnwrap(FixtureViewport(drawableWidth: 1_600, drawableHeight: 900,

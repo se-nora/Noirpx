@@ -6,9 +6,9 @@
 larger multi-material grid deterministically from a seed and a bounded world size.
 It places all 16 materials. Terrain is organic caverns with character-sized clearance
 (see [Cavern layout](#cavern-layout)), followed by connectivity repair. Sand
-fills depressions, sealed water pools are walled in solid, and small
-3-8 cell pitch/oil pockets are scattered. Extents stay within
-`Simulation.coordinateBounds`.
+fills depressions, small 3-8 cell pitch/oil pockets are scattered, and open
+[liquid basins](#open-liquid-basins) are sunk into level cavern floors. Extents
+stay within `Simulation.coordinateBounds`.
 
 **Pipeline.** The generator places all 16 materials. Bands are stated by grid row
 (row 0 = lowest world y); the words "deep" and "shallow" are avoided.
@@ -22,9 +22,10 @@ a fixed pad and shaft are stamped after the material passes and connectivity
 repair, and the shaft exit is opened. The safety margin, `sealHazards`,
 structures, support removal and the boss arena follow; then the shaft exit is
 checked again, round a placed arena, and opened if one of them closed it.
-Lava containment (`containLava`) and `AcidContainment` run last; the first
+Lava containment (`containLava`) and `AcidContainment` follow; the first
 keeps the exit's whole route open and the second adds nothing but rock in place
-of acid. Geometry (grid coordinates, row increasing upward):
+of acid. The liquid basins go in last. Geometry (grid coordinates, row
+increasing upward):
 
 - `padFloorRow = h - 30`.
 - Body: cols 19–25, rows `padFloorRow+1...padFloorRow+16`; the spawn is
@@ -70,9 +71,11 @@ API: `CaveWorldGenerator(seed:width:height:biomeConfig:)`, `.generate() -> CaveW
 `.stamp(into:tick:)` which enqueues one `SimulationCommand` per non-empty cell
 in chunked 512-cell batches (no giant intermediate array). `CaveWorld` exposes
 `cells`, `spawn`, `goal`, `extents`, `vaults`, `structures`, and `materialCounts`. Same seed yields an
-identical `CaveWorld`. Internal `generateInspected(stampSpawnTemplate:capturePrePass:)`
-and `generateStructureInspected()` (the world with the grid before the structure
-pass and the structure-excluded cells) are available for testing. `CaveRun.init(seed:width:height:biomeConfig:)` constructs
+identical `CaveWorld`. Internal `generateInspected(stampSpawnTemplate:capturePrePass:)`,
+`generateStructureInspected()` (the world with the grid before the structure
+pass and the structure-excluded cells) and `generateBasinInspected()` (the world
+with its basins, the grid before they were placed, the shaft exit report and the
+placer that ran) are available for testing. `CaveRun.init(seed:width:height:biomeConfig:)` constructs
 a run with optional biome configuration.
 
 ## Biome bands
@@ -97,7 +100,7 @@ public struct CaveBiomeBand: Equatable, Sendable {
     public let densities: [Material: CaveBiomeDensity]
     public let carveThreshold: Double              // default 0.42, lower = more empty
     public let carveFrequency: Double              // default 0.07
-    public let maxPools: Int                       // band-local water pool budget
+    public let maxPools: Int                       // band-local budget of pools, and of puddles
     public let maxPockets: Int                     // band-local pitch/oil pocket budget
     public let maxVeins: Int                       // band-local gold vein budget
     /// Canonical biome name for registry lookup (e.g., "Mossy Surface").
@@ -470,7 +473,8 @@ CaveRun.init(seed: UInt64, width: Int = 1024, height: Int = 512, biomeConfig: Ca
   run, and the character can walk away. Every material between the opening and
   the floor turns to rock; vaults keep their cells
 - Lava stays in its pool: `containLava`, which runs after the boss arena and which
-  only `AcidContainment` follows (it adds nothing but rock), leaves no lava with
+  only `AcidContainment` (it adds nothing but rock) and the
+  [liquid basins](#open-liquid-basins) (each already walled) follow, leaves no lava with
   an open or loose cell beside or below it, or with gunpowder or permafrost that
   touches it or the flames in the open cells around it. Only
   static material that neither burns nor melts holds lava; powders, other
@@ -484,6 +488,96 @@ CaveRun.init(seed: UInt64, width: Int = 1024, height: Int = 512, biomeConfig: Ca
   away; acid and magic liquid can open a wall from outside
 - A pool that the spawn template removed leaves nothing inside the spawn room
 - Band config validated at init: contiguous, full coverage, multiplier > 0
+
+### Open liquid basins
+
+`CaveBasinPlacer` is the last pass over the grid. It adds two kinds of open liquid:
+**pools**, sunk into a level floor, and **puddles**, which fill a hollow the cave already
+has. Either may hold every material whose phase is liquid. Pools turn rock into liquid
+and puddles turn open cells into liquid, so no way through the cave closes. Acid and
+magic liquid lie in a glass lining one cell thick, since acid eats rock and magic liquid
+transforms it; magic liquid also touches the cells over its rim, so rock there is glass
+as well.
+
+- **Depth**: 1-24 rows, the same for every liquid. A basin may close over the witch,
+  who is 16 cells tall: she sinks to the bottom, regains her levitation there, and
+  climbs out by jumping and levitating.
+- **Pools**: 5-28 cells wide.
+  The size is drawn first and cut down to what the floor allows. The surface is level
+  and as wide as the pool; below it each side falls off over a drawn number of columns,
+  from a sheer wall to a slope over half the pool, and the bottom has bumps, so that
+  pools of one size still differ. Rock lies 2 cells beside and below the pool's
+  bounding box, 16 rows above the surface are open, and neither rim holds powder. The
+  witch is as tall as that: a pool under a lower ceiling would take the place of one
+  she can get to.
+- **Puddles**: a hollow (`CaveHollow`) is every open cell a liquid poured in there
+  would fill, up to a level surface, however wide. At least 5 cells above its
+  surface are open. The greatest depth is drawn, the surface is the highest level
+  of the hollow within it that meets the rules, and larger hollows tend to be taken
+  first. A band that would stay short also fills hollows deeper than drawn, up to 24
+  rows, with the lowest surface that meets the rules. What borders the liquid, up to
+  its surface, is no liquid and stays where it is: ice is a bank only in a biome below
+  0 °C, and nothing that rests on melting ice is one; lava, acid and magic liquid lie in
+  plain rock only.
+- **Distance of pools**: within 8 cells lies no other liquid, flammable material,
+  gunpowder, ice, permafrost or fire, no open cell beside lava (its flames burn
+  there), no magic liquid or cell that touches it (it turns them into falling
+  matter), no cell that acid can enter or dissolve (`AcidContainment.reach`), and no
+  loose powder (one with an open, liquid or gas cell under it or diagonally under
+  it), which would move into the pool.
+- **Distance of puddles**: lava, acid and magic liquid keep the distance of pools. The others keep
+  8 cells from what they react with: lava and the open cells beside it, fire, acid and
+  the cells it can enter or dissolve, magic liquid and what touches it, and blood and
+  slime from each other. Ice, powders and ores may lie beside them.
+- **Distance of both**: more than 8 cells between any two, more than 9 where one holds
+  lava. Both stay outside the safety radius around the spawn and the goal, lava and acid
+  at least 32 cells away.
+- **Nothing falls or flows into a pool from the finished cave**: no matter able to move
+  when the cave is finished can get to the pool's columns or the one beside each of them,
+  in the row above the surface, however far above or aside it starts
+  (`CaveMatterReach`). That matter is every liquid, powder, ice and permafrost
+  cell with a move open to it, with what rests on it or flows after it, all that
+  magic liquid turns loose, and all that melts at the biome's ambient temperature
+  (`CaveBiomeConfig.ambientCelsius`), such as ice at 0 °C or more. It falls, and gunpowder also steps two cells down,
+  through a floor one cell thick. Where it lies on the ground or on a pile it
+  spreads sideways and slides aslant, off a stack it slides aslant, and it passes a
+  solid cell beside it as powder does. A pile may be as high as all matter that gets
+  there can fill, so what overflows a pocket is followed over its lip. A clump that
+  lands as a column may tip over anything lower than it is tall.
+- **Only harmless debris falls into a puddle**: a hollow catches what comes down the
+  cave, so ice, sand, gold and other matter that the liquid does not react with may land
+  in a water, oil, blood or slime puddle. Nothing may come into lava, acid or
+  magic liquid. Since
+  debris pushes liquid over the rim, the reach is followed once more with the puddles
+  filled and their liquid able to spill: a puddle that would then get something it
+  reacts with is drained again, its place goes to another hollow or liquid, and pools
+  keep away from where the spill can go.
+- **What that does not cover**: what first happens while the world runs. Steam
+  rises through the cave, condenses anywhere and can rain into a basin later; the
+  basin keeps its rock and lining, but takes up the drops as any open liquid does.
+  Nor does the rule cover ice and permafrost that lava or fire melts; matter that acid or a
+  burnt support sets free; a column made of two clumps that land at the same moment; or
+  slow slime that holds faster matter up in mid-air. `CaveBasinWorldTests` lets the
+  daily worlds run for 300 ticks with all steam taken away as it forms. Around a pool it
+  fails on any other disturbance, steam that forms within the 8 cells included; a puddle
+  must stay full, lose no more liquid than debris took the place of, and hold no
+  debris but powder, ice and permafrost.
+- **Excluded**: connectors (levelled ledges are allowed), shafts, vaults, the
+  spawn template, the landing floor, the shaft exit and its route, the arena, and
+  every structure with 8 cells around it.
+- **Count and liquid**: a band holds at most
+  `min(maxPools, max(1, width * rows / 300))` pools and as many puddles again, of any
+  liquids. Each site draws its liquid by the biome's `CaveBiomeConfig.basinLiquids`, one
+  chance per liquid, among the liquids that fit there. The roster gives each biome a
+  table whose chances sum to 100 (`CaveBiomeRoster`). A liquid that a table does not
+  list, such as a newly added material, gets `unlistedBasinChance` (5); a chance of 0
+  keeps a liquid out of the biome. The densities and `maxPlacements` of a band apply to
+  its veins and pockets, not to basins. A band stays short only where no
+  further floor or hollow fits; a hollow is not tried again with a liquid that was
+  drained from it.
+
+Sites are taken in an order hashed from the seed, so the same seed, size and
+biome configuration give the same basins.
 
 ### Cavern layout
 
@@ -588,9 +682,10 @@ used up by each cell it dissolves, so a body of N cells opens at most N cells of
 rock, and acid moves down and sideways, never up. Bodies whose reaches overlap count
 as one, and so do bodies of which one can flow into rock the other opens: acid
 dissolves column-gated rock only from every fourth column, but runs through the hole
-from any. A world without structures is untouched. `CaveStructureTemplateTests` checks
-on the daily seeds, at every roster level, that no structure cell changes, and
-`AcidContainmentTests` checks the bound on small grids.
+from any. A world without structures is untouched. The
+[liquid basins](#open-liquid-basins) keep away from the same reach.
+`CaveStructureTemplateTests` checks on the daily seeds, at every roster level, that no
+structure cell changes, and `AcidContainmentTests` checks the bound on small grids.
 
 ### Digest version
 

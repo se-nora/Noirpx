@@ -48,7 +48,8 @@ is included here — this is analysis only.
 - `enforceBorders`: solid border walls on all four sides
 
 **Placement budgets** (band-local, shrink as empty space grows):
-- Water pools: 2×2 sealed cavities
+- Liquid basins: open pools in level cavern floors and puddles in natural hollows, `maxPools` of each per band over all liquids
+  (see [Open liquid basins](cave-world-and-cave-run.md#open-liquid-basins))
 - Pitch/oil pockets: 3–8 cell clusters (`3 + hsh % 6`)
 - Gold veins, ice, slime, acid, lava, blood placed in solid rock / on cave floors
 - Global caps scale with `w*h` (e.g. lava `max(1, (w*h)/2500)`)
@@ -102,10 +103,10 @@ Five new cave-generation goals, all `epic: world`, depending on `cave-navigation
 - Larger empty areas reduce solid rock available for material placement; placement budgets
   (pools, pockets, veins) may need rebalancing per band.
 - Tunnel widening interacts with `repairConnectivity` and `sealHazards`; hazards must stay sealed
-  after carving. Lava containment and then `AcidContainment` run last, over the finished grid
-  (see [Safety guarantees](cave-world-and-cave-run.md#safety-guarantees)); neither they nor the
-  placement rules of rooms, vaults and the arena bump `digestVersion`, since the digest format
-  is unchanged.
+  after carving. Lava containment and then `AcidContainment` run over the finished grid
+  (see [Safety guarantees](cave-world-and-cave-run.md#safety-guarantees)), and only the liquid
+  basins go in after them; none of these, nor the placement rules of rooms, vaults and the arena,
+  bump `digestVersion`, since the digest format is unchanged.
 - Sub-goals share the `worldgen` area, so the scheduler does not start one while another runs.
   One pass may still take several along on its branch.
 

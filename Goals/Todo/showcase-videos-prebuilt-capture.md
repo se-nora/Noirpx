@@ -1,7 +1,7 @@
 ---
 id: showcase-videos-prebuilt-capture
 title: Let showcase-videos.sh render with a CaptureComparison that is already built
-status: inprogress
+status: todo
 priority: 5
 epic: tooling
 depends: []

@@ -14,6 +14,8 @@ final class GameModelStingerTests: XCTestCase {
     private static let runStart = "sting/run_start"
     private static let death = "sting/death"
     private static let newBest = "sting/new_best"
+    private static let levelComplete = "sting/level_complete"
+    private static let perkTaken = "sting/perk_taken"
 
     override func setUp() async throws {
         let directory = FileManager.default.temporaryDirectory
@@ -99,6 +101,47 @@ final class GameModelStingerTests: XCTestCase {
         model.startTitleRun(seed: seed ?? Self.runSeed)
         pumpRunStart(model)
         XCTAssertNotNil(model.simulationWorker.caveRunForTesting)
+    }
+
+    /// Falls to the exit band of the first level, as in
+    /// `LevelCompleteTransitionTests`, and lets the model's frame on the latch
+    /// ask for the next level, which opens the sanctuary.
+    private func enterSanctuary(_ model: GameModel,
+                                file: StaticString = #filePath, line: UInt = #line) throws {
+        XCTAssertEqual(model.currentBundle?.level, 1, file: file, line: line)
+        for _ in 0..<600 where model.currentBundle?.isLevelComplete != true {
+            try fallOneTick(model, file: file, line: line)
+            if model.currentBundle?.isLevelComplete != true {
+                model.update(at: ProcessInfo.processInfo.systemUptime)
+            }
+        }
+        XCTAssertEqual(model.currentBundle?.isLevelComplete, true, "the exit band was not reached",
+                       file: file, line: line)
+        model.update(at: ProcessInfo.processInfo.systemUptime)
+        model.simulationWorker.pump(steps: 0)
+        model.update(at: ProcessInfo.processInfo.systemUptime)
+        XCTAssertEqual(try sanctuaryVisit(model, file: file, line: line).level, 2, file: file, line: line)
+    }
+
+    private func sanctuaryVisit(_ model: GameModel,
+                                file: StaticString = #filePath, line: UInt = #line) throws -> SanctuaryVisit {
+        guard case .inSanctuary(let visit) = model.sanctuaryState else {
+            return try XCTUnwrap(nil as SanctuaryVisit?, "not in the sanctuary", file: file, line: line)
+        }
+        return visit
+    }
+
+    /// Takes the sanctuary's exit and waits for level 2's first frame.
+    private func exitSanctuary(_ model: GameModel,
+                               file: StaticString = #filePath, line: UInt = #line) throws {
+        let generation = try XCTUnwrap(model.currentBundle, file: file, line: line).runGeneration
+        model.handleActionTag(.exitSanctuary)
+        model.simulationWorker.pump(steps: 0)
+        model.update(at: ProcessInfo.processInfo.systemUptime)
+        XCTAssertEqual(model.sanctuaryState, .notInSanctuary, file: file, line: line)
+        let bundle = try XCTUnwrap(model.currentBundle, file: file, line: line)
+        XCTAssertEqual(bundle.level, 2, file: file, line: line)
+        XCTAssertGreaterThan(bundle.runGeneration, generation, file: file, line: line)
     }
 
     /// Saves the run to `slot`; with `quit`, as Save & Quit, back to the title.
@@ -234,6 +277,99 @@ final class GameModelStingerTests: XCTestCase {
         pumpRunStart(model)
         XCTAssertNotEqual(model.simulationWorker.caveRunForTesting?.seed, seed)
         XCTAssertEqual(playedKeys(engine: engine, lines: lines), [Self.runStart, Self.death, Self.runStart])
+    }
+
+    func testSanctuaryAndExitPlayLevelCompleteOnce() throws {
+        let (model, engine, lines) = makeModel()
+        startCaveRun(model)
+        XCTAssertEqual(playedKeys(engine: engine, lines: lines), [Self.runStart])
+
+        try enterSanctuary(model)
+        pumpRounds(model, 5)
+        try exitSanctuary(model)
+        pumpRounds(model, 5)
+
+        XCTAssertEqual(playedKeys(engine: engine, lines: lines), [Self.runStart, Self.levelComplete])
+    }
+
+    func testTakingAPerkPlaysPerkTakenOnce() throws {
+        let (model, engine, lines) = makeModel()
+        startCaveRun(model)
+        try enterSanctuary(model)
+        let keysBefore = playedKeys(engine: engine, lines: lines)
+        XCTAssertEqual(keysBefore, [Self.runStart], "the level rises at the sanctuary's exit")
+        let perk = try XCTUnwrap(try sanctuaryVisit(model).perkChoice.offers.first)
+        let perkCount = model.activePerks.count
+
+        model.handleActionTag(.takeSanctuaryPerk(perk))
+        pumpRounds(model, 5)
+        XCTAssertEqual(model.activePerks.count, perkCount + 1)
+        XCTAssertEqual(playedKeys(engine: engine, lines: lines), keysBefore + [Self.perkTaken])
+
+        try exitSanctuary(model)
+        pumpRounds(model, 5)
+        XCTAssertEqual(playedKeys(engine: engine, lines: lines),
+                       keysBefore + [Self.perkTaken, Self.levelComplete])
+    }
+
+    func testDailyRunPlaysRunStart() {
+        let (model, engine, lines) = makeModel()
+        let date = Date()
+        model.dailyDateProvider = { date }
+
+        model.handleActionTag(.titleDailyRun)
+        pumpRunStart(model)
+        pumpRounds(model, 5)
+
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertEqual(model.simulationWorker.caveRunForTesting?.seed, SimulationCore.DailySeed.seed(for: date))
+        XCTAssertEqual(playedKeys(engine: engine, lines: lines), [Self.runStart])
+    }
+
+    func testContinueFromPausePlaysNoStinger() {
+        let (model, engine, lines) = makeModel()
+        startCaveRun(model)
+        pumpRounds(model, 3)
+        XCTAssertEqual(playedKeys(engine: engine, lines: lines), [Self.runStart])
+
+        model.handleActionTag(.pauseGame)
+        XCTAssertEqual(model.appScreen, .paused)
+        XCTAssertTrue(model.isPaused)
+        pumpRounds(model, 3)
+        let paused = model.simulationWorker.readFront()
+
+        model.handleActionTag(.pauseResume)
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertFalse(model.isPaused)
+        pumpRounds(model, 5)
+
+        let resumed = model.simulationWorker.readFront()
+        XCTAssertGreaterThan(resumed.totalSteps, paused.totalSteps, "the run plays on after Continue")
+        XCTAssertEqual(resumed.level, 1, "a level 1 frame of a forgotten run would play run_start")
+        XCTAssertEqual(playedKeys(engine: engine, lines: lines), [Self.runStart])
+    }
+
+    /// A silent first frame after Continue would lose a moment the model had
+    /// not seen yet when the pause started.
+    func testPerkAppliedDuringAPausePlaysOnceAfterContinue() throws {
+        let (model, engine, lines) = makeModel()
+        startCaveRun(model)
+        try enterSanctuary(model)
+        let keysBefore = playedKeys(engine: engine, lines: lines)
+        let perk = try XCTUnwrap(try sanctuaryVisit(model).perkChoice.offers.first)
+        let perkCount = model.activePerks.count
+
+        model.handleActionTag(.takeSanctuaryPerk(perk))
+        model.handleActionTag(.pauseGame)
+        XCTAssertEqual(model.appScreen, .paused)
+        pumpRounds(model, 3)
+        XCTAssertEqual(model.activePerks.count, perkCount + 1, "the worker applied the perk in the pause")
+        XCTAssertEqual(playedKeys(engine: engine, lines: lines), keysBefore, "a paused model takes no frame")
+
+        model.handleActionTag(.pauseResume)
+        XCTAssertEqual(model.appScreen, .playing)
+        pumpRounds(model, 5)
+        XCTAssertEqual(playedKeys(engine: engine, lines: lines), keysBefore + [Self.perkTaken])
     }
 
     func testCompletedLoadPlaysNoStinger() throws {

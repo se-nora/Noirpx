@@ -39,10 +39,15 @@
 /// Run tick, in instructions, per brush arm; exits 1 when an arm cannot be
 /// measured, paints nothing or the pass hook changes a digest
 /// (HeldBrushBenchmark.swift).
+/// Pass --discovery-scan alone to print the time and heap allocations of the
+/// host's material discovery scan and of the loop it replaced on the same
+/// snapshots of a cave run and a moving streamed world; exits non-zero when
+/// they find different materials (DiscoveryScanBenchmark.swift).
 ///
 /// Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | --phased [--audio-sink]
 ///        | --streaming [--screenshots <dir>] | --streaming-priority | --allocations [--audio-sink]
 ///        | --snapshot-churn | --snapshot-attribution | --thermal-idle | --tick-passes | --held-brush
+///        | --discovery-scan
 //
 // The simulation core stays independent of clocks; this harness owns the
 // wall-clock timing used only for benchmark reporting.
@@ -166,6 +171,7 @@ func printUsage() {
 Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | --phased [--audio-sink]
                     | --streaming [--screenshots <dir>] | --streaming-priority | --allocations [--audio-sink]
                     | --snapshot-churn | --snapshot-attribution | --thermal-idle | --tick-passes | --held-brush
+                    | --discovery-scan
   --digest  Also print each scene's final snapshot digest (16 hex chars)
   --motion-10k   Run only the warmed 10,000-cell material-motion workload
   --audio-sink   Count each scene's audio events and append AUDIO_EVENTS=<n> to its SCENE line (scene, --phased and --allocations modes)
@@ -180,6 +186,7 @@ Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | -
   --thermal-idle   Print the phase changes, acting-cell peak and save size of a streamed run idling 600 ticks on the spawn pad and in the Frozen Vault corridor; a peak over the acting-cell budget exits 1 (exclusive)
   --tick-passes   Time the --phased scenes on 4 workers pass by pass; the counting audio sink is always on; exits 1 when the pass hook changes a digest (exclusive)
   --held-brush   Measure cave_run_512x256 on 4 phased workers with no brush, held sand of radius 1 and 16 and held water of radius 16, in instructions per tick; exits 1 when an arm cannot be measured, paints nothing or the pass hook changes a digest (exclusive)
+  --discovery-scan   Compare the material discovery scan with the loop it replaced, in time and heap allocations per scan, on a walking cave run and a moving streamed world (exclusive)
 """
     stderr.write(msg.data(using: .utf8)!)
 }
@@ -252,6 +259,9 @@ func main() throws {
         guard status == 0 else {
             exit(status)
         }
+        return
+    case .success(.discoveryScan):
+        try runDiscoveryScanMode()
         return
     case .success(.scenes(let motionOnlyFlag, let printsDigests, let audioSinkEnabled)):
         digestEnabled = printsDigests

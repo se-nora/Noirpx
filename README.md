@@ -53,9 +53,10 @@ pointer shows the cells the brush covers (on iOS, only while a paint is held).
 iOS.
 
 The whole screen, HUD included, is drawn by the Metal renderer. Selectable
-materials are the ones discovered in the current session (seen in the active
-area or painted). Hovering a cell shows its material name at the bottom left of
-the screen.
+materials are the ones discovered in the current session (present, during a
+cave run, anywhere in the cave, on screen or not, and during a streamed run, in
+the 427-cell view around the focus). Hovering a cell shows its material name at
+the bottom left of the screen.
 
 Materials: rock, sand, water, fire, pitch, lamp oil, steam, lava, acid, blood,
 slime, ice, gunpowder, gold, and magic liquid. Powders fall and pile, liquids
@@ -992,6 +993,25 @@ and unhooked runs of an arm end on different digests, or on any other error.
   constant and must change with it. `--tick-passes` uses the scene's own
   200-cell unclamped view, so its regions differ.
 - The figures are local Mac evidence, not iPhone evidence.
+
+`--discovery-scan` is exclusive of every other flag. It compares the host's
+material discovery scan with the loop it replaced:
+
+```sh
+.build/release/SimBenchmark --discovery-scan
+```
+
+Both scans read the same snapshot of each of 600 ticks of a walking cave run
+and of a streamed world whose focus moves along a gallery, with the materials
+discovered up to that tick. Times come from a pass without the allocation hook,
+allocations from a second pass over the same ticks. The mode exits non-zero
+when the two scans find different materials, or when a scene discovers every
+drawable material (its later scans would stop early).
+
+```text
+DISCOVERY_SCAN SCENE=cave|streamed SCANS=600 CHUNKS=<n> DISCOVERED=<n>/<drawable> PREVIOUS_P50_US=<us> PREVIOUS_P95_US=<us> NEW_P50_US=<us> NEW_P95_US=<us> RATIO_P50=<new/previous> PREVIOUS_ALLOCATIONS_P50=<n> PREVIOUS_ALLOCATIONS_P95=<n> NEW_ALLOCATIONS_P50=<n> NEW_ALLOCATIONS_P95=<n>
+DISCOVERY_SCAN VIEW_CELLS=<n> LOAD_1M_5M_15M=<a,b,c> CORES=<n>
+```
 
 Every regular scene line ends with `ACTING_CELLS=<n>`: the cells in the
 scene's active region whose material acts every tick, the input of the

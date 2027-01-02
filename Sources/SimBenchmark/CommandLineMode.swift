@@ -44,6 +44,10 @@ enum CommandLineMode: Equatable {
     /// instructions, per brush arm. Exclusive of every other flag,
     /// `--audio-sink` included.
     case heldBrush
+    /// `--discovery-scan`: times and counts the host's material discovery scan
+    /// against the loop it replaced. Exclusive of every other flag,
+    /// `--audio-sink` included.
+    case discoveryScan
 
     /// Parses the arguments after the program name. Mode flags may repeat;
     /// `--screenshots` takes the next argument as its directory and may appear
@@ -63,6 +67,7 @@ enum CommandLineMode: Equatable {
         var thermalIdle = false
         var tickPasses = false
         var heldBrush = false
+        var discoveryScan = false
         var index = 0
         while index < arguments.count {
             let argument = arguments[index]
@@ -102,10 +107,18 @@ enum CommandLineMode: Equatable {
                 tickPasses = true
             case "--held-brush":
                 heldBrush = true
+            case "--discovery-scan":
+                discoveryScan = true
             default:
                 return .failure(.unknownArgument(argument))
             }
             index += 1
+        }
+        if discoveryScan {
+            guard arguments.allSatisfy({ $0 == "--discovery-scan" }) else {
+                return .failure(.discoveryScanNotExclusive)
+            }
+            return .success(.discoveryScan)
         }
         if thermalIdle {
             guard !printsDigests, !motionOnly, !incremental, !phased, !streaming, !streamingPriority,
@@ -218,4 +231,6 @@ enum CommandLineUsageError: Error, Equatable {
     case tickPassesNotExclusive
     /// `--held-brush` combined with any other flag.
     case heldBrushNotExclusive
+    /// `--discovery-scan` combined with any other flag.
+    case discoveryScanNotExclusive
 }

@@ -1,9 +1,8 @@
 import XCTest
 @testable import GamePresentation
-import SimulationCore
+@testable import SimulationCore
 
-/// Focused tests for material discovery behavior, including the active-chunks
-/// filtering logic introduced in host-discovery-scan-fix.
+/// Focused tests for material discovery behavior and the host's scan.
 @MainActor
 final class GameModelDiscoveryTests: XCTestCase {
 
@@ -35,80 +34,31 @@ final class GameModelDiscoveryTests: XCTestCase {
         XCTAssertFalse(discovery.isSelectable(.acid)) // not in our test world
     }
 
-    /// Verify the active-chunks filtering logic: per-tick scans should only
-    /// process chunks within the active region. This is the core behavior
-    /// change from host-discovery-scan-fix.
-    func testPerTickScanOnlyTouchesActiveChunks() {
-        // Simulate chunks with unique materials per chunk so we can trace
-        // which chunks were scanned by checking discovered materials
-        // chunkData: [chunkPosition: materials in that chunk]
-        let chunkData: [ChunkPosition: [Material]] = [
-            ChunkPosition(x: 0, y: 0): [.sand],
-            ChunkPosition(x: 1, y: 0): [.water],
-            ChunkPosition(x: 2, y: 0): [.lava],
-            ChunkPosition(x: 0, y: 1): [.magicLiquid],
-        ]
+    /// A streamed run counts the chunks of the view around its focus, a cave
+    /// run every live chunk.
+    func testStreamedScanCountsOnlyTheViewAndCaveScanEveryChunk() {
+        let snapshot = Self.snapshot([
+            ChunkPosition(x: 0, y: 0): .sand,
+            ChunkPosition(x: 1, y: 0): .water,
+            ChunkPosition(x: 20, y: 0): .lava,
+            ChunkPosition(x: 0, y: 20): .magicLiquid,
+        ])
 
-        // Define active region: only chunks at x=0..1, y=0 (chunks (0,0) and (1,0))
-        let activeChunks = ChunkRegion(x: 0...1, y: 0...0)
+        let streamed = MaterialDiscoveryScan.newMaterials(
+            in: snapshot, streamedFocus: CellPosition(x: 0, y: 0), discovered: []
+        )
+        XCTAssertEqual(streamed, [.sand, .water])
 
-        // Simulate per-tick scan (scanAndDiscover): filter chunks by activeChunks
-        let activeChunkPositions = chunkData.keys.filter { activeChunks.contains($0) }
-
-        let discovery = MaterialDiscovery()
-
-        // Process only active chunks (this is what scanAndDiscover does per tick)
-        var found = Set<Material>()
-        for pos in activeChunkPositions {
-            if let materials = chunkData[pos] {
-                for material in materials where material != .empty {
-                    found.insert(material)
-                }
-            }
-        }
-        discovery.observe(Array(found))
-
-        // Verify only active chunk materials were discovered
-        XCTAssertTrue(discovery.discovered.contains(.sand))   // chunk (0,0)
-        XCTAssertTrue(discovery.discovered.contains(.water))  // chunk (1,0)
-        XCTAssertFalse(discovery.discovered.contains(.lava))       // chunk (2,0) - inactive
-        XCTAssertFalse(discovery.discovered.contains(.magicLiquid)) // chunk (0,1) - inactive
-
-        // Now simulate full scan (scanAllChunks): all chunks processed
-        found.removeAll()
-        for pos in chunkData.keys {
-            if let materials = chunkData[pos] {
-                for material in materials where material != .empty {
-                    found.insert(material)
-                }
-            }
-        }
-        discovery.observe(Array(found))
-
-        // Now all materials should be discovered
-        XCTAssertTrue(discovery.discovered.contains(.sand))
-        XCTAssertTrue(discovery.discovered.contains(.water))
-        XCTAssertTrue(discovery.discovered.contains(.lava))
-        XCTAssertTrue(discovery.discovered.contains(.magicLiquid))
+        let cave = MaterialDiscoveryScan.newMaterials(in: snapshot, streamedFocus: nil, discovered: Set(streamed))
+        XCTAssertEqual(cave, [.lava, .magicLiquid])
     }
 
-    /// Verify that once all drawable materials are discovered, per-tick
-    /// scans early-return without processing chunks (the optimization).
-    func testEarlyExitWhenAllDrawableMaterialsDiscovered() {
-        let drawableMaterials = Set(MaterialBrush.drawable)
-        let discovery = MaterialDiscovery(initially: drawableMaterials)
+    /// Once all drawable materials are discovered, a scan has nothing to find.
+    func testScanFindsNothingWhenAllDrawableMaterialsAreDiscovered() {
+        let snapshot = Self.snapshot([ChunkPosition(x: 0, y: 0): .sand])
 
-        // All drawable materials already discovered
-        XCTAssertTrue(discovery.discovered.isSuperset(of: drawableMaterials))
-
-        // Simulate the early-exit guard in scanAndDiscover/scanChunks
-        // Guard: !discovered.isSuperset(of: drawableMaterials) should be FALSE
-        let shouldScan = !discovery.discovered.isSuperset(of: drawableMaterials)
-        XCTAssertFalse(shouldScan, "Should early-exit when all drawable materials known")
-
-        // If we skipped scanning, discovery shouldn't change
-        // (no call to observe, so no change)
-        XCTAssertEqual(discovery.discovered, drawableMaterials)
+        XCTAssertEqual(MaterialDiscoveryScan.newMaterials(in: snapshot, streamedFocus: nil,
+                                                          discovered: Set(MaterialBrush.drawable)), [])
     }
 
     /// Verify determinism: same world state produces same discovered set.
@@ -124,5 +74,17 @@ final class GameModelDiscoveryTests: XCTestCase {
 
         XCTAssertEqual(discovery1.discovered, discovery2.discovered)
         XCTAssertEqual(discovery1.selectable, discovery2.selectable)
+    }
+
+    /// A snapshot holding one cell of each chunk's material, the rest empty.
+    private static func snapshot(_ materials: [ChunkPosition: Material]) -> SimulationSnapshot {
+        let chunks = materials.map { position, material in
+            var cells = [Material](repeating: .empty, count: SimulationGrid.chunkSize * SimulationGrid.chunkSize)
+            cells[0] = material
+            return ChunkSnapshot(position: position, cells: cells)
+        }
+        return SimulationSnapshot(tick: 0, seed: 0, randomState: 0, chunks: chunks,
+                                  blastFlash: BlastFlash(cells: [], tick: 0),
+                                  projectiles: [], debris: [], rigidBodies: [])
     }
 }

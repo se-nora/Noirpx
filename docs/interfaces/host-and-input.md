@@ -263,8 +263,10 @@ the running app cover is in that section's "Verification status" paragraph.
   chunks, and draws `UnloadedChunkFill` over `plan.unloaded` after the base
   layer (rules in [World streaming](world-streaming.md#streamed-run-in-the-app)).
 - **Map and discovery:** `GameModel` creates no `WorldMap` when
-  `residentChunks` is non-nil, and `scanAndDiscover` scans only the chunks of
-  the 427-cell view around the focus (`StreamedRunCamera.visibleChunks`).
+  `residentChunks` is non-nil, and its discovery scan (`MaterialDiscoveryScan`)
+  counts only the chunks of the 427-cell view around the focus
+  (`StreamedRunCamera.visibleChunks`), where a cave run counts every live chunk
+  (rules in [HUD](hud.md#material-discovery-and-selection)).
 
 #### Daily run host wiring
 

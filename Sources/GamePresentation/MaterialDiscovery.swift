@@ -3,8 +3,8 @@ import SimulationCore
 
 /// Session-scoped material discovery tracker.
 ///
-/// Materials become discovered when they appear in the visible viewport or are
-/// painted by the player. Discovery lives only in the presentation layer and
+/// Materials become discovered when the host's `MaterialDiscoveryScan` finds
+/// them in a run's snapshot. Discovery lives only in the presentation layer and
 /// never mutates simulation state. It persists across runs within a session:
 /// once the player has encountered a material, it stays drawable.
 @MainActor

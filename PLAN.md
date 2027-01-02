@@ -90,8 +90,8 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   movement input, judged by eye (no pixel sampling). The fill itself is seen
   only by forcing a chunk unloaded in an uncommitted build. The hosted
   `StreamedRunHostTests`, `ChunkAtlasTests` and `SettingsStoreTests` pass. Not
-  verified by execution: the isolated `scanAndDiscover` cost, a real window and
-  iPhone.
+  verified by execution: a real window and iPhone. The material discovery
+  scan's isolated cost is under Performance, "Material discovery scan".
 - **Presentation (`GamePresentation` + `AppleHost`):** a single Metal view
   that draws the world via an incremental chunk atlas updated from `IncrementalSnapshot.dirty`/`removed`/`allKeys` each frame, with the full `SimulationSnapshot` as the digest authority and fallback, and every screen and the in-game HUD from one display-list
   tree (`GameUI.standard`, shared with the headless capture tools); macOS
@@ -804,6 +804,24 @@ Hook overhead is the hooked P50 tick over the unhooked one. Includes run-order a
 **Bursts:** no row has a P50 near zero with a large P95. The longest serial tails are on the dense scenes, with a P95 of 11 to 22 times the P50 for `materialSetup` and `materialMerge`, 14 to 15 times for `tableCommit` on `water_oil_pool` and `fire_oil_burn`, and 29 times for `flowAndContacts` on `water_oil_pool`. At this load they cannot be told apart from preemption.
 
 The passes after the material pass (`explosions` to `chunkSleep`) each take at most 0.1% of the P50 tick, so these scenes give no reason to parallelise them. All five scenes are small worlds; the cost in a streamed world is unmeasured.
+
+### Material discovery scan (local Mac, Apple M3, Darwin 27.3.0, measured 2027-01-02)
+
+`SimBenchmark --discovery-scan` runs the host's `MaterialDiscoveryScan` and the loop it replaced (`PreviousDiscoveryScan`, kept as the reference for tests and this benchmark) on the same snapshot of each of 600 ticks, and fails if they find different materials. One Release process, local Mac, not iPhone evidence. It reports the times of a pass without the allocation hook and the allocations of a second, hooked pass.
+
+```sh
+swift build -c release --product SimBenchmark
+.build/release/SimBenchmark --discovery-scan
+```
+
+The machine was busy: load averages (1, 5 and 15 minutes) 24.05 / 27.90 / 42.43 at the end of the run. The streamed view was 427 cells wide. Each scan is one call for one frame.
+
+| Scene | Chunks counted | Previous P50 / P95 | New P50 / P95 | New over previous (P50) | Previous allocations P50 / P95 | New allocations P50 / P95 |
+| --- | --- | --- | --- | --- | --- | --- |
+| cave run, every live chunk | 128 | 3314.2 / 31903.8 µs | 133.3 / 287.4 µs | 0.040 | 19 / 19 | 0 / 0 |
+| streamed world, moving focus, the view | 49 | 2836.5 / 32658.3 µs | 56.2 / 126.7 µs | 0.020 | 17 / 17 | 0 / 0 |
+
+Both scenes keep drawable materials absent (16 of 29 discovered in the cave, 3 in the streamed world), so every scan reads all counted chunks. The scan reads eight one-byte cells as a word and skips a word equal to the one before it. It does not skip a chunk whose buffer is unchanged since the previous scan: the medians are under 0.2 ms without that, and the skip would help a cave run little, because the simulation copies the buffers of the chunks around active ones while the host holds a snapshot, changed or not.
 
 ### Test tiers baseline (after `test-suite-speed`, measured 2026-11-18 on agent/test-suite-speed)
 

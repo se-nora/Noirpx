@@ -1,7 +1,7 @@
 ---
 id: territorial-patrol-real-terrain
 title: Make territory patrols cross real streamed terrain
-status: inprogress
+status: todo
 priority: 40
 complexity: 5
 epic: creatures

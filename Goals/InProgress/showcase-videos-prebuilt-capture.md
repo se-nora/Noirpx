@@ -36,3 +36,22 @@ Not in scope: what is selected and how it is rendered, the video cap, and the ca
 - `scripts/test-showcase-videos.sh` passes with the new cases, and its existing cases pass unchanged.
 - With a real release `CaptureComparison` of the checkout in the variable, a range that changes a scenario gives the
   same listing and byte-identical MP4s as without it, and the output has no `swift build` lines.
+
+## Result
+
+`scripts/showcase-videos.sh` now renders with the file named in `SHOWCASE_CAPTURE_COMPARISON` and runs no `swift`
+command. Without the variable, or with it empty, it builds as before. A value that is not an absolute path to an
+executable file prints one `error:` line and exits 2 before anything is written. The script's header and `README.md`
+say that the caller answers for the binary matching the checkout.
+
+Evidence: `sh scripts/test-showcase-videos.sh` passes all 19 cases, and the new ones fail against the old script.
+With a real release `CaptureComparison`, the same range listed the same two scenarios and gave byte-identical MP4s
+with and without the variable, with no build lines. That comparison ran before a final amend of spacing and comments
+only. `scripts/checks.sh --quick` exited 0.
+
+Not verified: the merge report's own call with its kept binary. The script cannot detect a stale binary.
+
+Short chain: complexity 1, no hard area.
+QA skipped: tooling only (`tests-infra`), no app, Xcode project, presentation or Metal path; review and checks cover
+both acceptance criteria.
+No showcase scenario: tooling passes are exempt.

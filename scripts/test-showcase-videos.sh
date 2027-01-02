@@ -8,7 +8,10 @@
 # with the scenario id and ffmpeg's status, prints no TSV line, and leaves no
 # video, partial file, log, or ffmpeg process behind. It also checks that a
 # modified fingerprint selects its scenario as `state-changed`, that an added
-# one selects nothing, and that an unknown fingerprint id is an error.
+# one selects nothing, and that an unknown fingerprint id is an error. With
+# SHOWCASE_CAPTURE_COMPARISON set, it checks that a render never calls swift,
+# that a value that is not an absolute path to an executable file is rejected
+# like a bad argument, and that an empty value still builds.
 #
 # usage: sh scripts/test-showcase-videos.sh [<CaptureComparison>]
 # Run it with sh; the file is not marked executable.
@@ -140,7 +143,7 @@ run_case() {
     if [ "$arg" = -- ]; then set -- "$@" sh "$script"; else set -- "$@" "$arg"; fi
   done
   shift "$count"
-  env -u NOIRPX_FFMPEG -u SHOWCASE_VIDEO_CAP "$@" > "$work/$name.out" 2> "$work/$name.err" &
+  env -u NOIRPX_FFMPEG -u SHOWCASE_VIDEO_CAP -u SHOWCASE_CAPTURE_COMPARISON "$@" > "$work/$name.out" 2> "$work/$name.err" &
   child=$!
   (
     i=0
@@ -276,6 +279,59 @@ fgit checkout -q "$stray_moved"
 run_case unknown-fingerprint PATH="$work/okbin:$work/swiftbin:$PATH" -- "$repo" "$stray_added" "$work/c12/out"
 expect_rc 1; expect_err "belongs to no catalog scenario"; expect_no_stdout
 report
+
+# A prebuilt CaptureComparison: a swift stub that records its call and fails
+# proves that nothing is built. The binary's path holds a space.
+mkdir -p "$work/noswiftbin" "$work/pre built"
+cat > "$work/noswiftbin/swift" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >> '$work/forbidden-swift-calls'
+exit 97
+EOF
+chmod 755 "$work/noswiftbin/swift"
+ln -s "$bin" "$work/pre built/CaptureComparison"
+tab="$(printf '\t')"
+
+fgit checkout -q "$moved"
+run_case prebuilt-render SHOWCASE_CAPTURE_COMPARISON="$work/pre built/CaptureComparison" \
+  PATH="$work/okbin:$work/noswiftbin:$PATH" -- "$repo" "$added" "$work/c14/out"
+expect_rc 0
+[ "$(cut -f1,3,4 "$work/prebuilt-render.out")" = "$first_id$tab$work/c14/out/$first_id.mp4${tab}state-changed" ] \
+  || problem "unexpected stdout: $(cat "$work/prebuilt-render.out")"
+[ -s "$work/c14/out/$first_id.mp4" ] || problem "no video rendered"
+expect_absent "$work/forbidden-swift-calls"
+report
+
+rm -f "$work/swift-calls"
+run_case empty-prebuilt-builds SHOWCASE_CAPTURE_COMPARISON= PATH="$work/okbin:$work/swiftbin:$PATH" \
+  -- "$repo" "$added" "$work/c15/out"
+expect_rc 0
+cmp -s "$work/swift-calls" "$work/swift-calls-expected" || problem "swift calls differ: $(cat "$work/swift-calls" 2>/dev/null | tr '\n' '|')"
+report
+
+# reject_prebuilt <name> <value> <base-ref> <out-parent>: the value is a bad
+# argument, reported in one line before anything is written or built.
+reject_prebuilt() {
+  run_case "$1" SHOWCASE_CAPTURE_COMPARISON="$2" PATH="$work/okbin:$work/noswiftbin:$PATH" \
+    -- "$repo" "$3" "$4/out"
+  expect_rc 2; expect_no_stdout; expect_absent "$4"
+  expect_err "error: SHOWCASE_CAPTURE_COMPARISON is not an absolute path to an executable file: $2"
+  [ "$(wc -l < "$work/$name.err")" -eq 1 ] || problem "stderr is not one line"
+  expect_absent "$work/forbidden-swift-calls"
+  report
+}
+
+# HEAD as the base selects nothing: the value is checked all the same.
+reject_prebuilt prebuilt-missing "$work/no-such-binary" HEAD "$work/c16"
+printf '#!/bin/sh\n' > "$work/not-executable"
+chmod 644 "$work/not-executable"
+reject_prebuilt prebuilt-not-executable "$work/not-executable" "$added" "$work/c17"
+reject_prebuilt prebuilt-directory "$work/pre built" "$added" "$work/c18"
+# The relative path names an executable from where the script is called.
+cd "$work"
+[ -x "pre built/CaptureComparison" ] || { echo "error: fixture binary missing" >&2; exit 1; }
+reject_prebuilt prebuilt-relative "pre built/CaptureComparison" "$added" "$work/c19"
+cd "$root"
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures showcase-videos self-test(s) failed"

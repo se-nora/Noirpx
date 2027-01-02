@@ -18,14 +18,21 @@
 # SHOWCASE_VIDEO_CAP videos (default 3, integer >= 1); the ids over the cap are
 # named on stderr. Build and render output goes to stderr.
 #
+# With SHOWCASE_CAPTURE_COMPARISON set and not empty, that file is used as
+# CaptureComparison and `swift` is not run. The caller answers for the binary
+# matching the checkout; this script cannot check it. Otherwise the product is
+# built in <worktree>/.build.
+#
 # Exit status: 0 success; 1 build, listing, mapping, or render failure; 2 bad
-# arguments: wrong argument count, bad SHOWCASE_VIDEO_CAP, missing worktree, a
-# directory that is not a git worktree, unknown base ref, a base with no
-# history shared with HEAD, an out-dir that exists and is not a directory or
-# cannot be created. Every argument is checked before anything is written, so
-# a rejected call creates no out-dir. Never checks out, stashes, or resets: an
-# uncommitted change is rendered as it is, with a warning. The renders inherit
-# the environment, so NOIRPX_FFMPEG chooses their ffmpeg (see README.md).
+# arguments: wrong argument count, bad SHOWCASE_VIDEO_CAP, a
+# SHOWCASE_CAPTURE_COMPARISON that is not an absolute path to an executable
+# file, missing worktree, a directory that is not a git worktree, unknown base
+# ref, a base with no history shared with HEAD, an out-dir that exists and is
+# not a directory or cannot be created. Every argument is checked before
+# anything is written, so a rejected call creates no out-dir. Never checks out,
+# stashes, or resets: an uncommitted change is rendered as it is, with a
+# warning. The renders inherit the environment, so NOIRPX_FFMPEG chooses their
+# ffmpeg (see README.md).
 set -eu
 
 [ "$#" -eq 3 ] || { echo "usage: $0 <worktree> <base-ref> <out-dir>" >&2; exit 2; }
@@ -46,6 +53,13 @@ if { [ -e "$out" ] || [ -L "$out" ]; } && [ ! -d "$out" ]; then
   echo "error: out-dir exists and is not a directory: $out" >&2
   exit 2
 fi
+prebuilt="${SHOWCASE_CAPTURE_COMPARISON:-}"
+if [ -n "$prebuilt" ]; then
+  case "$prebuilt" in
+    /*) [ -f "$prebuilt" ] && [ -x "$prebuilt" ] ;;
+    *) false ;;
+  esac || { echo "error: SHOWCASE_CAPTURE_COMPARISON is not an absolute path to an executable file: $prebuilt" >&2; exit 2; }
+fi
 
 mkdir -p "$out" || { echo "error: cannot create out-dir: $out" >&2; exit 2; }
 out_abs="$(cd "$out" && pwd)"
@@ -60,15 +74,19 @@ if [ -n "$(git status --porcelain)" ]; then
   echo "showcase-videos: warning: the worktree has uncommitted changes; rendering the working tree, not HEAD" >&2
 fi
 
-if ! swift build -c release --product CaptureComparison --scratch-path .build 1>&2; then
-  echo "error: swift build of CaptureComparison failed" >&2
-  exit 1
+if [ -n "$prebuilt" ]; then
+  capture="$prebuilt"
+else
+  if ! swift build -c release --product CaptureComparison --scratch-path .build 1>&2; then
+    echo "error: swift build of CaptureComparison failed" >&2
+    exit 1
+  fi
+  bin_dir="$(swift build -c release --product CaptureComparison --scratch-path .build --show-bin-path)" || {
+    echo "error: cannot locate the CaptureComparison build" >&2
+    exit 1
+  }
+  capture="$bin_dir/CaptureComparison"
 fi
-bin_dir="$(swift build -c release --product CaptureComparison --scratch-path .build --show-bin-path)" || {
-  echo "error: cannot locate the CaptureComparison build" >&2
-  exit 1
-}
-capture="$bin_dir/CaptureComparison"
 list="$("$capture" --list-scenarios)" || { echo "error: CaptureComparison --list-scenarios failed" >&2; exit 1; }
 
 tab="$(printf '\t')"

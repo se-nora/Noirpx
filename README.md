@@ -659,6 +659,10 @@ but still creates `<out-dir>`. It checks every argument before its first
 write: a rejected call (bad argument count or cap, a missing directory or one
 that is not a git worktree, an unknown base ref, a base with no history shared
 with `HEAD`, an out-dir that is a file) exits 2 and creates no `<out-dir>`.
+With `SHOWCASE_CAPTURE_COMPARISON` set and not empty, it renders with that file
+and runs no `swift` command; a value that is not an absolute path to an
+executable file is rejected the same way. The caller answers for that binary
+matching the checkout, which the script cannot check.
 Its renders inherit the environment, so `NOIRPX_FFMPEG` applies to them.
 `sh scripts/test-showcase-videos.sh [<CaptureComparison>]` tests these paths
 against a throwaway repository with stub `swift` and `ffmpeg` on `PATH`;

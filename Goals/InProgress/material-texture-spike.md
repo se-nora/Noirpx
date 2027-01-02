@@ -1,7 +1,7 @@
 ---
 id: material-texture-spike
 title: Choose how each material's texture looks
-status: todo
+status: inprogress
 priority: 5
 complexity: 5
 epic: graphics

@@ -587,6 +587,52 @@ reads_case("comments and longer names are no call", "scripts/headless-smoke.sh",
 reads_case("a new way out of scripts", "scripts/test-footprint-run.sh",
            'root="$(git rev-parse --show-toplevel)"\n', "leaves scripts/ 1 time")
 
+# summarize-test-logs.py: only a step named by --left-out may lack its log.
+summarizer = os.path.join(repo, "scripts", "summarize-test-logs.py")
+logs = os.path.join(tmp, "summary-logs")
+UNIT_LOG, HOSTED_LOG = "unit-tests.log", "hosted-tests-macOS-Release-all.log"
+passed = {UNIT_LOG: "xctest: 2 passed in 1 processes\nswift-testing: 3 tests passed\n",
+          HOSTED_LOG: "Executed 4 tests, with 0 failures (0 unexpected)\n"}
+failed = {UNIT_LOG: "xctest: 1 failed in 1 processes\n",
+          HOSTED_LOG: "Executed 4 tests, with 1 failure (0 unexpected)\n"}
+
+
+def summary_case(label, present, left_out, status, *lines):
+    shutil.rmtree(logs, ignore_errors=True)
+    os.makedirs(logs)
+    for name, text in present.items():
+        write(logs, name, text)
+    options = [word for step in left_out for word in ("--left-out", step)]
+    done = bounded("summary, %s" % label, [sys.executable, summarizer, logs, *options],
+                   real_environment)
+    expect(done.returncode == status and all(line in done.stdout for line in lines),
+           "summary, %s: status %d, %s %s" % (label, done.returncode, done.stdout, done.stderr))
+
+
+summary_case("both logs", passed, [], 0, "executed: 5 unit tests", "4 hosted tests")
+summary_case("no unit log", {HOSTED_LOG: passed[HOSTED_LOG]}, [], 1,
+             "summary: unit-test log has no xctest summary line")
+summary_case("no hosted log", {UNIT_LOG: passed[UNIT_LOG]}, [], 1,
+             "summary: hosted-test log has no 'Executed N tests' line")
+summary_case("unit left out", {UNIT_LOG: failed[UNIT_LOG], HOSTED_LOG: passed[HOSTED_LOG]},
+             ["unit"], 0, "executed: 0 unit tests", "4 hosted tests", "left out: unit tests")
+summary_case("hosted left out", {UNIT_LOG: passed[UNIT_LOG], HOSTED_LOG: failed[HOSTED_LOG]},
+             ["hosted"], 0, "executed: 5 unit tests", "0 hosted tests", "left out: hosted tests")
+summary_case("both left out", {}, ["unit", "hosted"], 0,
+             "left out: unit tests", "left out: hosted tests")
+summary_case("unit left out, no hosted log", {}, ["unit"], 1,
+             "summary: hosted-test log has no 'Executed N tests' line")
+summary_case("hosted left out, no unit log", {}, ["hosted"], 1,
+             "summary: unit-test log has no xctest summary line")
+summary_case("hosted left out, unit failed", failed, ["hosted"], 1, "summary: unit tests: ")
+summary_case("unit left out, hosted failed", failed, ["unit"], 1, "summary: hosted tests: 1")
+summary_case("unknown step", passed, ["smoke"], 2)
+for arguments in ([], [logs, "--left-out"], [logs, "--skip", "unit"]):
+    done = bounded("summary arguments %s" % arguments, [sys.executable, summarizer, *arguments],
+                   real_environment)
+    expect(done.returncode == 2 and "usage:" in done.stderr,
+           "summary arguments %s: status %d, %s" % (arguments, done.returncode, done.stderr))
+
 if failures:
     for failure in failures[:30]:
         print("FAIL: %s" % failure[:600], file=sys.stderr)

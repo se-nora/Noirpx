@@ -2,7 +2,7 @@
 id: material-textures
 title: Every material has a texture of its own
 status: todo
-priority: 35
+priority: 5
 complexity: 6
 epic: graphics
 depends: [material-texture-spike]

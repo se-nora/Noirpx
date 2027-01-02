@@ -2,7 +2,7 @@
 id: material-visual-states
 title: Heat glow, see-through gases, liquid motion and phase tint
 status: todo
-priority: 58
+priority: 6
 complexity: 8
 runner: claude
 epic: graphics

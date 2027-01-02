@@ -125,8 +125,8 @@ world bounds. Its exact shape is the implementer's choice, within these limits:
 - [ ] `## Result` lists every deleted test with its reason; no other assertion is
       weakened.
 - [ ] Digest pins and `Tests/ScenarioFingerprints/` are unchanged.
-- [ ] `scripts/checks.sh <worktree> --quick` and `--full` pass; the macOS and iOS
-      builds succeed with no new warning.
+- [ ] `scripts/checks.sh <worktree> --quick` and `--full` pass; the macOS
+      build succeeds with no new warning.
 - [ ] The Release macOS app, launched muted, shows a Cave Run, a streamed run and
       a sandbox scenario as before.
 - [ ] Pure refactor: no showcase scenario.

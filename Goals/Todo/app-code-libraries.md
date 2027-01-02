@@ -148,7 +148,8 @@ Pure refactor: no showcase scenario.
    others are in `Sources/GameAudio/`.
 2. `swift package dump-package` shows `GameAudio` depending only on `SimulationCore` (plus a C-family shim, if one
    exists). No file in it imports `GamePresentation`.
-3. The macOS and iOS Simulator apps both build (build iOS explicitly) with no warnings, and
+3. The macOS app and, because the moved code has iOS-only parts, the iOS Simulator app (`scripts/checks.sh
+   <worktree> --ios`; the merge checks do not build it) build with no warnings, and
    `Tests/WarningBaseline.txt` gains no line.
 4. `grep -rn "Bundle.main\|bundle: Bundle = " Sources/GameAudio` finds nothing.
 5. No test is lost: hosted plus package test totals match before and after, apart from additions listed by name.

@@ -17,21 +17,23 @@ refinement-costs-po: 0.35
 
 ## Why
 
-The builds of the merge checks run one after another: 741 s in the after run of `test-suite-profile-and-prune` without
-the ThreadSanitizer build (loaded, indicative only). Their output directories differ, so two could run at once. Each
-build already uses several cores, so the saving is uncertain and is measured before anything changes.
+The builds of the merge checks run one after another: 536 s in the after run of `test-suite-profile-and-prune`, not
+counting its iOS Simulator and ThreadSanitizer builds (loaded, indicative only). Their output directories differ, so two
+could run at once. Each build already uses several cores, so the saving is uncertain and is measured before anything
+changes.
 
 ## Scope
 
-- The builds of `checks.sh --merge` only: macOS app, iOS Simulator app, package release, hosted-test build, smoke build.
-  At most two at once.
+- The builds of `checks.sh --merge` only: macOS app, package release, hosted-test build, smoke build. At most two
+  at once.
 - Prototype first, outside `checks.sh`, in two states: cold, and after a one-line change in `Sources/SimulationCore`.
   Record peak memory.
 - Change `checks.sh` only if the rule in Acceptance is met. If builds overlap, define how much free memory they need and
   build in series below it.
 - `test-suite-lane-saving` has settled whether `checks.sh` keeps any code that runs steps side by side; build on what it
   left.
-- The TSan build stays alone and unchanged. Narrowing it to `SimulationCoreTests` is dropped: merges no longer run it.
+- The iOS Simulator and TSan builds, which only `--full` runs, stay alone and unchanged. Narrowing the
+  TSan build to `SimulationCoreTests` is dropped: merges no longer run it.
 - Update rows (c) "overlapping the builds" and (e) "building only `SimulationCoreTests` for TSan" of the table in
   `docs/test-suite-audit.md`.
 
@@ -45,7 +47,7 @@ test changes.
   pair in series and the median saving is at least 120 s, and the cold median is not slower. Otherwise `checks.sh` is
   unchanged and the table is the delivery.
 - If builds overlap:
-  - the macOS, iOS and package release builds keep their own log, failure marker and `scripts/warning-gate.py` call, and
+  - the macOS and package release builds keep their own log, failure marker and `scripts/warning-gate.py` call, and
     a self-test shows that a warning in either overlapping build fails the run;
   - a self-test shows that a failing or timed-out build stops the other, keeps its exit code and leaves no process;
   - a self-test with too little free memory shows the builds run in series.

@@ -136,8 +136,8 @@ Names and line numbers are from 2026-12-30; search again before editing.
       unmodified.
 - [ ] The wand is not part of `sessionDigest` or `stateDigest`. Digest pins,
       replay gate results and `Tests/ScenarioFingerprints/` are unchanged.
-- [ ] `scripts/checks.sh <worktree> --quick` and `--full` pass; the macOS and iOS
-      builds succeed with no new warning.
+- [ ] `scripts/checks.sh <worktree> --quick` and `--full` pass; the macOS
+      build succeeds with no new warning.
 - [ ] In the Release macOS app, launched muted, a Cave Run and a streamed run
       cast, spend and regain mana, and keep it over a save and load.
 - [ ] Pure refactor: no showcase scenario.

@@ -81,7 +81,7 @@ macOS).
 - Pausing or backgrounding while FIRE is held stops the cast, and it does not
   resume by itself.
 - macOS input tests pass unmodified and the iOS Simulator app builds without
-  warnings.
+  warnings (`scripts/checks.sh <worktree> --ios`; the merge checks do not build it).
 - The Result lists what was not observed on iOS; real two-finger play stays
   unverified until someone tries it on a device (does not block delivery).
 - No showcase scenario: sandbox playback has no touch input; the Result says so.

@@ -99,8 +99,7 @@ modifiers or modifiers in save-slot rows; any Cave Run rule.
   example Hardcore healing to full in the first sanctuary), a test asserts it
   within the time box, and its fingerprint is recorded. The sandbox runner gets
   what it needs to set modifiers.
-- The macOS app builds and launches muted, the iOS build passes, with no new
-  warnings.
+- The macOS app builds and launches muted, with no new warnings.
 
 ## Result
 

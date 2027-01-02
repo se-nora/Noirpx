@@ -284,8 +284,8 @@ table and the pillars. Keep the table current when goals land.
   benchmarks, all of `AppleHostTests`, the script
   self-tests, the asset and repository gates, the phased replay gate under
   ThreadSanitizer and the headless smoke test. The merge gate (`--merge`) is the
-  same without the ThreadSanitizer replay, which `main` gets in its periodic
-  full check. Both fail closed: a skip point
+  same without the iOS Simulator build and the ThreadSanitizer replay, which
+  `main` gets in its periodic full check. Both fail closed: a skip point
   missing from `Tests/skip-list.tsv`, a test file in no target and an uncalled
   test script each fail them, and they print the executed and skipped counts.
   `merge-goal.sh` runs `--merge` for `--checks quick` and `--checks full` alike, so

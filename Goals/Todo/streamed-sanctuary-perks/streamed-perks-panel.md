@@ -60,8 +60,7 @@ Holy Mountain, and walking away closes them while the world keeps running.
 - The `streamed-sanctuary-perks` showcase scenario is re-rendered with the altar
   visible, its MP4 path in the QA evidence, or `## Result` says why the scenario
   renderer cannot draw it.
-- The macOS app builds and launches muted, the iOS build passes, with no new
-  warnings.
+- The macOS app builds and launches muted, with no new warnings.
 
 ## Result
 

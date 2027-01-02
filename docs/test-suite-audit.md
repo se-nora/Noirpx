@@ -25,7 +25,7 @@ quiet machine. Summed per-test seconds are not step wall time, because the unit 
 
 | file in `test-suite-audit/` | content |
 |---|---|
-| `steps.tsv` | every step of `--full`: wall and CPU seconds, lane, whether `--rerun` runs it |
+| `steps.tsv` | every step of `--full` at the measured commit: wall and CPU seconds, lane, whether `--rerun` ran it then (`--rerun` no longer builds the iOS app) |
 | `unit-tests.tsv` | every XCTest unit test, ranked, with sampled cause and first-round verdict (CPU per test not measured) |
 | `hosted-tests.tsv` | every hosted test, ranked, with first-round verdict |
 | `sampled-causes.tsv` | the 83 tests with stack samples and their shares |
@@ -81,9 +81,10 @@ tests from the goal's own commit. The hosted "before" column comes from the base
 
 ## Step times
 
-`--rerun` runs the steps marked "yes". The baseline and call 1 are before the change, call 1 only up to where it was
-cut. "Cores" is the after run's CPU time over its wall time, shown for steps of 5 s or more. The hosted app is not a
-child of the shell, so the hosted steps' CPU time leaves it out.
+The `--rerun` column and the `--rerun` total describe `--rerun` as it was at the measured commit, where it ran the
+steps marked "yes"; `--rerun` no longer builds the iOS app. The baseline and call 1 are before the change, call 1 only
+up to where it was cut. "Cores" is the after run's CPU time over its wall time, shown for steps of 5 s or more. The
+hosted app is not a child of the shell, so the hosted steps' CPU time leaves it out.
 
 | step | lane after | `--rerun` | baseline wall s | call 1 wall s | call 1 CPU s | after wall s | after CPU s | cores |
 |---|---|---|---|---|---|---|---|---|
@@ -468,7 +469,7 @@ what the first deferred, by `test-suite-fable-verdicts`.
   passed, both before the branch was rebased. The changed hosted classes passed.
 
 The gate proof for the second round's final tree is the merge gate of `merge-goal.sh`, which leaves out the
-ThreadSanitizer replay, and then the full check of `main`, which runs it.
+ThreadSanitizer replay and the iOS Simulator build, and then the full check of `main`, which runs both.
 
 Every verdict is a Fable subagent's, given on evidence without the pass's opinion. The pass adds no opinion of its own
 on any test. Statuses: **kept**, **done** (carried out), **overtaken** (other work removed the test first), **not done**
@@ -950,7 +951,7 @@ Classes under 5 s were not packeted in the first round, which cut at 5 s: 416 cl
 ## Not verified
 
 - No timing on a quiet machine; no time saving is measured in wall time.
-- No iOS test run beyond the gate's iOS Simulator build.
+- No iOS test run beyond the iOS Simulator build of `--full`.
 - Second round: `scripts/checks.sh --quick` and a macOS Release launch passed. The whole hosted suite, `--full` and a
   build of each commit on its own were not run before delivery. The TSan gate was not repeated after the rebase; the
   full check of `main` runs it.

@@ -53,7 +53,7 @@ panel. Once shop wands differ (`shop-wand-variety`), buying one is a blind draw.
   opened: no value or spell name is cut off, and the readout covers neither the
   inspected row nor the touch controls.
 - [ ] Mouse clicks and buy keys behave as before.
-- [ ] macOS and iOS builds pass. `## Result` says that touch feel on a device is
+- [ ] The macOS build passes. `## Result` says that touch feel on a device is
   unverified, and why no showcase scenario fits (the sandbox holds no
   sanctuary).
 

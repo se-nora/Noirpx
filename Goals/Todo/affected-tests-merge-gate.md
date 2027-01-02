@@ -18,8 +18,9 @@ change can reach. When there is any doubt it runs everything, and the periodic f
 
 The project owner also decided on 2026-12-30 that the ThreadSanitizer replay leaves the merge gate and runs only in the
 periodic full check of `main`. The goal `merge-gate-without-tsan-replay` builds that as `checks.sh --merge`: `--full`
-without the ThreadSanitizer build and replay. Do not start this goal before that one has merged: both edit the same
-part of `checks.sh`, and `--affected` builds on `--merge`. Below, "the whole gate" is `--merge`.
+without the ThreadSanitizer build and replay. The iOS Simulator build is left out of `--merge` in the same way. Do not
+start this goal before that one has merged: both edit the same part of `checks.sh`, and `--affected` builds on
+`--merge`. Below, "the whole gate" is `--merge`.
 
 Estimated saving, from the changed files of 261 merges since 2026-12-10 and the step times of the laned `checks.sh` of
 `test-suite-profile-and-prune` (whole gate about 70 minutes of summed step time). It is a calculation, not a measured
@@ -30,8 +31,8 @@ run:
 | Test targets as they are | 89 | 32 min | 11.6 min |
 | `SimulationCoreTests` split in two (part 4) | 123 | 33 min | 16.7 min |
 
-The figures still count the ThreadSanitizer replay as part of the gate, so what this goal saves on top of `--merge` is
-smaller. 110 of the 242 change the simulation core and save nothing. Lanes run side by side, so the saving on the clock is
+The figures still count the iOS Simulator build and the ThreadSanitizer replay as part of the gate, so what this goal
+saves on top of `--merge` is smaller. 110 of the 242 change the simulation core and save nothing. Lanes run side by side, so the saving on the clock is
 smaller than the sums above.
 
 ## The merge script's side

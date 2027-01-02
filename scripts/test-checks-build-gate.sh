@@ -11,7 +11,8 @@
 # once, before its first step. --quick runs the static checks first and the
 # hosted-test-watchdog and footprint-run self-tests only when scripts/ changed,
 # and --full, --merge, --rerun and --scripts run exactly their steps, --merge
-# those of --full without the ThreadSanitizer replay, --scripts without a
+# those of --full without the iOS Simulator build and the ThreadSanitizer
+# replay, neither --quick nor --rerun builds for iOS, --scripts runs without a
 # slot except for the build that a changed showcase-videos.sh needs, and every
 # self-test step of --full is one of --scripts too. A failing, killed or
 # signalled run of --full's or --scripts' lanes ends with the right exit code and
@@ -712,7 +713,7 @@ case_C1() {
 case_C2() {
     mkdir -p "$logs"
     : > "$logs/ios-simulator.gate-failed"
-    start --quick NOIRPX_WARNING_GATE=1
+    start --ios
     if await 60; then
         want "the run did not pass" [ "$(cat "$work/rc")" = 0 ]
         want "the clean step did not pass" \
@@ -800,6 +801,16 @@ case_P1() {
         want "the build output is not on the screen" has 'fake: compiling' "$work/out"
         want "the build had no wait mark" called 'swift list-release mark=build-wait'
         want "a marker was left" no_marker
+    fi
+    finish
+}
+
+case_P3() {
+    start --quick NOIRPX_WARNING_GATE=1
+    if await 60; then
+        want "the run did not pass" [ "$(cat "$work/rc")" = 0 ]
+        want "the macOS app was not built" ran 'build mac-debug'
+        want "the iOS Simulator app was built" lacks 'xcodebuild ios' "$work/calls"
     fi
     finish
 }
@@ -942,7 +953,6 @@ case_N1() {
         want "not exactly the --rerun steps" steps_are \
             simcore-layout edit-convention legacy-input 'test inventory' \
             'build mac-debug' 'warning gate mac-debug' \
-            'build ios-simulator' 'warning gate ios-simulator' \
             'build package-release' 'warning gate package-release' \
             'hosted tests macOS Release build' 'headless smoke app build' \
             'unit tests, default and slow tier'
@@ -1032,10 +1042,12 @@ PYTHON
 }
 
 # whole_run <mode>: --full or --merge from start to end: its steps in their order,
-# all builds first. --merge names the two ThreadSanitizer steps as skipped.
+# all builds first. --merge names the iOS Simulator build and the two
+# ThreadSanitizer steps as skipped.
 whole_run() {
     whole_mode="$1"; skipped=""
-    [ "$whole_mode" = --full ] || skipped="skipped "
+    set -- 'warning gate ios-simulator'
+    [ "$whole_mode" = --full ] || { skipped="skipped "; set --; }
     cat > "$wt/scripts/run-unit-tests.py" <<'EOF'
 import os
 with open(os.path.join(os.environ["FAKE_WORK"], "benchmark-gate"), "w") as out:
@@ -1056,7 +1068,7 @@ EOF
         want "not exactly the $whole_mode steps" steps_are \
             'warning gate self-test' 'checks build gate self-test' \
             'build mac-debug' 'warning gate mac-debug' \
-            'build ios-simulator' 'warning gate ios-simulator' \
+            "${skipped}build ios-simulator" "$@" \
             'build package-release' 'warning gate package-release' \
             'test inventory self-test' 'test inventory' \
             'unit tests, default and slow tier' 'snapshot churn guard' \
@@ -1499,6 +1511,7 @@ spawn_and_wait 09 "S3 SIGTERM of checks.sh alone" stop_case TERM ""
 spawn_and_wait 10 "S4 SIGHUP of the process group" stop_case HUP -
 spawn_and_wait 12 "P1 an in-time swift test list" case_P1
 spawn_and_wait 13 "P2 an in-time failing build" case_P2
+spawn_and_wait 48 "P3 --quick with the warning gate builds no iOS app" case_P3
 spawn_and_wait 14 "M1 a grown baseline leaves no marker" case_M1
 spawn_and_wait 15 "M2 a malformed baseline leaves no marker" case_M2
 spawn_and_wait 17 "M4 a warning the branch baselined marks" case_M4
@@ -1517,7 +1530,7 @@ spawn_and_wait 29 "N3 --scripts builds for a changed showcase script, in a slot"
 spawn_and_wait 30 "N4 --scripts has every self-test of --full" case_N4
 spawn_and_wait 40 "N5 --tsan-build builds what --tsan of the replay gate tests" case_N5
 spawn_and_wait 31 "L1 --full runs its steps and no others" whole_run --full
-spawn_and_wait 41 "L1 --merge runs them without the ThreadSanitizer replay" whole_run --merge
+spawn_and_wait 41 "L1 --merge runs them without the iOS build and the ThreadSanitizer replay" whole_run --merge
 spawn_and_wait 32 "L2 a failing lane stops the others" case_L2
 spawn_and_wait 33 "L3 SIGTERM of checks.sh alone stops the lanes" signalled_lanes TERM "" 143
 spawn_and_wait 34 "L3 SIGINT of checks.sh alone stops the lanes" signalled_scripts_lanes INT "" 130

@@ -120,8 +120,8 @@ finishing function.
 - [ ] `## Result` lists every deleted test with its reason; no other assertion is
       weakened.
 - [ ] Digest pins and `Tests/ScenarioFingerprints/` are unchanged.
-- [ ] `scripts/checks.sh <worktree> --quick` and `--full` pass; the macOS and iOS
-      builds succeed with no new warning.
+- [ ] `scripts/checks.sh <worktree> --quick` and `--full` pass; the macOS
+      build succeeds with no new warning.
 - [ ] No new showcase scenario: the existing videos show the change.
 
 ## Result

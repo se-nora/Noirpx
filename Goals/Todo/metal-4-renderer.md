@@ -17,7 +17,7 @@ The project owner accepts dropping older systems for Metal 4, and decided on 202
 supports it. The iOS Simulator SDK 27.3 ships the `MTL4` headers, but Swift code using the API does not compile for it:
 `MTLGPUFamily.metal4`, `makeMTL4CommandQueue`, `makeCommandAllocator`, `MTL4ArgumentTableDescriptor` and `makeCompiler`
 are missing there. The same code compiles for iOS devices and macOS. Moving earlier would cost the Simulator build that
-`scripts/checks.sh` runs.
+`scripts/checks.sh --full` runs on `main`.
 
 Check each new Xcode with this command. While it prints an error, the goal stays blocked:
 
@@ -45,8 +45,8 @@ Out of scope: changes to the picture, MetalFX, ray tracing and machine-learning 
 ## Acceptance
 
 - Headless captures of the same frames are identical before and after, and scenario fingerprints are unchanged.
-- `scripts/checks.sh <worktree> --full` exits 0, including the iOS Simulator build, with no new warning and no weakened,
-  skipped or removed test.
+- `scripts/checks.sh <worktree> --full` and `scripts/checks.sh <worktree> --ios` (the iOS Simulator build; the merge
+  checks do not build it) exit 0, with no new warning and no weakened, skipped or removed test.
 - The macOS app, launched muted, and the iOS app in the Simulator each draw a lit cave with no renderer error and no
   Metal validation error.
 - `## Result` gives CPU encode and GPU time before and after. Neither is worse beyond run-to-run noise.

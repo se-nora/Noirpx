@@ -213,10 +213,12 @@ wall time for either tier:
 
 `scripts/checks.sh <worktree> --quick|--full|--merge|--rerun|--scripts|--ios` runs the same checks for a
 goal worktree, reusing that worktree's `.build` directory (SwiftPM's default
-scratch path), `DerivedData/mac` and `DerivedData/ios-simulator` (the Debug app
-builds above) and, for `--full`, `--merge` and `--rerun`, `DerivedData/mac-release-testable` (the
-testable Release build the host tests run against) and `DerivedData/mac-release`
-(the plain Release app the headless smoke test drives), so a second run with no
+scratch path), `DerivedData/mac` (the Debug macOS app build above),
+`DerivedData/ios-simulator` (the iOS Simulator app, `--full` and `--ios` only)
+and, for `--full`, `--merge` and `--rerun`, `DerivedData/mac-release-testable`
+(the testable Release build the host tests run against) and
+`DerivedData/mac-release` (the plain Release app the headless smoke test
+drives), so a second run with no
 source change is incremental. Each step prints its start time and elapsed
 seconds. Concurrent runs in one worktree are not supported (they would
 share the `.build` lock); different worktrees build independently. Checks
@@ -238,9 +240,10 @@ it fails every build, day-to-day ones included. Each checks build writes
 `python3 scripts/warning-gate.py --logs <log>` checks that log for other
 warnings (linker, build tools). The builds are the package with its tests
 (`swift test list`, in release, in debug for `--ios`), the macOS app with
-`AppleHostTests` and the iOS Simulator app; `--quick` builds the apps only
+`AppleHostTests` and the iOS Simulator app. `--quick` builds the macOS app only
 with `NOIRPX_WARNING_GATE=1`, which delivery sets for a branch that changes
-code. The gate fails on a warning missing from `Tests/WarningBaseline.txt`
+code; only `--full` and `--ios` build the iOS app. The gate fails on a warning
+missing from `Tests/WarningBaseline.txt`
 (file and message, with a count, so moving lines changes nothing); a baselined
 one absent from the log passes. Such a warning prints only when the step that
 emits it runs, so read the output of day-to-day builds too. The checks build
@@ -371,12 +374,14 @@ test drives a plain Release build in `DerivedData/mac-release`; the two have
 separate folders because a build of one kind leaves modules the other cannot
 reuse. `iOSDeviceTests` (physical iPhone) is the only suite outside it.
 
-`--merge` is the merge gate: `--full` without the ThreadSanitizer build and
-replay, which it names as skipped. The loop's periodic full check of `main` runs
-`--full`, so a data race in the phased schedule can be on `main` until that check
-finds it. The replay costs a build of its own and a slow run, and only a change to
-code that several threads share can make it fail; run it by hand for such a
-change (`docs/interfaces/core-grid-commands.md`).
+`--merge` is the merge gate: `--full` without the iOS Simulator build and without
+the ThreadSanitizer build and replay, which it names as skipped. The loop's
+periodic full check of `main` runs `--full`, so code that does not compile for
+iOS, or a data race in the phased schedule, can be on `main` until that check
+finds it. `--ios` builds the iOS Simulator app by hand. The replay costs a build
+of its own and a slow run, and only a change to code that several threads share
+can make it fail; run it by hand for such a change
+(`docs/interfaces/core-grid-commands.md`).
 
 `--quick` is the faster check for work in progress; `merge-goal.sh` runs
 `--merge` for `--checks quick` and `--checks full` alike (`--checks none` is for
@@ -562,7 +567,8 @@ run, launch the built app's executable with it:
 NOIRPX_SAVE_DIR="$PWD/.goal/saves" <path to Noirpx.app>/Contents/MacOS/Noirpx
 ```
 
-An iOS Simulator build is optional for platform-specific work:
+The full check of `main` builds the iOS Simulator app; no merge check does. To
+build it by hand, for work on the iOS app itself:
 
 ```sh
 xcodebuild -project Noirpx.xcodeproj -scheme Noirpx -configuration Debug \

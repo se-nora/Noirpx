@@ -45,10 +45,11 @@
 # --full, --rerun) or package-debug (--ios) is `swift test list` as the
 # unit-test step runs it, which then has nothing left to build; its log holds
 # SwiftPM's stderr (progress and diagnostics) and the test ids go to
-# <build>.tests beside it, off the screen; mac-debug (build-for-testing) and
-# ios-simulator run in --full, --rerun and --ios, and in --quick only with
+# <build>.tests beside it, off the screen; mac-debug (build-for-testing) runs
+# in --full, --merge, --rerun and --ios, and in --quick only with
 # NOIRPX_WARNING_GATE=1, which merge-goal.sh sets when it delivers a branch
-# that changes code.
+# that changes code; ios-simulator runs only in --full, which main gets
+# periodically, and in --ios, which is run by hand.
 #
 # A tool prints its warnings only when the step that emits them runs, so a
 # build whose log holds a warning the baseline lacks leaves
@@ -109,9 +110,9 @@
 #
 # --full and --rerun set NOIRPX_BENCHMARK_GATE=1: lighting benchmarks take minimal samples.
 # --full runs every automated test; main gets it periodically. --merge is the
-# merge gate: --full without the ThreadSanitizer build and replay of the phased
-# schedule, which are named as skipped. What this header says of --full holds for
-# --merge too. --quick is the
+# merge gate: --full without the iOS Simulator build and without the
+# ThreadSanitizer build and replay of the phased schedule, which are named as
+# skipped. What else this header says of --full holds for --merge too. --quick is the
 # faster check for work in progress: no slow tier, no app host tests. It runs
 # the static checks and the test inventory first, and the
 # hosted-test-watchdog and footprint-run self-tests only when scripts/ differs
@@ -331,14 +332,16 @@ skip_note() {
     printf -- '--- skipped: %s (%s does not differ from main) ---\n' "$1" "$2"
 }
 
-# tsan_step <run_step arguments>: a step of the ThreadSanitizer replay, which
-# --merge leaves to the full check of main.
+# left_to_main <step name>: true with --merge, which leaves the step to the full
+# check of main and says so.
+left_to_main() {
+    [ "$mode" = --merge ] || return 1
+    printf -- '--- skipped: %s (runs in the full check of main) ---\n' "$1"
+}
+
+# tsan_step <run_step arguments>: a step of the ThreadSanitizer replay.
 tsan_step() {
-    if [ "$mode" = --merge ]; then
-        printf -- '--- skipped: %s (runs in the full check of main) ---\n' "$1"
-    else
-        run_step "$@"
-    fi
+    left_to_main "$1" || run_step "$@"
 }
 
 # lane <name> <function>: run the function's steps in the background, beside the
@@ -564,7 +567,6 @@ case "$mode" in
     run_step "checks build gate self-test" sh scripts/test-checks-build-gate.sh
     if [ "${NOIRPX_WARNING_GATE:-0}" = 1 ]; then
         build_and_gate mac-debug xcodebuild_mac build-for-testing
-        build_and_gate ios-simulator xcodebuild_ios build
     fi
     build_and_gate package-release swift_test_list release
     run_step "unit tests" python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
@@ -586,11 +588,12 @@ case "$mode" in
     ;;
   --full|--merge)
     # Every automated test in the repository except iOSDeviceTests (it needs a
-    # physical iPhone) and, with --merge, the ThreadSanitizer replay.
+    # physical iPhone) and, with --merge, the ThreadSanitizer replay. --merge
+    # leaves out the iOS Simulator build too.
     run_step "warning gate self-test" sh scripts/test-warning-gate.sh
     run_step "checks build gate self-test" sh scripts/test-checks-build-gate.sh
     build_and_gate mac-debug xcodebuild_mac build-for-testing
-    build_and_gate ios-simulator xcodebuild_ios build
+    left_to_main "build ios-simulator" || build_and_gate ios-simulator xcodebuild_ios build
     build_and_gate package-release swift_test_list release
     # Tests/skip-list.tsv names every file that may skip; the env-gated ones
     # (slow tier, benchmarks) are switched on here.
@@ -637,7 +640,6 @@ case "$mode" in
     run_step "legacy-input" sh scripts/legacy-input-check.sh
     run_step "test inventory" python3 scripts/check-test-inventory.py
     build_and_gate mac-debug xcodebuild_mac build-for-testing
-    build_and_gate ios-simulator xcodebuild_ios build
     build_and_gate package-release swift_test_list release
     run_step "hosted tests macOS Release build" build_hosted_release
     run_step "headless smoke app build" build_smoke_app

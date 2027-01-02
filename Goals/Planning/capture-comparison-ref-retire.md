@@ -9,6 +9,8 @@ depends: [capture-comparison-ref-mode, continuous-world-default-run]
 blocked-by: []
 areas: [capture-tools]
 runner: claude
+refinement-costs: 3.20
+refinement-costs-manager: 3.20
 ---
 
 ## Why

@@ -6,7 +6,7 @@ priority: 40
 complexity: 8
 epic: materials
 depends: [detached-terrain-spike]
-blocked-by: [nora-decision-cut-free-terrain]
+blocked-by: []
 areas: [sim-engine, sim-rules, persistence-core, sandbox-scenarios]
 ---
 

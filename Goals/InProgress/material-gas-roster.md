@@ -1,7 +1,7 @@
 ---
 id: material-gas-roster
 title: Smoke, toxic, flammable, spore, and vapour gases
-status: todo
+status: inprogress
 priority: 50
 complexity: 8
 runner: claude

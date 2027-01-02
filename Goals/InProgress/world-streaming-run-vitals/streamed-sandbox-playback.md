@@ -1,7 +1,7 @@
 ---
 id: streamed-sandbox-playback
 title: Play streamed showcase scenarios in the app sandbox
-status: todo
+status: inprogress
 priority: 60
 complexity: 6
 epic: testing

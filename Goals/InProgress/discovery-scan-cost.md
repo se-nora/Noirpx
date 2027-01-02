@@ -1,7 +1,7 @@
 ---
 id: discovery-scan-cost
 title: Measure and cut the per-frame material discovery scan
-status: todo
+status: inprogress
 priority: 40
 complexity: 4
 epic: performance

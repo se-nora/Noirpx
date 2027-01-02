@@ -6,7 +6,7 @@ priority: 45
 complexity: 4
 epic: player
 depends: [ragdoll-world-response]
-blocked-by: [nora-decision-hair-in-currents]
+blocked-by: []
 areas: [ragdoll, character]
 runner: claude
 ---

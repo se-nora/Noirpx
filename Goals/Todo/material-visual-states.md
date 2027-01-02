@@ -1,6 +1,6 @@
 ---
 id: material-visual-states
-title: Heat glow, emissive light, transparency, and texture
+title: Heat glow, see-through gases, liquid motion and phase tint
 status: todo
 priority: 58
 complexity: 8
@@ -12,10 +12,15 @@ areas: [renderer]
 ---
 
 ## Why
-Every material renders as one flat palette color. New liquids, gases, and rock tiers would be unreadable, and heat, burning, and phase are invisible. Noita's materials are legible because lava and fire glow, gases are translucent, liquids shimmer, and solids have texture.
+A material's state is mostly invisible. Cells draw in one of four fixed shades per material (`MaterialPresentation`), whatever their temperature. Fire, lava and magic liquid give light, and burning pitch and oil change colour, but hot rock or metal looks cold, and burning coal and wood give light in their unburnt colours. Gas cells are opaque, and liquids only switch between shades. Noita's materials are legible because heat glows, gases are translucent, and liquids shimmer.
 
 ## Scope
-Add a per-material render profile: base palette, emissive brightness driven by heat and burning, alpha for gases, surface motion for liquids, deterministic texture noise for powders and solids, freeze and melt tint, and stain overlays on entities. Rendering reads the published snapshot and never mutates the world or changes the digest.
+Extend the per-material rows in `MaterialPresentation` with: brightness driven by heat and burning, alpha for gases, surface motion for liquids, freeze and melt tint, and stain overlays on entities. Rendering reads the published snapshot and never mutates the world or changes the digest.
+
+Out of scope: the texture of powders and solids (`material-texture-spike`, then `material-textures`). Showing the background behind fire and steam is `world-background-biome-blend`; whichever lands second reuses the other's blend.
 
 ## Acceptance
-- Lava and fire glow; gases render semi-transparent; water and ice tint by phase; powder and rock show distinct texture; stains are visible on the player and creatures. - Rendering the same snapshot twice is byte-identical and leaves the digest unchanged. - A fixed-seed capture gallery shows every material in each phase. - No creature or material draw crosses the viewport clip.
+- Hot and burning materials visibly glow, and lava and fire still do; gases render semi-transparent; water and ice tint by phase; stains are visible on the player and creatures.
+- Rendering the same snapshot twice is byte-identical and leaves the digest unchanged.
+- A fixed-seed capture gallery shows every material in each phase.
+- No creature or material draw crosses the viewport clip.

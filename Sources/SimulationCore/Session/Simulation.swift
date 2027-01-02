@@ -727,7 +727,8 @@ public struct Simulation {
             projectiles: projectiles.map { $0.snapshot() },
             debris: debris.map { $0.snapshot() },
             rigidBodies: rigidBodies.map { RigidBodySnapshot(from: $0) },
-            chunkFlows: sortedChunkFlows
+            chunkFlows: sortedChunkFlows,
+            ambientField: ambientField
         )
     }
 

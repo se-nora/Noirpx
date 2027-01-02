@@ -23,7 +23,7 @@ panel. Once shop wands differ (`shop-wand-variety`), buying one is a blind draw.
 - Pointing at a wand row shows that offer's mana, mana regeneration, cast delay,
   recharge, spread and loaded spells, with the assembly panel's names and units.
 - Layout is the spec's choice. The shop already reserves a one-line hover label
-  (fed by `hoveredMaterialName` today), but five stats and three spell names do
+  (fed by `hoveredMaterialLabel` today), but five stats and three spell names do
   not fit one line on a narrow portrait screen, so the readout may wrap.
 - Touch: iOS HUD actions fire on touch-down
   (`InputMetalView_iOS.touchesBegan`). Assumption (product owner):

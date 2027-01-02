@@ -55,8 +55,9 @@ iOS.
 The whole screen, HUD included, is drawn by the Metal renderer. Selectable
 materials are the ones discovered in the current session (present, during a
 cave run, anywhere in the cave, on screen or not, and during a streamed run, in
-the 427-cell view around the focus). Hovering a cell shows its material name at
-the bottom left of the screen.
+the 427-cell view around the focus). Hovering a cell shows its material name
+and temperature at the bottom left of the screen; an empty cell shows its
+biome's temperature.
 
 Materials: rock, sand, water, fire, pitch, lamp oil, steam, lava, acid, blood,
 slime, ice, gunpowder, gold, and magic liquid. Powders fall and pile, liquids

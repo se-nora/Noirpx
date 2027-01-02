@@ -146,4 +146,4 @@ is the authoritative source for the file-tool rules, and the repository
 
 Referenced from `AGENTS.md` and `README.md` ("Build and test" → agent
 conventions). Guarded by `scripts/edit-convention-check.sh`, run as part of
-`scripts/checks.sh --quick/--full/--ios`.
+every `scripts/checks.sh` mode.

@@ -100,7 +100,8 @@ with each other and with the constant, and they stay valid for any value.
 Release (all AppleHostTests)". `--quick` runs no app host tests: with
 `NOIRPX_WARNING_GATE=1` it only compiles the `AppleHostTests` target (the
 macOS Debug build-for-testing), so the golden hash is checked by `--full`
-and `--merge` (the merge gate) and by running the class by hand.
+and `--merge` (the merge gate), by `--affected` when the change reaches the
+hosted tests, and by running the class by hand.
 
 ## Platform
 

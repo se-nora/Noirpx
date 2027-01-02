@@ -288,8 +288,15 @@ table and the pillars. Keep the table current when goals land.
   `main` gets in its periodic full check. Both fail closed: a skip point
   missing from `Tests/skip-list.tsv`, a test file in no target and an uncalled
   test script each fail them, and they print the executed and skipped counts.
-  `merge-goal.sh` runs `--merge` for `--checks quick` and `--checks full` alike, so
-  nothing reaches `main` untested; `--quick` is for work in progress.
+  `--affected` is `--merge` without the unit test targets, hosted tests,
+  headless smoke test and other long steps that nothing in the change can
+  reach (`scripts/affected-checks.py`); any doubt runs everything. For
+  `--checks quick` and `--checks full` alike, `merge-goal.sh` runs `--affected`
+  when the script on `main` says something can be left out and `--merge`
+  otherwise (a `main-red-*` goal gets `--full` in place of either); `--quick` is
+  for work in progress. The selection cannot see every dependency (a path built
+  at run time or read inside a library), so what it wrongly leaves out is found
+  only by the periodic `--full` of `main`, which runs everything.
 
 ### Baselines (development Mac: Apple M3, 8 cores, macOS 27.2.1, Xcode 27.2)
 

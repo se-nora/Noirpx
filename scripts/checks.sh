@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run verification checks for a Noirpx goal worktree.
 #
-# usage: scripts/checks.sh <worktree-path> [--quick|--full|--merge|--rerun|--scripts|--ios]
+# usage: scripts/checks.sh <worktree-path> [--quick|--full|--merge|--affected|--rerun|--scripts|--ios]
 #
 # Builds reuse this worktree's own directories: .build (SwiftPM's default
 # scratch path), DerivedData/mac and DerivedData/ios-simulator (the Debug app
@@ -114,25 +114,34 @@
 # ThreadSanitizer build and replay of the phased schedule, which are named as
 # skipped. What else this header says of --full holds for --merge too. --quick is the
 # faster check for work in progress: no slow tier, no app host tests. It runs
-# the static checks and the test inventory first, and the
+# the static checks, the test inventory and the declared-read check
+# (affected-checks.py reads, in every mode but --ios) first, and the
 # hosted-test-watchdog and footprint-run self-tests only when scripts/ differs
 # from where the branch left main (committed, uncommitted or untracked), or
 # when git cannot tell.
 # --rerun is the short gate for a branch that passed --merge before main moved:
-# the static checks, the test inventory, every build --merge does (the hosted
-# test bundle included, not run) with the warning gate, and all unit tests with
-# the slow tier. No hosted tests, ThreadSanitizer replay or script self-tests.
+# the static checks, the test inventory, the declared-read check, every build
+# --merge does (the hosted test bundle included, not run) with the warning gate,
+# and all unit tests with the slow tier. No hosted tests, ThreadSanitizer replay
+# or script self-tests.
 # --scripts is the gate for a branch that changes only files directly in
 # scripts/, which no build and no Swift test reads (a subfolder may hold test
 # input: hosted tests drive scripts/headless-states/). It runs the static checks,
-# the test inventory and every script self-test. It builds nothing of this
-# package (one self-test compiles a small fixture) and does not queue for a heavy
-# slot, with one exception: when showcase-videos.sh or its self-test changed (or
-# git cannot tell), it builds the CaptureComparison that self-test needs, in a
-# slot.
+# the test inventory, the declared-read check and every script self-test. It
+# builds nothing of this package (one self-test compiles a small fixture) and
+# does not queue for a heavy slot, with one exception: when showcase-videos.sh or
+# its self-test changed (or git cannot tell), it builds the CaptureComparison
+# that self-test needs, in a slot.
+# --affected is --merge without the tests that scripts/affected-checks.py shows no
+# change since main can reach: whole unit test targets, the hosted tests, the
+# memory headroom gate, the snapshot churn guard, the headless smoke run and
+# script self-tests. Each is named as skipped with its reason; every build stays.
+# --rerun takes the same unit test targets out, --quick those and the
+# self-tests. Any doubt runs everything: a list that fails or does not read as
+# complete leaves nothing out, and NOIRPX_AFFECTED_CHECKS=0 never asks for one.
 set -eu
 
-wt="${1:?usage: $0 <worktree-path> [--quick|--full|--merge|--rerun|--scripts|--ios]}"
+wt="${1:?usage: $0 <worktree-path> [--quick|--full|--merge|--affected|--rerun|--scripts|--ios]}"
 mode="${2:---quick}"
 [ -d "$wt" ] || { echo "error: worktree not found: $wt" >&2; exit 1; }
 
@@ -149,7 +158,7 @@ installed="${HOME:-}/.config/opencode/skills/noirpx-loop-v2/scripts/with-slot.sh
 wrapper="${NOIRPX_SLOT_WRAPPER-$installed}"
 if [ -n "$wrapper" ] && [ "${NOIRPX_SLOT_SELF:-}" != "$$" ]; then
     case "$mode" in
-      --quick|--full|--merge|--rerun|--ios)
+      --quick|--full|--merge|--affected|--rerun|--ios)
         export NOIRPX_SLOT_SELF="$$"
         exec "$wrapper" heavy 2 /bin/sh "$0" "$@"
         ;;
@@ -166,8 +175,26 @@ mkdir -p "$LOGS"
 now() { date +%s; }
 ts() { date '+%Y-%m-%dT%H:%M:%S'; }
 
+# What affected-checks.py answered, and the steps this run leaves out on its word
+# (<step name> TAB <reason>).
+selection="$LOGS/selection.tsv"
+left_out_list="$LOGS/left-out.tsv"
+
+# left_out <step name>: true when the selection leaves the step out; prints why.
+left_out() {
+    [ -f "$left_out_list" ] || return 1
+    LC_ALL=C awk -F '\t' -v name="$1" '$1 == name { print $2; found = 1; exit } END { exit !found }' "$left_out_list"
+}
+
 run_step() {
     step_name="$1"; shift
+    step_log="$LOGS/$(printf '%s' "$step_name" | tr -cs 'A-Za-z0-9' '-').log"
+    if step_reason="$(left_out "$step_name")"; then
+        skip_note "$step_name" "$step_reason"
+        # A log of an earlier run must not be counted for this one.
+        rm -f "$step_log" "$step_log.rc" "$step_log.times"
+        return 0
+    fi
     step_start="$(now)"
     step_ts="$(ts)"
     printf '=== %s ===\n' "$step_name"
@@ -175,7 +202,6 @@ run_step() {
     printf '    run     %s\n' "$*"
     # The output also goes to a per-step log, so a summary step can count
     # tests; the exit code travels in a file because a pipe would hide it.
-    step_log="$LOGS/$(printf '%s' "$step_name" | tr -cs 'A-Za-z0-9' '-').log"
     rm -f "$step_log.rc" "$step_log.times"
     # `times` goes to a file because a command substitution resets the
     # children's counters; the pipeline's subshell starts them at zero.
@@ -326,10 +352,9 @@ unchanged() {
     [ -z "$un_new" ]
 }
 
-# skip_note <step name> <what>: say that a step was left out because <what> does
-# not differ from main.
+# skip_note <step name> <reason>: say that a step was left out and why.
 skip_note() {
-    printf -- '--- skipped: %s (%s does not differ from main) ---\n' "$1" "$2"
+    printf -- '--- skipped: %s (%s) ---\n' "$1" "$2"
 }
 
 # left_to_main <step name>: true with --merge, which leaves the step to the full
@@ -544,6 +569,7 @@ script_self_tests() {
     run_step "bundle-sfx-assets self-test" sh scripts/test-bundle-sfx-assets.sh
     run_step "bundle audio origin self-test" sh scripts/test-check-bundle-audio-origin.sh
     run_step "legacy-input self-test" sh scripts/test-legacy-input-check.sh
+    run_step "affected-checks self-test" sh scripts/test-affected-checks.sh
 }
 
 # build_capture_comparison: the one build of --scripts, in a heavy slot of its
@@ -555,7 +581,77 @@ build_capture_comparison() {
     "$@"
 }
 
+# selection_is_complete: true when $selection is a whole answer of
+# `affected-checks.py list`: its header, well-formed lines with at least one unit
+# test target and no name twice, and an end line holding their count.
+selection_is_complete() {
+    LC_ALL=C awk -F '\t' '
+        NR == 1 { if ($0 != "affected-checks 1") bad = 1; next }
+        ended { bad = 1 }
+        $1 == "end" { if (NF != 2 || $2 != (items + 0) "") bad = 1; ended = 1; next }
+        NF != 4 || $1 !~ /^(unit|step|self-test)$/ || $2 !~ /^(run|skip)$/ || $3 == "" || $4 == "" { bad = 1; next }
+        $1 == "unit" { if ($3 !~ /^[A-Za-z0-9_]+$/) bad = 1; units++ }
+        seen[$1 FS $3]++ { bad = 1 }
+        { items++ }
+        END { exit bad || !ended || !units }
+    ' "$selection"
+}
+
+# select_affected: ask what no change since main reaches. Names the unit test
+# targets left out, sets unit_filter to the ones left in and writes
+# $left_out_list. Any doubt leaves nothing out.
+select_affected() {
+    if [ "${NOIRPX_AFFECTED_CHECKS:-1}" = 0 ]; then
+        echo "--- selection: off (NOIRPX_AFFECTED_CHECKS=0); everything runs ---"
+        return 0
+    fi
+    sa_rc=0
+    python3 scripts/affected-checks.py list "$root_real" > "$selection" 2> "$selection.err" || sa_rc=$?
+    sa_cause=""
+    if [ "$sa_rc" -ne 0 ]; then
+        sa_cause="$(sed -n 's/^error: //; $p' "$selection.err")"
+        [ -n "$sa_cause" ] || sa_cause="affected-checks.py list failed with exit $sa_rc"
+    elif ! selection_is_complete; then
+        sa_cause="affected-checks.py list gave an incomplete or malformed answer"
+    fi
+    if [ -n "$sa_cause" ]; then
+        printf -- '--- selection: %s; everything runs ---\n' "$sa_cause"
+        return 0
+    fi
+    # Besides unit test targets, --affected leaves out steps and script
+    # self-tests, --quick self-tests, --rerun nothing.
+    sa_kinds=" "
+    [ "$requested_mode" != --affected ] || sa_kinds=" step self-test "
+    [ "$requested_mode" != --quick ] || sa_kinds=" self-test "
+    LC_ALL=C awk -F '\t' -v kinds="$sa_kinds" \
+        '$2 == "skip" && index(kinds, " " $1 " ") { print $3 "\t" $4 }' "$selection" > "$left_out_list"
+    sa_out="$(LC_ALL=C awk -F '\t' \
+        '$1 == "unit" && $2 == "skip" { printf "--- skipped: unit tests %s (%s) ---\n", $3, $4 }' "$selection")"
+    [ -n "$sa_out" ] || return 0
+    printf '%s\n' "$sa_out"
+    sa_run="$(LC_ALL=C awk -F '\t' '$1 == "unit" && $2 == "run" { printf "%s%s", bar, $3; bar = "|" }' "$selection")"
+    if [ -n "$sa_run" ]; then
+        unit_filter="^($sa_run)[./]"
+    else
+        # No filter matches nothing, so the unit test step itself is left out
+        # (under either of its names).
+        sa_reason="no changed file reaches any unit test target"
+        printf '%s\t%s\n' "unit tests" "$sa_reason" "unit tests, default and slow tier" "$sa_reason" \
+            >> "$left_out_list"
+    fi
+}
+
 overall_start="$(now)"
+
+# --affected runs the --merge body with a selection. A list left by an earlier
+# run never leaves a step out.
+requested_mode="$mode"
+[ "$mode" != --affected ] || mode=--merge
+unit_filter=""
+rm -f "$selection" "$left_out_list"
+if [ "$requested_mode" = --affected ] || [ "$requested_mode" = --rerun ] || [ "$requested_mode" = --quick ]; then
+    select_affected
+fi
 
 case "$mode" in
   --quick)
@@ -563,22 +659,24 @@ case "$mode" in
     run_step "edit-convention" sh scripts/edit-convention-check.sh
     run_step "legacy-input" sh scripts/legacy-input-check.sh
     run_step "test inventory" python3 scripts/check-test-inventory.py
+    run_step "declared reads" python3 scripts/affected-checks.py reads .
     run_step "warning gate self-test" sh scripts/test-warning-gate.sh
     run_step "checks build gate self-test" sh scripts/test-checks-build-gate.sh
     if [ "${NOIRPX_WARNING_GATE:-0}" = 1 ]; then
         build_and_gate mac-debug xcodebuild_mac build-for-testing
     fi
     build_and_gate package-release swift_test_list release
-    run_step "unit tests" python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
+    run_step "unit tests" python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH" \
+        ${unit_filter:+--filter "$unit_filter"}
     run_step "showcase-videos self-test" sh scripts/test-showcase-videos.sh "$SCRATCH/release/CaptureComparison"
     if unchanged scripts; then
-        skip_note "hosted-test-watchdog self-test" scripts/
+        skip_note "hosted-test-watchdog self-test" "scripts/ does not differ from main"
     else
         run_step "hosted-test-watchdog self-test" sh scripts/test-hosted-test-watchdog.sh
     fi
     run_step "memory-headroom-gate self-test" sh scripts/test-memory-headroom-gate.sh
     if unchanged scripts; then
-        skip_note "footprint-run self-test" scripts/
+        skip_note "footprint-run self-test" "scripts/ does not differ from main"
     else
         run_step "footprint-run self-test" sh scripts/test-footprint-run.sh
     fi
@@ -599,9 +697,11 @@ case "$mode" in
     # (slow tier, benchmarks) are switched on here.
     run_step "test inventory self-test" sh scripts/test-check-test-inventory.sh
     run_step "test inventory" python3 scripts/check-test-inventory.py
+    run_step "declared reads" python3 scripts/affected-checks.py reads .
     run_step "unit tests, default and slow tier" \
         env NOIRPX_SLOW_TESTS=1 NOIRPX_BENCHMARK=1 NOIRPX_BENCHMARK_GATE=1 \
-        python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
+        python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH" \
+        ${unit_filter:+--filter "$unit_filter"}
     # Per-tick chunk array reallocation while published snapshots are held, and
     # the total bytes a tick allocates on the publish path (app retention). The
     # budgets sit in Sources/SimBenchmark/SnapshotChurnBenchmark.swift.
@@ -632,26 +732,34 @@ case "$mode" in
     run_step "simcore-layout" sh scripts/simcore-layout.sh
     run_step "edit-convention" sh scripts/edit-convention-check.sh
     run_step "legacy-input" sh scripts/legacy-input-check.sh
-    run_step "test counts" python3 scripts/summarize-test-logs.py "$LOGS"
+    # A test step that was left out has no log to count.
+    counts_left_out=""
+    ! left_out "unit tests, default and slow tier" > /dev/null || counts_left_out="--left-out unit"
+    ! left_out "hosted tests macOS Release (all AppleHostTests)" > /dev/null ||
+        counts_left_out="$counts_left_out --left-out hosted"
+    run_step "test counts" python3 scripts/summarize-test-logs.py "$LOGS" $counts_left_out
     ;;
   --rerun)
     run_step "simcore-layout" sh scripts/simcore-layout.sh
     run_step "edit-convention" sh scripts/edit-convention-check.sh
     run_step "legacy-input" sh scripts/legacy-input-check.sh
     run_step "test inventory" python3 scripts/check-test-inventory.py
+    run_step "declared reads" python3 scripts/affected-checks.py reads .
     build_and_gate mac-debug xcodebuild_mac build-for-testing
     build_and_gate package-release swift_test_list release
     run_step "hosted tests macOS Release build" build_hosted_release
     run_step "headless smoke app build" build_smoke_app
     run_step "unit tests, default and slow tier" \
         env NOIRPX_SLOW_TESTS=1 NOIRPX_BENCHMARK=1 NOIRPX_BENCHMARK_GATE=1 \
-        python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
+        python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH" \
+        ${unit_filter:+--filter "$unit_filter"}
     ;;
   --scripts)
     run_step "simcore-layout" sh scripts/simcore-layout.sh
     run_step "edit-convention" sh scripts/edit-convention-check.sh
     run_step "legacy-input" sh scripts/legacy-input-check.sh
     run_step "test inventory" python3 scripts/check-test-inventory.py
+    run_step "declared reads" python3 scripts/affected-checks.py reads .
     run_step "warning gate self-test" sh scripts/test-warning-gate.sh
     run_step "checks build gate self-test" sh scripts/test-checks-build-gate.sh
     run_step "test inventory self-test" sh scripts/test-check-test-inventory.sh
@@ -659,7 +767,7 @@ case "$mode" in
     lane script-self-tests script_self_tests
     lanes_wait
     if unchanged scripts/showcase-videos.sh scripts/test-showcase-videos.sh; then
-        skip_note "showcase-videos self-test" "scripts/showcase-videos.sh with its self-test"
+        skip_note "showcase-videos self-test" "scripts/showcase-videos.sh with its self-test does not differ from main"
     else
         run_step "CaptureComparison build" build_capture_comparison
         run_step "showcase-videos self-test" sh scripts/test-showcase-videos.sh "$SCRATCH/release/CaptureComparison"
@@ -678,7 +786,7 @@ case "$mode" in
     run_step "legacy-input" sh scripts/legacy-input-check.sh
     ;;
   *)
-    echo "error: unknown mode $mode (use --quick, --full, --merge, --rerun, --scripts, or --ios)" >&2
+    echo "error: unknown mode $mode (use --quick, --full, --merge, --affected, --rerun, --scripts, or --ios)" >&2
     exit 2
     ;;
 esac

@@ -212,11 +212,12 @@ wall time for either tier:
 ./scripts/test-timings.sh --slow    # slow tier
 ```
 
-`scripts/checks.sh <worktree> --quick|--full|--merge|--rerun|--scripts|--ios` runs the same checks for a
+`scripts/checks.sh <worktree> --quick|--full|--merge|--affected|--rerun|--scripts|--ios`
+runs the same checks for a
 goal worktree, reusing that worktree's `.build` directory (SwiftPM's default
 scratch path), `DerivedData/mac` (the Debug macOS app build above),
 `DerivedData/ios-simulator` (the iOS Simulator app, `--full` and `--ios` only)
-and, for `--full`, `--merge` and `--rerun`, `DerivedData/mac-release-testable`
+and, for `--full`, `--merge`, `--affected` and `--rerun`, `DerivedData/mac-release-testable`
 (the testable Release build the host tests run against) and
 `DerivedData/mac-release` (the plain Release app the headless smoke test
 drives), so a second run with no
@@ -356,10 +357,11 @@ a build in flight on a running simulation thread (a stored run is there at once)
 The game and the package tests use no cache.
 
 `scripts/checks.sh <worktree> --full` runs every
-automated test: the warning gate, the test inventory, the unit tests with the
-slow tier and the env-gated tests (`NOIRPX_SLOW_TESTS`, `NOIRPX_BENCHMARK` and
-`NOIRPX_BENCHMARK_GATE` are set by the step; the last cuts the lighting
-benchmarks to minimal samples and changes no assertion), the script self-tests,
+automated test: the warning gate, the test inventory, the declared reads check,
+the unit tests with the slow tier and the env-gated tests (`NOIRPX_SLOW_TESTS`,
+`NOIRPX_BENCHMARK` and `NOIRPX_BENCHMARK_GATE` are set by the step; the last
+cuts the lighting benchmarks to minimal samples and changes no assertion), the
+script self-tests,
 all of `AppleHostTests`, the audio origin check of the Release bundle, the
 replay cross-check, the phased replay gate under ThreadSanitizer, the headless
 smoke test and the repository gates. The ThreadSanitizer replay is built in a
@@ -384,27 +386,55 @@ of its own and a slow run, and only a change to code that several threads share
 can make it fail; run it by hand for such a change
 (`docs/interfaces/core-grid-commands.md`).
 
-`--quick` is the faster check for work in progress; `merge-goal.sh` runs
-`--merge` for `--checks quick` and `--checks full` alike (`--checks none` is for
-docs-only deliveries), and `--scripts` for a branch that changes only scripts.
-`--quick` runs the static checks (`simcore-layout`, `edit-convention`,
-`legacy-input`) and the test inventory first, and runs the
-`hosted-test-watchdog` and `footprint-run` self-tests only when `scripts/`
-differs from where the branch left `main` (committed, uncommitted or untracked)
-or git cannot tell; otherwise it prints a `skipped` line for each.
+`--affected` is `--merge` without the tests that nothing changed since the
+branch left `main` can reach: whole unit test targets, the hosted tests with the
+memory headroom gate, the snapshot churn guard, the headless smoke test and
+script self-tests. Each is named as skipped with its reason, and every build
+stays. `merge-goal.sh` runs it instead of `--merge` when
+`scripts/affected-checks.py gate <worktree>` says `affected`, which takes at
+least one unit test target or long step that can be left out. It asks the copy
+of the script on `main`, and a goal that repairs a red `main` gets `--full`.
+`--full` on `main` still runs everything.
 
-`--rerun` is the short gate for a branch that passed `--merge` before `main`
-moved. It runs the static checks, the test inventory, every build `--merge` does
-(the hosted test bundle included, not run) with the warning gate, and all unit
-tests with the slow tier and the env-gated tests. It runs no hosted tests,
-ThreadSanitizer replay, script self-tests or other `--full` step, so it is not
-the merge gate on its own.
+The selection comes from `scripts/affected-checks.py list <worktree>`. Targets
+and their dependencies come from `swift package dump-package`, the app's
+libraries from the Xcode project, and the repository files that tests and
+self-tests read from a table in the script. `affected-checks.py reads <root>`,
+the `declared reads` step of every checks mode but `--ios` and part of its
+self-test `scripts/test-affected-checks.sh`, fails on a test source that reads a
+file the table does not declare; it cannot see paths built without an anchor or
+taken from an environment variable, reads inside library code or spawned tools,
+or git-ignored files. Any doubt runs everything: a change to `SimulationCore`,
+`GamePersistence`, `Package.swift`, the project (other than the version number)
+or a script that the checks run on, a path no rule knows, or a list that fails
+or is incomplete. `NOIRPX_AFFECTED_CHECKS=0` turns the selection off.
+
+`--quick` is the faster check for work in progress; `merge-goal.sh` runs
+`--affected` or `--merge` for `--checks quick` and `--checks full` alike
+(`--checks none` is for docs-only deliveries), and `--scripts` for a branch that
+changes only scripts. `--quick` runs the static checks (`simcore-layout`,
+`edit-convention`, `legacy-input`), the test inventory and the declared reads
+check first. It runs only the unit test targets and script self-tests that the
+selection reaches. Its `hosted-test-watchdog` and `footprint-run` self-tests,
+with or without a
+selection, run only when `scripts/` differs from where the branch left `main`
+(committed, uncommitted or untracked) or git cannot tell. It prints a `skipped`
+line for each one left out.
+
+`--rerun` is the short gate for a branch that passed a merge gate before `main`
+moved. It runs the static checks, the test inventory, the declared reads check,
+every build `--merge` does (the hosted test bundle included, not run) with the
+warning gate, and the unit tests that the selection reaches, with the slow tier
+and the env-gated tests. It
+runs no hosted tests, ThreadSanitizer replay, script self-tests or other
+`--full` step, so it is not the merge gate on its own.
 
 `--scripts` is the merge gate for a branch that changes only files directly in
 `scripts/` (and docs or goal files): no build and no Swift test reads those. A
-change in a subfolder gets `--merge`, because the hosted tests drive
-`scripts/headless-states/`. It runs the static checks, the test inventory and
-every script self-test, and does not queue for a heavy slot. It builds this
+change in a subfolder gets `--affected` or `--merge`, because the hosted tests
+drive `scripts/headless-states/`. It runs the static checks, the test inventory,
+the declared reads check and every script self-test, and does not queue for a
+heavy slot. It builds this
 package only when `showcase-videos.sh` or its self-test changed, which needs
 `CaptureComparison`. A script without a self-test, for example `replay-gate.sh`,
 `phased-replay-gate.sh` or `headless-smoke.sh`, first runs in the later `--full`
@@ -552,8 +582,9 @@ The gate exits:
 No switch skips the gate. After exit 75, let the other build finish, then run
 the checks again. Its limit: memory free at the start does not predict memory in
 the middle of the run, so the gate lowers the odds of a low-memory kill and
-guarantees nothing. `scripts/test-memory-headroom-gate.sh` (a step of `--quick`
-and `--full`) tests the gate with fake probes only.
+guarantees nothing. `scripts/test-memory-headroom-gate.sh` (a step of `--full`,
+and of `--quick` when `scripts/` differs from `main`) tests the gate with fake
+probes only.
 
 ### Save folder
 
@@ -666,7 +697,8 @@ matching the checkout, which the script cannot check.
 Its renders inherit the environment, so `NOIRPX_FFMPEG` applies to them.
 `sh scripts/test-showcase-videos.sh [<CaptureComparison>]` tests these paths
 against a throwaway repository with stub `swift` and `ffmpeg` on `PATH`;
-`scripts/checks.sh --quick` runs it.
+`scripts/checks.sh --quick` runs it when `scripts/` or a target that
+`CaptureComparison` is built from differs from `main`.
 
 ### Headless mode
 

@@ -14,13 +14,18 @@
 # those of --full without the iOS Simulator build and the ThreadSanitizer
 # replay, neither --quick nor --rerun builds for iOS, --scripts runs without a
 # slot except for the build that a changed showcase-videos.sh needs, and every
-# self-test step of --full is one of --scripts too. A failing, killed or
+# self-test step of --full is one of --scripts too. --rerun fails before any
+# build when a test source has another number of anchors than its row of
+# affected-checks.py says. A failing, killed or
 # signalled run of --full's or --scripts' lanes ends with the right exit code and
 # leaves no process, also one that ignores SIGTERM, starts after the last record
 # of the lanes' processes or during the stop, also when SIGKILL of the group of
 # checks.sh follows during the stop; without a process table it ends the lanes'
 # groups and reports an error. phased-replay-gate.sh
-# --tsan-build builds with the options of --tsan. Each case runs
+# --tsan-build builds with the options of --tsan. --affected leaves out exactly
+# what the selection names; a selection that fails or does not read as complete,
+# NOIRPX_AFFECTED_CHECKS=0 and a list left by an earlier run leave nothing out,
+# and no other mode but --rerun and --quick asks for one. Each case runs
 # in its own copy of the throwaway worktree. The seven that mostly wait (T2, T3, R1, R2, C1, I, M3) run at once
 # and the others one after another beside them, so that at most eight run
 # together; their output is printed in case order once all have ended.
@@ -282,6 +287,7 @@ echo "$what ${derived:-none} $testability" >> "$work/derived"
 case "$mode" in
   clean) ;;
   quiet) echo 'Build succeeded' ;;
+  counted) echo 'Executed 3 tests, with 0 failures (0 unexpected) in 1.0 seconds' ;;
   warn) echo 'ld: warning: fresh warning' ;;
   fail42) exit 42 ;;
   flood)
@@ -387,6 +393,7 @@ checks() {
         -u NOIRPX_SLOT_WAIT_MARK -u NOIRPX_SLOT_WRAPPER -u NOIRPX_SLOT_SELF \
         -u NOIRPX_HEAVY_SLOT_HELD -u FAKE_CLEAN -u FAKE_RELEASE_TESTS \
         -u FAKE_RELEASE_APP -u FAKE_HOST_TESTS -u NOIRPX_CHECKS_LANE_GRACE \
+        -u NOIRPX_AFFECTED_CHECKS \
         PATH="$work/bin:$PATH" FAKE_WORK="$work" HOME="$work/home" "$@" \
         python3 -c "$launch" "$work/pgid" sh "$wt/scripts/checks.sh" "$wt" "$checks_mode" 2>&1
 }
@@ -931,9 +938,9 @@ quick_case() {
         for step in 'hosted-test-watchdog self-test' 'footprint-run self-test'; do
             want "$step not $expected" "$expected" "$step"
         done
-        want "the static checks and the inventory did not come first" \
-            [ "$(sed -n 's/^=== \(.*\) ===$/\1/p' "$work/out" | head -n 4 | tr '\n' ,)" = \
-              'simcore-layout,edit-convention,legacy-input,test inventory,' ]
+        want "the static checks, the inventory and the declared reads did not come first" \
+            [ "$(sed -n 's/^=== \(.*\) ===$/\1/p' "$work/out" | head -n 5 | tr '\n' ,)" = \
+              'simcore-layout,edit-convention,legacy-input,test inventory,declared reads,' ]
     fi
     finish
 }
@@ -951,7 +958,7 @@ case_N1() {
     if await 60; then
         want "the run did not pass" [ "$(cat "$work/rc")" = 0 ]
         want "not exactly the --rerun steps" steps_are \
-            simcore-layout edit-convention legacy-input 'test inventory' \
+            simcore-layout edit-convention legacy-input 'test inventory' 'declared reads' \
             'build mac-debug' 'warning gate mac-debug' \
             'build package-release' 'warning gate package-release' \
             'hosted tests macOS Release build' 'headless smoke app build' \
@@ -970,20 +977,24 @@ scripts_case() {
     if await 60; then
         want "the run did not pass" [ "$(cat "$work/rc")" = 0 ]
         want "not exactly the --scripts steps" steps_are \
-            simcore-layout edit-convention legacy-input 'test inventory' \
+            simcore-layout edit-convention legacy-input 'test inventory' 'declared reads' \
             'warning gate self-test' 'checks build gate self-test' 'test inventory self-test' \
             'run-unit-tests self-test' 'diagnose-goal-queue self-test' \
             'hosted-test-watchdog self-test' 'memory-headroom-gate self-test' \
             'footprint-run self-test' 'measure-audio-sink-cost self-test' \
             'bundle-music-assets self-test' 'bundle-sfx-assets self-test' \
-            'bundle audio origin self-test' 'legacy-input self-test' "$@"
+            'bundle audio origin self-test' 'legacy-input self-test' \
+            'affected-checks self-test' "$@"
         want "not the expected slot requests" [ "$(cat "$work/slot-calls" 2>/dev/null)" = "$requests" ]
     fi
 }
 
 case_N2() {
+    fake_selection
+    answer_some
     changed=replay-gate.sh
     scripts_case "" 'skipped showcase-videos self-test'
+    want "--scripts asked for a selection" never_asked
     want "something was built" [ ! -s "$work/calls" ]
     finish
 }
@@ -1041,11 +1052,12 @@ for lane in lanes:
 PYTHON
 }
 
-# whole_run <mode>: --full or --merge from start to end: its steps in their order,
-# all builds first. --merge names the iOS Simulator build and the two
-# ThreadSanitizer steps as skipped.
+# whole_run <mode> [VAR=value...]: --full or --merge from start to end (or
+# --affected with nothing left out): its steps in their order, all builds first.
+# --merge names the iOS Simulator build and the two ThreadSanitizer steps as
+# skipped.
 whole_run() {
-    whole_mode="$1"; skipped=""
+    whole_mode="$1"; shift; whole_env="$*"; skipped=""
     set -- 'warning gate ios-simulator'
     [ "$whole_mode" = --full ] || { skipped="skipped "; set --; }
     cat > "$wt/scripts/run-unit-tests.py" <<'EOF'
@@ -1053,7 +1065,7 @@ import os
 with open(os.path.join(os.environ["FAKE_WORK"], "benchmark-gate"), "w") as out:
     out.write(os.environ.get("NOIRPX_BENCHMARK_GATE", "unset") + "\n")
 EOF
-    start "$whole_mode"
+    start "$whole_mode" $whole_env
     if await 60; then
         want "the unit tests did not get NOIRPX_BENCHMARK_GATE=1" \
             has 1 "$work/benchmark-gate"
@@ -1070,7 +1082,7 @@ EOF
             'build mac-debug' 'warning gate mac-debug' \
             "${skipped}build ios-simulator" "$@" \
             'build package-release' 'warning gate package-release' \
-            'test inventory self-test' 'test inventory' \
+            'test inventory self-test' 'test inventory' 'declared reads' \
             'unit tests, default and slow tier' 'snapshot churn guard' \
             'showcase-videos self-test' \
             'hosted tests macOS Release build' 'headless smoke app build' \
@@ -1082,6 +1094,7 @@ EOF
             'footprint-run self-test' 'measure-audio-sink-cost self-test' \
             'bundle-music-assets self-test' 'bundle-sfx-assets self-test' \
             'bundle audio origin self-test' 'legacy-input self-test' \
+            'affected-checks self-test' \
             replay-gate 'bundle audio origin' 'headless smoke' \
             simcore-layout edit-convention legacy-input 'test counts'
         want "a lane's output is missing or broken up" \
@@ -1395,6 +1408,53 @@ EOF
     finish
 }
 
+# The declared-read check of --rerun: a tree that holds what the tables of
+# affected-checks.py name passes it, and one anchor more than a row says fails
+# the run before anything is built.
+case_N6() {
+    cp "$here/affected-checks.py" "$wt/scripts/"
+    python3 -B - "$wt" <<'PYTHON'
+import importlib.util, os, sys
+tree = sys.argv[1]
+spec = importlib.util.spec_from_file_location("affected_checks",
+                                              os.path.join(tree, "scripts/affected-checks.py"))
+checks = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(checks)
+
+def write(path, text):
+    path = os.path.join(tree, path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as out:
+        out.write(text)
+
+declared = [read for entry in checks.READ_ROWS for read in entry["reads"]]
+declared += [read for reads in checks.SELF_TEST_PATHS.values() for read in reads]
+for read in declared:
+    path = read + "x" if read.endswith("/") else read
+    if not os.path.exists(os.path.join(tree, path)):
+        write(path, "")
+for entry in checks.READ_ROWS:
+    write(entry["file"], "let a = #filePath\n" * entry["anchors"])
+for path, count in checks.ROOT_ESCAPES.items():
+    # In two parts, so that this file does not count as one that leaves scripts/.
+    write(path, "exit 0\n" + (": show-" "toplevel\n") * count)
+write(checks.PROJECT, "")
+write("Noirpx.xcodeproj/xcshareddata/xcschemes/Noirpx.xcscheme", "")
+PYTHON
+    want "the tree does not pass the check as it is" \
+        python3 "$wt/scripts/affected-checks.py" reads "$wt"
+    echo 'let more = #filePath' >> "$wt/Tests/SimulationCoreTests/CreatureDocumentationTests.swift"
+    start --rerun
+    if await 60; then
+        want "the run did not fail" [ "$(cat "$work/rc")" = 1 ]
+        want "the row is not named" has \
+            'CreatureDocumentationTests.swift: has 3 anchor(s), its row says 2' "$work/out"
+        want "the run went past the declared reads" steps_are \
+            simcore-layout edit-convention legacy-input 'test inventory' 'declared reads'
+    fi
+    finish
+}
+
 # The slot wrapper where checks.sh looks for it when no variable names one.
 install_wrapper() {
     mkdir -p "$work/home/.config/opencode/skills/noirpx-loop-v2/scripts"
@@ -1416,6 +1476,360 @@ case_W4() {
     if await 60; then
         want "not the build's exit status" [ "$(cat "$work/rc")" = 42 ]
         want "a slot was requested" [ ! -e "$work/slot-calls" ]
+    fi
+    finish
+}
+
+# fake_selection: affected-checks.py of the worktree notes a call for a selection
+# in $work/selection-calls and prints $work/selection, or fails with the text of
+# $work/selection-error when that exists. Its `reads` passes and is not noted.
+fake_selection() {
+    cat > "$wt/scripts/affected-checks.py" <<'EOF'
+import os, sys
+if sys.argv[1] == "reads":
+    sys.exit(0)
+work = os.environ["FAKE_WORK"]
+with open(os.path.join(work, "selection-calls"), "a") as out:
+    out.write(sys.argv[1] + "\n")
+error = os.path.join(work, "selection-error")
+if os.path.exists(error):
+    sys.exit("error: " + open(error).read().strip())
+sys.stdout.write(open(os.path.join(work, "selection")).read())
+EOF
+}
+
+# answer <kind|verb|name|reason>...: a complete selection of these lines.
+answer() {
+    {
+        echo 'affected-checks 1'
+        for item in "$@"; do printf '%s\n' "$item" | tr '|' '\t'; done
+        printf 'end\t%s\n' "$#"
+    } > "$work/selection"
+}
+
+# A selection that leaves out something of each kind.
+answer_some() {
+    answer 'unit|run|SimulationCoreTests|changed' \
+        'unit|skip|HUDRenderTests|no HUD input' \
+        'unit|run|GamePersistenceTests|changed' \
+        'unit|skip|InputAdaptersTests|no input source' \
+        'step|run|snapshot churn guard|changed' \
+        'step|skip|hosted tests macOS Release (all AppleHostTests)|no app source' \
+        'step|run|memory headroom gate|changed' \
+        'step|skip|headless smoke|no app input' \
+        'self-test|skip|warning gate self-test|no gate source' \
+        'self-test|run|checks build gate self-test|changed' \
+        'self-test|skip|footprint-run self-test|no footprint source'
+}
+
+answer_no_units() {
+    answer 'unit|skip|SimulationCoreTests|no core source' \
+        'unit|skip|HUDRenderTests|no HUD input'
+}
+
+# recording_unit_tests: run-unit-tests.py of the worktree notes its arguments in
+# $work/unit-args and prints the summary lines of a passed run.
+recording_unit_tests() {
+    cat > "$wt/scripts/run-unit-tests.py" <<'EOF'
+import os, sys
+with open(os.path.join(os.environ["FAKE_WORK"], "unit-args"), "a") as out:
+    out.write(" ".join(sys.argv[1:]) + "\n")
+print("xctest: 2 passed in 1 processes")
+print("swift-testing: 1 tests passed")
+EOF
+}
+
+left_out_line() { has "--- skipped: $1 ($2) ---" "$work/out"; }
+never_asked() { [ ! -e "$work/selection-calls" ]; }
+
+# passed_run <checks arguments>: run to the end; a failed run is recorded.
+passed_run() {
+    start "$@"
+    await 60 || return 1
+    want "the run did not pass" [ "$(cat "$work/rc")" = 0 ]
+}
+
+# quick_steps: the steps of --quick with scripts/ changed and nothing left out.
+quick_steps() {
+    steps_are simcore-layout edit-convention legacy-input 'test inventory' 'declared reads' \
+        'warning gate self-test' 'checks build gate self-test' \
+        'build package-release' 'warning gate package-release' \
+        'unit tests' 'showcase-videos self-test' 'hosted-test-watchdog self-test' \
+        'memory-headroom-gate self-test' 'footprint-run self-test' \
+        'measure-audio-sink-cost self-test' 'legacy-input self-test' replay-gate
+}
+
+case_A1() {
+    fake_selection
+    answer_some
+    recording_unit_tests
+    cp "$here/summarize-test-logs.py" "$wt/scripts/"
+    mkdir -p "$logs"
+    hosted_log="$logs/hosted-tests-macOS-Release-all-AppleHostTests-.log"
+    echo 'Executed 1 test, with 1 failure' > "$hosted_log"
+    if passed_run --affected "NOIRPX_SLOT_WRAPPER=$work/slot wrapper/with-slot"; then
+        want "not one request for heavy 2" [ "$(cat "$work/slot-calls" 2>/dev/null)" = "heavy 2" ]
+        want "not exactly the --affected steps" steps_are \
+            'skipped unit tests HUDRenderTests' 'skipped unit tests InputAdaptersTests' \
+            'skipped warning gate self-test' 'checks build gate self-test' \
+            'build mac-debug' 'warning gate mac-debug' 'skipped build ios-simulator' \
+            'build package-release' 'warning gate package-release' \
+            'test inventory self-test' 'test inventory' 'declared reads' \
+            'unit tests, default and slow tier' 'snapshot churn guard' \
+            'showcase-videos self-test' \
+            'hosted tests macOS Release build' 'headless smoke app build' \
+            'skipped phased replay gate build, ThreadSanitizer' 'memory headroom gate' \
+            'skipped hosted tests macOS Release (all AppleHostTests)' \
+            'skipped phased replay gate, ThreadSanitizer' \
+            'run-unit-tests self-test' 'diagnose-goal-queue self-test' \
+            'hosted-test-watchdog self-test' 'memory-headroom-gate self-test' \
+            'skipped footprint-run self-test' 'measure-audio-sink-cost self-test' \
+            'bundle-music-assets self-test' 'bundle-sfx-assets self-test' \
+            'bundle audio origin self-test' 'legacy-input self-test' \
+            'affected-checks self-test' \
+            replay-gate 'bundle audio origin' 'skipped headless smoke' \
+            simcore-layout edit-convention legacy-input 'test counts'
+        want "a unit target's reason is missing" \
+            left_out_line 'unit tests HUDRenderTests' 'no HUD input'
+        want "a unit target's reason is missing" \
+            left_out_line 'unit tests InputAdaptersTests' 'no input source'
+        want "the hosted tests' reason is missing" \
+            left_out_line 'hosted tests macOS Release (all AppleHostTests)' 'no app source'
+        want "the smoke run's reason is missing" left_out_line 'headless smoke' 'no app input'
+        want "a self-test's reason is missing" \
+            left_out_line 'footprint-run self-test' 'no footprint source'
+        want "the unit tests did not get the filter of the targets left in" has \
+            '--scratch-path .build --filter ^(SimulationCoreTests|GamePersistenceTests)[./]' \
+            "$work/unit-args"
+        for build in 'xcodebuild mac' 'xcodebuild release-tests' 'xcodebuild release-app' \
+            'swift list-release'; do
+            want "not built: $build" has "$build " "$work/calls"
+        done
+        want "the hosted tests ran" lacks 'release-host-tests' "$work/calls"
+        want "built for iOS" lacks ' ios ' "$work/calls"
+        want "the old log of the left-out step is still there" [ ! -e "$hosted_log" ]
+        want "the counts do not say the hosted tests were left out" \
+            has 'left out: hosted tests' "$work/out"
+        want "the counts call the unit tests left out" lacks 'left out: unit tests' "$work/out"
+    fi
+    finish
+}
+
+case_A2() {
+    fake_selection
+    answer_no_units
+    recording_unit_tests
+    cp "$here/summarize-test-logs.py" "$wt/scripts/"
+    mkdir -p "$logs"
+    unit_log="$logs/unit-tests-default-and-slow-tier.log"
+    echo 'xctest: 1 failed in 1 processes' > "$unit_log"
+    if passed_run --affected FAKE_HOST_TESTS=counted; then
+        want "the unit step was not left out" left_out_line \
+            'unit tests, default and slow tier' 'no changed file reaches any unit test target'
+        want "the unit tests ran" [ ! -e "$work/unit-args" ]
+        want "the old log of the left-out step is still there" [ ! -e "$unit_log" ]
+        want "the hosted tests did not run" has 'release-host-tests' "$work/calls"
+        want "the counts do not say the unit tests were left out" \
+            has 'left out: unit tests' "$work/out"
+        want "the hosted tests were not counted" has ', 3 hosted tests' "$work/out"
+    fi
+    finish
+}
+
+case_A3() {
+    fake_selection
+    answer_some
+    recording_unit_tests
+    if passed_run --rerun; then
+        want "not exactly the --rerun steps" steps_are \
+            'skipped unit tests HUDRenderTests' 'skipped unit tests InputAdaptersTests' \
+            simcore-layout edit-convention legacy-input 'test inventory' 'declared reads' \
+            'build mac-debug' 'warning gate mac-debug' \
+            'build package-release' 'warning gate package-release' \
+            'hosted tests macOS Release build' 'headless smoke app build' \
+            'unit tests, default and slow tier'
+        want "the unit tests did not get the filter of the targets left in" has \
+            '--filter ^(SimulationCoreTests|GamePersistenceTests)[./]' "$work/unit-args"
+    fi
+    finish
+}
+
+case_A4() {
+    fake_selection
+    answer_some
+    recording_unit_tests
+    if passed_run --quick; then
+        want "not exactly the --quick steps" steps_are \
+            'skipped unit tests HUDRenderTests' 'skipped unit tests InputAdaptersTests' \
+            simcore-layout edit-convention legacy-input 'test inventory' 'declared reads' \
+            'skipped warning gate self-test' 'checks build gate self-test' \
+            'build package-release' 'warning gate package-release' \
+            'unit tests' 'showcase-videos self-test' 'hosted-test-watchdog self-test' \
+            'memory-headroom-gate self-test' 'skipped footprint-run self-test' \
+            'measure-audio-sink-cost self-test' 'legacy-input self-test' replay-gate
+        want "a self-test's reason is missing" \
+            left_out_line 'footprint-run self-test' 'no footprint source'
+        want "the unit tests did not get the filter of the targets left in" has \
+            '--filter ^(SimulationCoreTests|GamePersistenceTests)[./]' "$work/unit-args"
+    fi
+    finish
+}
+
+case_A5() {
+    fake_selection
+    answer_no_units
+    recording_unit_tests
+    if passed_run --quick; then
+        want "the unit step was not left out" \
+            left_out_line 'unit tests' 'no changed file reaches any unit test target'
+        want "the unit tests ran" [ ! -e "$work/unit-args" ]
+    fi
+    finish
+}
+
+malformed="affected-checks.py list gave an incomplete or malformed answer"
+
+# fell_back <cause>: the run asked, said why nothing is left out, and left no
+# unit test target out.
+fell_back() {
+    want "the selection was not asked for" \
+        [ "$(cat "$work/selection-calls" 2>/dev/null)" = list ]
+    want "the cause is not named" has "--- selection: $1; everything runs ---" "$work/out"
+    want "a unit target was left out" lacks 'skipped: unit tests' "$work/out"
+}
+
+# broken_selection <error|truncated>: a list that fails, or stops before its end
+# line; sets the cause the run has to name.
+broken_selection() {
+    fake_selection
+    answer_some
+    if [ "$1" = error ]; then
+        echo 'fake cause' > "$work/selection-error"
+        cause='fake cause'
+    else
+        sed '$d' "$work/selection" > "$work/selection.cut"
+        mv "$work/selection.cut" "$work/selection"
+        cause="$malformed"
+    fi
+}
+
+case_A6() {
+    broken_selection "$1"
+    # whole_run asserts the exact steps of --merge.
+    whole_run --affected
+    fell_back "$cause"
+}
+
+case_A7() {
+    broken_selection "$1"
+    recording_unit_tests
+    # case_N1 asserts the exact steps of --rerun.
+    case_N1
+    fell_back "$cause"
+    want "a filter was passed" lacks '--filter' "$work/unit-args"
+}
+
+case_A8() {
+    broken_selection "$1"
+    recording_unit_tests
+    if passed_run --quick; then
+        want "not exactly the --quick steps" quick_steps
+        fell_back "$cause"
+        want "a filter was passed" lacks '--filter' "$work/unit-args"
+    fi
+    finish
+}
+
+unlike() { ! cmp -s "$1" "$2"; }
+
+# completeness_is <status> <answer>: what the function of checks.sh that judges
+# an answer of affected-checks.py returns for this one: 0 whole, 1 refused.
+completeness_is() {
+    judged=0
+    (
+        selection="$2"
+        eval "$(sed -n '/^selection_is_complete() {$/,/^}$/p' "$wt/scripts/checks.sh")"
+        selection_is_complete
+    ) || judged=$?
+    [ "$judged" = "$1" ]
+}
+
+# Each answer differs from a complete one in one way. One runs --rerun, for what
+# a refused answer leads to; every one goes to the function that refuses it.
+case_A9() {
+    fake_selection
+    recording_unit_tests
+    answer_some
+    good="$work/good"
+    mv "$work/selection" "$good"
+    want "the complete answer is refused" completeness_is 0 "$good"
+    tab="$(printf '\t')"
+    for flaw in header count fields kind verb reason trailing unit-name no-units twice; do
+        case_name="A9 a selection with a flaw ($flaw)"
+        case "$flaw" in
+          header) sed '1s/1$/2/' "$good" ;;
+          count) sed '$s/11$/12/' "$good" ;;
+          fields) sed "2s/\$/${tab}more/" "$good" ;;
+          kind) sed '2s/^unit/units/' "$good" ;;
+          verb) sed "2s/${tab}run${tab}/${tab}maybe${tab}/" "$good" ;;
+          reason) sed '2s/changed$//' "$good" ;;
+          trailing) cat "$good"; echo ;;
+          unit-name) sed '2s/SimulationCoreTests/Simulation.*/' "$good" ;;
+          no-units) printf 'affected-checks 1\nend\t0\n' ;;
+          twice) sed '4s/GamePersistenceTests/SimulationCoreTests/' "$good" ;;
+        esac > "$work/selection"
+        want "the answer is not flawed" unlike "$good" "$work/selection"
+        want "the answer is not refused" completeness_is 1 "$work/selection"
+    done
+    case_name="A9 a selection with a flaw (count)"
+    sed '$s/11$/12/' "$good" > "$work/selection"
+    if passed_run --rerun; then
+        fell_back "$malformed"
+        want "a filter was passed" lacks '--filter' "$work/unit-args"
+    fi
+    finish
+}
+
+# stale_lists: lists of an earlier run that leave out the hosted tests.
+stale_lists() {
+    fake_selection
+    answer_some
+    mkdir -p "$logs"
+    cp "$work/selection" "$logs/selection.tsv"
+    printf 'hosted tests macOS Release (all AppleHostTests)\tstale\n' > "$logs/left-out.tsv"
+}
+
+# --merge asks for no selection and reads no list of an earlier run.
+case_L1_merge() {
+    stale_lists
+    whole_run --merge
+    want "the selection was asked for" never_asked
+    want "a selection line was printed" lacks '^--- selection:' "$work/out"
+    want "a stale list is still there" [ ! -e "$logs/left-out.tsv" ]
+    want "a stale selection is still there" [ ! -e "$logs/selection.tsv" ]
+}
+
+case_L1_full() {
+    fake_selection
+    answer_some
+    whole_run --full
+    want "--full asked for a selection" never_asked
+}
+
+case_A10() {
+    stale_lists
+    whole_run --affected NOIRPX_AFFECTED_CHECKS=0
+    want "the selection was asked for" never_asked
+    want "not said to be off" \
+        has '--- selection: off (NOIRPX_AFFECTED_CHECKS=0); everything runs ---' "$work/out"
+    want "a stale selection is still there" [ ! -e "$logs/selection.tsv" ]
+}
+
+case_A11() {
+    fake_selection
+    answer_some
+    if passed_run --ios; then
+        want "--ios asked for a selection" never_asked
     fi
     finish
 }
@@ -1529,8 +1943,9 @@ spawn_and_wait 28 "N2 --scripts runs the self-tests with no build and no slot" c
 spawn_and_wait 29 "N3 --scripts builds for a changed showcase script, in a slot" case_N3
 spawn_and_wait 30 "N4 --scripts has every self-test of --full" case_N4
 spawn_and_wait 40 "N5 --tsan-build builds what --tsan of the replay gate tests" case_N5
-spawn_and_wait 31 "L1 --full runs its steps and no others" whole_run --full
-spawn_and_wait 41 "L1 --merge runs them without the iOS build and the ThreadSanitizer replay" whole_run --merge
+spawn_and_wait 65 "N6 --rerun fails on a wrong anchor count" case_N6
+spawn_and_wait 31 "L1 --full runs its steps and no others" case_L1_full
+spawn_and_wait 41 "L1 --merge runs them without the iOS build and the ThreadSanitizer replay" case_L1_merge
 spawn_and_wait 32 "L2 a failing lane stops the others" case_L2
 spawn_and_wait 33 "L3 SIGTERM of checks.sh alone stops the lanes" signalled_lanes TERM "" 143
 spawn_and_wait 34 "L3 SIGINT of checks.sh alone stops the lanes" signalled_scripts_lanes INT "" 130
@@ -1545,6 +1960,20 @@ spawn_and_wait 44 "L8 a process started during the stop does not survive it" cas
 spawn_and_wait 45 "L9 a ps that always fails is reported and the lanes end" case_L9
 spawn_and_wait 46 "L10 a lane that failed before its first step is named" case_L10
 spawn_and_wait 47 "L11 SIGKILL of the group during the stop leaves nothing" case_L11
+spawn_and_wait 49 "A1 --affected leaves out what the selection names, and says why" case_A1
+spawn_and_wait 50 "A2 --affected with no unit target left in skips the unit step" case_A2
+spawn_and_wait 51 "A3 --rerun leaves out unit targets" case_A3
+spawn_and_wait 52 "A4 --quick leaves out unit targets and self-tests" case_A4
+spawn_and_wait 53 "A5 --quick with no unit target left in skips the unit step" case_A5
+spawn_and_wait 54 "A6 --affected runs everything when the selection fails" case_A6 error
+spawn_and_wait 55 "A6 --affected runs everything when the selection is truncated" case_A6 truncated
+spawn_and_wait 56 "A7 --rerun runs everything when the selection fails" case_A7 error
+spawn_and_wait 57 "A7 --rerun runs everything when the selection is truncated" case_A7 truncated
+spawn_and_wait 58 "A8 --quick runs everything when the selection fails" case_A8 error
+spawn_and_wait 59 "A8 --quick runs everything when the selection is truncated" case_A8 truncated
+spawn_and_wait 60 "A9 a malformed selection leaves nothing out" case_A9
+spawn_and_wait 61 "A10 NOIRPX_AFFECTED_CHECKS=0 leaves nothing out" case_A10
+spawn_and_wait 62 "A11 --ios never asks for a selection" case_A11
 wait
 case_pids=""
 

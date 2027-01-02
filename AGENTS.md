@@ -105,6 +105,29 @@ refuses a branch that does (a renamed file with warnings: fix them). After
 updating from `main`, resolve a conflict there by taking `main`'s file and
 deleting this branch's fixed lines again.
 
+## Which checks run
+
+`merge-goal.sh` runs `scripts/checks.sh <worktree> --affected` when
+`scripts/affected-checks.py gate <worktree>` (the copy on `main`) says
+`affected`, and `--merge` otherwise (`--scripts` for a branch that changes only
+scripts, `--rerun` after `main` moved). A `main-red-*` goal gets `--full` where
+another goal would get `--affected` or `--merge`; `--scripts` and `--rerun`
+apply to it as to any other. `--merge` is `--full` without the iOS Simulator
+build and the ThreadSanitizer replay. `--affected` is `--merge` minus the unit
+test targets, hosted tests with the memory headroom gate, snapshot churn guard,
+headless smoke test and script self-tests that nothing in the change reaches.
+Every build stays, and the output names each step left out with its reason.
+`--rerun` narrows its unit tests and `--quick` its unit tests and script
+self-tests the same way. Any doubt runs everything, and the periodic `--full`
+check of `main` always runs everything. `NOIRPX_AFFECTED_CHECKS=0` turns the
+selection off.
+
+A test or script self-test that reads a new repository file declares it in
+`scripts/affected-checks.py` (`READ_ROWS` for test sources, `SELF_TEST_PATHS`
+for self-tests), or a change to that file can leave the test out.
+`python3 scripts/affected-checks.py reads .` fails on an undeclared read in a
+test source that it can see; every `checks.sh` mode but `--ios` runs it.
+
 ## Showcase scenarios
 
 A pass with a visible or behavioral change (simulation rules, materials,

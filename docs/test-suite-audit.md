@@ -265,7 +265,7 @@ The options of the goal's Scope 3. "Calculated" figures come from step times; "e
 | (e) building only `SimulationCoreTests` for TSan | unmeasured (the build was about 395 s in the baseline, from the goal's spec; source log not kept) | the filter must still find the same 8 tests | follow-up `test-suite-overlapping-builds` |
 | (e) a smaller TSan replay | about 64 s estimate (a sparse digest schedule in one test) | the thread-safety proof sees fewer digests | done in the second round ("Take pregeneration digests at the same steps in both tiers"); the gate passed with it |
 | (e) building the TSan replay incrementally | not evaluated; no figure | not evaluated | not evaluated, not built |
-| (f) a self-test only when its scripts changed | up to 527 s serial, near 0 s with lanes: the self-test lanes (558 s and 391 s) end before the hosted lane (1620 s) | a skipped self-test misses a change it does not list | not built: an exception to the gate rule, and it would save nearly nothing now |
+| (f) a self-test only when its scripts changed | up to 527 s serial, near 0 s with lanes: the self-test lanes (558 s and 391 s) end before the hosted lane (1620 s) | a skipped self-test misses a change it does not list | not built: an exception to the gate rule, and it would save nearly nothing now. `checks.sh --affected` and `--quick` leave self-tests out by what the change reaches (`scripts/affected-checks.py`, README "Build and test") |
 | parallel cases inside the two long self-tests | 0 s in `--full` while the hosted lane is longer than them | timing cases disturb each other | not built |
 | (g) reusing the testable app for the smoke test | 164 s (baseline step) | loses the check of the plain Release build | rejected |
 
